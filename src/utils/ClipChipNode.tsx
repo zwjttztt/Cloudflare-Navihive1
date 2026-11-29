@@ -6,13 +6,15 @@
 // 那是个纯函数模块（导出 renderMarkdownToReact 等一堆非组件），再往里加组件会
 // 触发 react-refresh/only-export-components 警告，热更新边界也会变糊。
 //
-// 为什么**只**用 utils/clipboard、不接 onNotify / RenderContext：
+// 为什么**只**用 utils/clipboard、不接 RenderContext 的属性：
 // 这个渲染体同时服务编辑器实时预览、笔记阅读态与**公开分享页** ——
-// 分享页没有登录态、也没有任何页面注入的上下文，写死「复制失败要弹提示」
-// 就变成「分享页一点就报错」。所以失败就静默复原，绝不抛、绝不依赖外部能力。
+// 分享页没有登录态、也没有任何页面注入的上下文。所以「复制失败要有提示」走的是
+// 可选的模块级通道（./clipChipNotice）：App 注册了就有提示，分享页没人注册就静默。
+// 绝不抛、也绝不把提示能力做成必需依赖。
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { copyToClipboard } from "./clipboard";
 import { CLIP_CHIP_RESET_MS } from "./markdownClipChip";
+import { notifyClipChip } from "./clipChipNotice";
 
 /**
  * 胶囊的**版式**（2026-11-06）。
@@ -90,7 +92,8 @@ export interface ClipChipNodeProps {
  * 行为契约（QA 会独立复核的那几条）：
  *   - 可访问名 = `复制：<内容>`（aria-label，不是 title）；
  *   - Enter / Space 等价于点击（原生 button 自带，role=button 得自己实现）；
- *   - 复制成功 → 已复制态保持 CLIP_CHIP_RESET_MS 后复原；失败 → 立刻保持静止态；
+ *   - 复制成功 → 已复制态保持 CLIP_CHIP_RESET_MS 后复原；失败 → 立刻保持静止态，
+ *     并通过 ./clipChipNotice 的通道提示一句（没人注册就静默，分享页即此档）；
  *   - **绝不改正文**：这个组件不持有、也不回写任何源码。
  */
 export function ClipChipNode({ text }: ClipChipNodeProps) {
@@ -113,8 +116,10 @@ export function ClipChipNode({ text }: ClipChipNodeProps) {
         }
         void copyToClipboard(text).then(ok => {
             if (!ok) {
-                // 失败立刻复原：不给「已复制」的假信号（非安全上下文 / 权限被拒都会走这里）
+                // 失败立刻复原：不给「已复制」的假信号（非安全上下文 / 权限被拒都会走这里）。
+                // 32.1.0 时这里是纯静默，用户以为点了没反应；现在有注册者就提示一句。
                 setCopied(false);
+                notifyClipChip("复制失败：浏览器拒绝了剪贴板写入，请手动选中内容后复制");
                 return;
             }
             setCopied(true);

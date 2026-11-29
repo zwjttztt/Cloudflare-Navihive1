@@ -323,3 +323,50 @@ test("applyProbeResult：结果写进归一化键，不与前端裂成两条", (
         "巡检写入的键必须和前端同一套口径（非根路径的尾斜杠保留）"
     );
 });
+
+test("selectSweepCandidates：判失效的条目 24 小时就重探（误判要能隔天自愈）", () => {
+    const snap: LinkHealthSnapshot = {
+        v: 1,
+        // 25 小时前判死，之后没有成功探测 → 仍在「失效」态
+        dead: { "https://maybe-dead.com": NOW - 25 * 60 * 60 * 1000 },
+        probe: {},
+        white: [],
+    };
+    const got = selectSweepCandidates([site(1, "https://maybe-dead.com")], snap, NOW);
+    assert.deepEqual(got, ["https://maybe-dead.com"], "已判失效的条目 25 小时后必须重探");
+});
+
+test("selectSweepCandidates：刚判死的还在 24 小时窗口内，不重探", () => {
+    const snap: LinkHealthSnapshot = {
+        v: 1,
+        dead: { "https://just-dead.com": NOW - 2 * 60 * 60 * 1000 },
+        probe: {},
+        white: [],
+    };
+    assert.deepEqual(selectSweepCandidates([site(1, "https://just-dead.com")], snap, NOW), []);
+});
+
+test("selectSweepCandidates：活着的不受 24 小时档影响（仍按 7 天）", () => {
+    const snap: LinkHealthSnapshot = {
+        v: 1,
+        dead: {},
+        probe: { "https://alive.com": NOW - 25 * 60 * 60 * 1000 },
+        white: [],
+    };
+    assert.deepEqual(
+        selectSweepCandidates([site(1, "https://alive.com")], snap, NOW),
+        [],
+        "活着且 7 天内探过的不要浪费 subrequest"
+    );
+});
+
+test("selectSweepCandidates：`dead` 已有但 `probe` 更新（已自愈）→ 回到 7 天档", () => {
+    const snap: LinkHealthSnapshot = {
+        v: 1,
+        // 3 天前判死，2 天前又探成功了：deriveDeadLinks 会判它「活着」，所以按常规窗口
+        dead: { "https://healed.com": NOW - 3 * DAY },
+        probe: { "https://healed.com": NOW - 2 * DAY },
+        white: [],
+    };
+    assert.deepEqual(selectSweepCandidates([site(1, "https://healed.com")], snap, NOW), []);
+});

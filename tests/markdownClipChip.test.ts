@@ -14,6 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
+import { buildNoteMarkdown } from "../src/utils/noteExport";
 import {
     CLIP_CHIP_OPEN,
     CLIP_CHIP_TOKEN,
@@ -285,4 +286,30 @@ test("降级：空内容不替换（与解析器的判据一致：空的就是�
 
 test("降级：不跨行（同一行里的第一处 }} 才闭合）", () => {
     assert.equal(clipChipsToPlainText("{{clip:甲}} 后面还有字"), "甲 后面还有字");
+});
+
+// ---------------------------------------------------------------- 导出（可 round-trip）
+test("导出 .md 默认降级成纯文本（内容本身才是给人看的）", () => {
+    const md = buildNoteMarkdown("标题", "正文 {{clip:甲}} 结尾");
+    assert.equal(md, "# 标题\n\n正文 甲 结尾");
+});
+
+test("keepChips: 保留 `{{clip:…}}` 原始语法，导回来还是胶囊", () => {
+    const src = "正文 {{clip:甲}} 结尾";
+    const md = buildNoteMarkdown("标题", src, { keepChips: true });
+    assert.equal(md, `# 标题\n\n${src}`);
+    // 这条是 round-trip 的实质：把导出的正文重新交给降级函数，胶囊语法仍在
+    assert.equal(md.includes("{{clip:甲}}"), true);
+});
+
+test("keepChips 也不重复加一级标题（与降级路径同一把尺子）", () => {
+    const md = buildNoteMarkdown("", "# 已有标题\n\n{{clip:甲}}", { keepChips: true });
+    assert.equal(md, "# 已有标题\n\n{{clip:甲}}");
+});
+
+test("降级**不**解反斜杠转义：导出产物是 Markdown，`\\{` 必须原样留着", () => {
+    // 32.1.0 起就记着「`\\{ {{clip:甲}}` 的预览字面与纯文本输出有差异」。
+    // 那个差异是**对的**：预览按 markdown 渲染成 `{ 甲`，而导出的 .md / 复制为 Markdown
+    // 都是 Markdown 产物 —— 把 `\\{` 解成 `{` 会改掉文档语义。这条钉住「别顺手对齐」。
+    assert.equal(clipChipsToPlainText("a \\{ {{clip:甲}}"), "a \\{ 甲");
 });

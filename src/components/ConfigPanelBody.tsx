@@ -10,6 +10,7 @@
 // 不自带 Dialog 外壳。所有值都走「临时副本 + 点保存才落库」，所以组件本身不碰
 // API，只负责渲染和回调；保存按钮放在内容末尾，取消 / 完成由中心统一提供。
 import type { ChangeEvent } from "react";
+import type { ClientErrorAlertSummary } from "../utils/clientErrorAlert";
 import { Section, SwitchRow } from "./dialogSection";
 import {
     Alert,
@@ -104,8 +105,16 @@ interface SettingsDialogProps {
      * 原先是「设置」里的一个菜单项，但它要跟上面那个「失效检测结果」开关一起看才说得通
      * （开关管的是结果要不要同步，这个按钮管的是结果从哪来），所以挪到同一节里。
      * 不传就不显示这一行。
+     *
+     * 参数 force = 忽略「7 天内检测过」的新鲜窗口，全部重探（假失效纠偏用）。
      */
-    onRunLinkCheck?: () => void;
+    onRunLinkCheck?: (force?: boolean) => void;
+    /**
+     * 前端错误提醒摘要（owner 才有值）。
+     * 最近 24 小时里同一指纹反复出现时，在「维护」节挂一行警告 —— 这条通道是为
+     * 「线上已经在刷错、但没人主动翻审计日志」准备的（39.2.0 那批 GA 噪音刷了一周）。
+     */
+    clientErrorAlert?: ClientErrorAlertSummary | null;
     /**
      * 当前身份是不是站点所有者。
      *
@@ -174,6 +183,7 @@ export function ConfigPanel({
     syncPrefs,
     onSyncPrefsChange,
     onRunLinkCheck,
+    clientErrorAlert,
     isSiteOwner = true,
     section,
 }: ConfigPanelProps) {
@@ -692,9 +702,18 @@ export function ConfigPanel({
                                         size='small'
                                         variant='outlined'
                                         startIcon={<LinkOffIcon fontSize='small' />}
-                                        onClick={onRunLinkCheck}
+                                        onClick={() => onRunLinkCheck()}
                                     >
                                         检测失效链接
+                                    </Button>
+                                    {/* 强制重探：只走 force 分支，白名单仍然豁免（人工纠偏不该被推翻） */}
+                                    <Button
+                                        size='small'
+                                        variant='text'
+                                        sx={{ ml: 1 }}
+                                        onClick={() => onRunLinkCheck(true)}
+                                    >
+                                        全部重新检测
                                     </Button>
                                     <Typography
                                         variant='caption'
@@ -704,7 +723,19 @@ export function ConfigPanel({
                                             mt: 0.5
                                         }}>
                                         逐个访问已收录的链接，把访问不通的标在卡片上。站点多时要点时间，后台跑完会提示结果。
+                                        「全部重新检测」会连最近 7 天查过的也重探一遍 ——
+                                        链接被误判失效时用它，不用一个个右键重试。
                                     </Typography>
+                                    {clientErrorAlert?.shouldAlert && (
+                                        <Alert severity='warning' sx={{ mt: 1 }}>
+                                            最近 24 小时同一类前端错误最多重复了{" "}
+                                            {clientErrorAlert.worstCount} 次
+                                            {clientErrorAlert.worstMessage
+                                                ? `：${clientErrorAlert.worstMessage}`
+                                                : ""}
+                                            。来源见「查看统计 → 审计日志 → 前端错误」。
+                                        </Alert>
+                                    )}
                                 </Box>
                             </Section>
                         )}

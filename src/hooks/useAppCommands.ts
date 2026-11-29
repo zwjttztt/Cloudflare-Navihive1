@@ -43,7 +43,7 @@ export interface AppCommandActions {
      */
     openNavCenter: (panel: NavCenterPanelId) => void;
     setBookmarkOpen: (open: boolean) => void;
-    runLinkCheck: () => Promise<void> | void;
+    runLinkCheck: (force?: boolean) => Promise<void> | void;
     toggleCollapseAll: () => void;
     allGroupsCollapsed: boolean;
     multiSelect: boolean;
@@ -236,6 +236,13 @@ export function useAppCommands(input: AppCommandsInput): CommandItem[] {
                 label: "检测失效链接",
                 section: "操作",
                 run: () => void runLinkCheck(),
+            },
+            {
+                // 误判纠偏的快速通道：忽略 7 天新鲜窗口，全部重探
+                id: "cmd-link-check-force",
+                label: "全部重新检测链接",
+                section: "操作",
+                run: () => void runLinkCheck(true),
             },
             {
                 id: "cmd-visits",

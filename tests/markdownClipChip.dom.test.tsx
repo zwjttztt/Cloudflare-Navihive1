@@ -20,6 +20,7 @@ import { renderMarkdownToReact } from "../src/utils/markdownToReact";
 import { UIPrefsProvider } from "../src/context/UIPrefsContext";
 import NotesPage from "../src/components/NotesPage";
 import { editorHandle, type NoteEditorHandle } from "../src/utils/noteEditorHandle";
+import { setClipChipNotice } from "../src/utils/clipChipNotice";
 import { EditorView } from "@codemirror/view";
 import type { Note } from "../src/API/http";
 
@@ -154,6 +155,37 @@ test("复制失败：不进已复制态（不给假信号）", async () => {
     });
     await flush();
     assert.equal(chip.getAttribute("data-clip-state"), "idle", "复制失败必须保持静止态");
+});
+
+test("复制失败：注册了提示通道就提示一句，没注册就静默（分享页）", async () => {
+    stubClipboard("fail");
+    const seen: string[] = [];
+    const unsubscribe = () => setClipChipNotice(null);
+    setClipChipNotice(message => seen.push(message));
+
+    try {
+        const host = await renderToDom("{{clip:甲}}");
+        const chip = chipOf(host)!;
+        await act(async () => {
+            chip.click();
+        });
+        await flush();
+        assert.equal(seen.length, 1, "失败要提示，且只提示一次");
+        assert.match(seen[0], /复制失败/, `提示内容要对上：${seen[0]}`);
+        // 提示不能是「已复制」那套假信号
+        assert.equal(/成功|已复制/.test(seen[0]), false, "失败提示不许带成功字样");
+
+        // 注销之后（= 公开分享页那一档）：再点一次，不该抛也不该新增提示
+        unsubscribe();
+        const before = seen.length;
+        await act(async () => {
+            chip.click();
+        });
+        await flush();
+        assert.equal(seen.length === before, true, "没有注册者时不该有任何提示");
+    } finally {
+        setClipChipNotice(null);
+    }
 });
 
 test("键盘：Enter 与 Space 都能触发复制", async () => {

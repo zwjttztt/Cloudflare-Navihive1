@@ -110,14 +110,17 @@ export function useGroupAccent(
 
 /**
  * 失效链接检测：结果存本机，卡片上标灰点。
+ *
+ * @param force true = 忽略「近期检测过」的新鲜窗口，全部重探（误判纠偏用）。
+ *              默认 false：7 天内有成功记录的跳过，省流量也省时间。
  */
 export function useLinkCheck(
     groups: GroupWithSites[],
     notify: NotifyFnLike,
     setDeadLinks: (dead: DeadLinks) => void,
     setDeadOnly: (value: boolean) => void
-): () => Promise<void> {
-    return useCallback(async () => {
+): (force?: boolean) => Promise<void> {
+    return useCallback(async (force = false) => {
         try {
             const { collectCheckUrls, describeLinkCheck, probeLinks } = await import("../utils/linkCheck");
             const urls = collectCheckUrls(groups);
@@ -125,9 +128,21 @@ export function useLinkCheck(
                 notify("还没有可以检测的链接", "info");
                 return;
             }
-            notify(`开始检测 ${urls.length} 个链接…`, "info");
-            // 近期成功或白名单跳过；只有同一请求键才复用结果。
-            const result = await probeLinks(urls, { concurrency: 5, skipFreshMs: FRESH_WINDOW_MS });
+            notify(
+                force ? `开始全部重新检测 ${urls.length} 个链接…` : `开始检测 ${urls.length} 个链接…`,
+                "info"
+            );
+            // 近期成功或白名单跳过；force 时不跳过任何一条（白名单仍在 probeLinks 里豁免）
+            const result = await probeLinks(urls, {
+                concurrency: 5,
+                skipFreshMs: force ? 0 : FRESH_WINDOW_MS,
+                // 进度节流：每 25 条（或最后一条）刷新一次提示条，
+                // 几百条时逐条 notify 会把 Snackbar 刷成走马灯
+                onProgress: (done, total) => {
+                    if (done < total && done % 25 !== 0) return;
+                    notify(`正在检测 ${done}/${total}…`, "info");
+                },
+            });
             setDeadLinks(result.dead);
             const { text, severity, offerFilter } = describeLinkCheck(
                 Object.keys(result.dead).length,

@@ -11,6 +11,11 @@ export const MAX_PROBES_PER_RUN = 30;
 export const PROBE_TIMEOUT_MS = 6000;
 /** 探测结果新鲜期：这个窗口内探过的不再重探（和前端 src/utils/linkHealth.ts 一致） */
 export const FRESH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * **已判失效**条目的重探间隔（2026-11-29）：一天一次。
+ * 误判（403 防机器人 / 登录墙 / 只对 GET 配路由）不该让用户等一整周才能自愈。
+ */
+export const DEAD_RECHECK_MS = 24 * 60 * 60 * 1000;
 /** 快照里最多留多少个链接：与前端 MAX_ENTRIES 一致，超出丢最旧的 */
 export const MAX_SNAPSHOT_ENTRIES = 2000;
 /** link.health 快照在 configs 表里的键名 */
@@ -77,7 +82,12 @@ export function isAliveHttpStatus(status: number): boolean {
 /**
  * 挑本轮要探的链接：
  *   - 没 url / 在白名单里（用户手动纠偏过的）→ 跳过
- *   - 距上次探测（probe 或 dead 都算）未超过新鲜期 → 跳过
+ *   - 距上次探测（probe 或 dead 都算）未超过新鲜期 → 跳过。
+ *     ⚠️ 新鲜期**分两档**（2026-11-29 起）：已经判为失效、且失效时间晚于最近一次成功
+ *     探测的条目，用 DEAD_RECHECK_MS（24 小时）；其余仍用 7 天。
+ *     原因：误判（403 防机器人 / 需要登录 / CDN 只认 GET）贴上的失效标记原本要等一整周
+ *     才可能自愈，用户只看到一个个红点、只能逐条右键重试。缩短到一天后，
+ *     同一批链接最多隔天就会被重新验证一次。
  *   - 按上次探测时间从旧到新排，截到上限（最久没探的优先）
  */
 export function selectSweepCandidates(
@@ -95,8 +105,13 @@ export function selectSweepCandidates(
             if (!site.url) return false;
             const key = normalizeKey(site.url);
             if (whitelist.has(key)) return false;
-            const last = snapshot.probe[key] ?? snapshot.dead[key] ?? 0;
-            return now - last >= freshWindowMs;
+            const probedAt = snapshot.probe[key] ?? 0;
+            const deadAt = snapshot.dead[key] ?? 0;
+            const last = probedAt || deadAt;
+            // 仍然「判定为失效」= 失效时间晚于最近一次成功探测（与 deriveDeadLinks 同口径）
+            const stillDead = deadAt > probedAt;
+            const window = stillDead ? Math.min(freshWindowMs, DEAD_RECHECK_MS) : freshWindowMs;
+            return now - last >= window;
         })
         .sort((a, b) =>
             (snapshot.probe[normalizeKey(a.url)] ?? 0) -

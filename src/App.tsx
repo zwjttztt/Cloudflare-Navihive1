@@ -19,6 +19,7 @@ import {
 import { GroupWithSites } from "./types";
 import { AppConfigProvider } from "./context/AppConfigContext";
 import { NotifyContext } from "./context/NotifyContext";
+import { setClipChipNotice } from "./utils/clipChipNotice";
 import { useUIPrefs, RADIUS_PX } from "./context/uiPrefsStore";
 import GroupNavRail from "./components/GroupNavRail";
 // 弹窗/面板类组件按需加载：首屏用不到它们，拆出去能让主包小一大截
@@ -77,6 +78,7 @@ import {
     useGroupReveal,
     useLinkCheck,
 } from "./hooks/useNavSceneEffects";
+import { useClientErrorAlert } from "./hooks/useClientErrorAlert";
 import {
     wrapMutations,
     installOnlineListener,
@@ -493,6 +495,14 @@ function App() {
     // 本组件内部真正要用的只有两个：notify（几十处提示）与 close（登出 / 换账号时收起）。
     const snackbar = useNotify();
     const { notify, close: handleCloseSnackbar } = snackbar;
+
+    // 行内复制胶囊复制失败时的提示通道（见 utils/clipChipNotice.ts）：
+    // 胶囊渲染在 markdown 的纯函数里、还可能被 CodeMirror widget 挂到另一个 React root，
+    // 拿不到 NotifyContext，所以走模块级回调。公开分享页不注册 → 保持静默。
+    useEffect(() => {
+        setClipChipNotice(text => notify(text, "error"));
+        return () => setClipChipNotice(null);
+    }, [notify]);
     // 搜索关键词：普通浏览模式下即时筛选卡片
     const [searchQuery, setSearchQuery] = useState("");
 
@@ -1344,6 +1354,9 @@ function App() {
     const handleGroupAccentChange = useGroupAccent(api, setConfigs, notify);
 
     const runLinkCheck = useLinkCheck(groups, notify, setDeadLinks, setDeadOnly);
+    // 前端错误提醒（owner 才拉；接口本身也会拒）：最近 24h 里同一指纹反复出现时，
+    // 设置页「维护」那节会多一行提示 —— 省得又靠人偶尔翻审计日志才发现线上在刷错。
+    const clientErrorAlert = useClientErrorAlert(api, !currentUser || currentUser.role === "owner");
 
     // 书签导入的写库过程搬到 hooks/useBookmarkImport（解析 / 差异 / 预览三处都有用例，
     // 缺的就是「确认之后到底往库里写了什么」这一层，搬出来它才能被单独测到）。
@@ -1642,6 +1655,7 @@ function App() {
         fetchData,
         notify,
         runLinkCheck,
+        clientErrorAlert,
         handleSaveConfig,
         tempConfigs,
         setTempConfigs,

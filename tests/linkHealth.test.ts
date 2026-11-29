@@ -314,3 +314,31 @@ function walkTs(dir: string): string[] {
     }
     return out;
 }
+
+// ---------------- 「全部重新检测」：忽略新鲜窗口 ----------------
+test("skipFreshMs=0（全部重新检测）：刚探过的也要重探一次", async () => {
+    reset();
+    const url = "https://recheck-all.com/page";
+    const originalFetch = globalThis.fetch;
+    let hits = 0;
+    globalThis.fetch = (async () => {
+        hits += 1;
+        return { ok: true, status: 200 };
+    }) as unknown as typeof fetch;
+    try {
+        const first = await probeLinks([url], { skipFreshMs: FRESH_WINDOW_MS });
+        assert.equal(first.probed, 1, "首次应真的探测");
+        // 默认路径：7 天新鲜期内直接跳过
+        const second = await probeLinks([url], { skipFreshMs: FRESH_WINDOW_MS });
+        assert.equal(second.skipped, 1, "默认应在新鲜期里跳过");
+        assert.equal(second.probed, 0);
+        const before = hits;
+        // 强制路径：不跳任何一条
+        const forced = await probeLinks([url], { skipFreshMs: 0 });
+        assert.equal(forced.probed, 1, "force 时必须重探");
+        assert.equal(forced.skipped, 0);
+        assert.equal(hits > before, true, "force 要真的再发一次请求");
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});

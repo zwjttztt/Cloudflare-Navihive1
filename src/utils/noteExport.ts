@@ -38,12 +38,21 @@ export function safeFileName(title: string, fallback = "未命名笔记"): strin
  *
  * 有标题时把标题写成一级标题再接正文：这样导出的文件在任何 Markdown 阅读器里
  * 都有个标题，而不只是正文（列表里的标题和内容是分开存的）。
+ *
+ * `keepChips`（2026-11-29 新增）：保留 `{{clip:…}}` 原始语法，而不是降级成纯文本。
+ * 默认**不**保留 —— 导出产物是给人看 / 给别的编辑器用的，一对只在 NaviHive 里
+ * 有意义的花括号只会变成噪音（导出 HTML 也吃这份正文，两条路径一并覆盖）。
+ * 需要「导回去还是胶囊」的归档场景走这个开关：改之前 round-trip 是不可能的，
+ * 因为降级之后信息已经丢了（32.1.0 起就写着「代价是不能 round-trip」）。
  */
-export function buildNoteMarkdown(title: string, content: string): string {
-    // 导出走**纯文本降级**：行内复制胶囊只留内容，不留定界符。
-    // 导出产物是给人看 / 给别的编辑器用的，一对只在 NaviHive 里有意义的花括号
-    // 只会变成噪音（导出 HTML 也吃这份正文，所以两条导出路径一并覆盖）。
-    const body = clipChipsToPlainText(content || "");
+export function buildNoteMarkdown(
+    title: string,
+    content: string,
+    options: { keepChips?: boolean } = {}
+): string {
+    const body = options.keepChips
+        ? content || ""
+        : clipChipsToPlainText(content || "");
     const t = (title || "").trim();
     if (!t) return body;
     // 已经有 ATX 开头的一级标题就不重复加
@@ -72,9 +81,13 @@ export function downloadTextFile(fileName: string, text: string, mime = "text/ma
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** 一步到位：把某条笔记导出成 .md */
-export function exportNoteAsMarkdown(title: string, content: string): string {
+/** 一步到位：把某条笔记导出成 .md（keepChips 见 buildNoteMarkdown） */
+export function exportNoteAsMarkdown(
+    title: string,
+    content: string,
+    options: { keepChips?: boolean } = {}
+): string {
     const name = `${safeFileName(title)}.md`;
-    downloadTextFile(name, buildNoteMarkdown(title, content));
+    downloadTextFile(name, buildNoteMarkdown(title, content, options));
     return name;
 }

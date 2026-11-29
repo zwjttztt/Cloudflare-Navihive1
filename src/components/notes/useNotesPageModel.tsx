@@ -577,6 +577,8 @@ export function useNotesPageModel({
                 { id: "revisions", label: "版本历史", section: "当前笔记", keywords: "history 版本", run: () => void openRevisions() },
                 { id: "graph", label: "关系图谱", section: "当前笔记", keywords: "graph 图谱 双链", run: () => setGraphOpen(true) },
                 { id: "export-md", label: "导出 Markdown", section: "当前笔记", keywords: "export md markdown", run: () => { const t = exportTarget(); void exportNoteAsMarkdown(t.title, t.content); } },
+                // 只放命令面板：这是「归档 / 再导回来」的少数派需求，进右键菜单会白白多一行
+                { id: "export-md-raw", label: "导出 Markdown（保留胶囊语法）", section: "当前笔记", keywords: "export md raw keep chip 胶囊 round-trip 归档", run: () => { const t = exportTarget(); void exportNoteAsMarkdown(t.title, t.content, { keepChips: true }); } },
                 { id: "export-html", label: "导出 HTML", section: "当前笔记", keywords: "export html", run: () => { const t = exportTarget(); void exportNoteAsHtml(t.title, t.content); } },
                 { id: "delete", label: "删除当前笔记", section: "当前笔记", keywords: "delete 删除", run: () => void onDelete(active) },
             );

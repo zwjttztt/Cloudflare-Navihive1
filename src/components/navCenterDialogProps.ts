@@ -13,6 +13,7 @@ import type { NavigationClient } from "../API/client";
 import type { MockNavigationClient } from "../API/mock";
 import type { GroupWithSites } from "../types";
 import type { NavCenterPanelId } from "./navigationCenter/model";
+import type { ClientErrorAlertSummary } from "../utils/clientErrorAlert";
 import type { AiAssistant } from "../hooks/useAiAssistant";
 import {
     RETENTION_DAYS_KEY,
@@ -84,6 +85,8 @@ export interface NavCenterDialogArgs {
     fetchData: (opts?: { silent?: boolean }) => Promise<boolean> | void;
     notify: (msg: string, severity?: "success" | "error" | "info") => void;
     runLinkCheck: () => void;
+    /** 前端错误提醒摘要（owner 才有值，见 hooks/useClientErrorAlert） */
+    clientErrorAlert: ClientErrorAlertSummary;
 
     // config 面板
     handleSaveConfig: SiteSettings["handleSaveConfig"];
@@ -347,6 +350,7 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             onSyncPrefsChange: handleTogglePrefSync,
             onRunLinkCheck: () => void runLinkCheck(),
             isSiteOwner: !currentUser || currentUser.role === "owner",
+            clientErrorAlert: args.clientErrorAlert,
         },
         ai: {
             api: aiConfigClient,
