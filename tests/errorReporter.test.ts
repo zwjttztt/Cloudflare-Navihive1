@@ -9,6 +9,9 @@ import {
     cleanStr,
     reportError,
     normalizeError,
+    isThirdPartyFailure,
+    isThirdPartyScriptError,
+    handleUnhandledRejection,
 } from "../src/utils/errorReporter";
 
 // 暴露 sanitize 与 cleanStr 供测试：当前模块没直接导出，加一个间接测试入口
@@ -159,5 +162,120 @@ test("reportError 体积硬截断（超过 8KB 只发精简版）", () => {
         assert.ok(captured.length <= 8 * 1024, `payload too large: ${captured.length}`);
     } finally {
         (globalThis as { fetch?: typeof fetch }).fetch = origFetch;
+    }
+});
+
+// ---------------------------------------------------------------- 第三方噪音过滤
+// 线上审计日志里刷屏的那条：`未处理的 Promise 拒绝` + 一整坨 XHR 序列化 JSON，
+// finalUrl 指向 google-analytics.com、status: 0。仓库里没有任何 GA 引用，CSP 也是
+// script-src 'self' —— 那是访客浏览器里扩展注入的脚本，采集请求网络失败后没人 catch。
+// 这组测试钉住「只拦这一类，不误杀自家错误」。
+
+const PAGE_ORIGIN = "https://home.zwjttzt.com";
+
+/** 真实 detail 的形状：XHR 实例被 JSON.stringify 之后的样子 */
+function gaXhrDetail(): Record<string, unknown> {
+    return {
+        readyState: 4,
+        responseHeaders: "",
+        finalUrl: "https://www.google-analytics.com/mp/collect",
+        status: 0,
+        statusText: "",
+        responseText: "",
+        DONE: 4,
+        HEADERS_RECEIVED: 2,
+        LOADING: 3,
+        OPENED: 1,
+    };
+}
+
+test("isThirdPartyFailure：GA4 那种 XHR 拒绝判为第三方噪音", () => {
+    assert.equal(isThirdPartyFailure(gaXhrDetail(), PAGE_ORIGIN), true);
+});
+
+test("isThirdPartyFailure：Error 实例永不拦（哪怕消息里带跨域 URL）", () => {
+    // 我们自己和依赖抛的一律是 Error；fetch 失败给的是 TypeError
+    assert.equal(
+        isThirdPartyFailure(new Error("request to https://www.google-analytics.com/mp/collect failed"), PAGE_ORIGIN),
+        false
+    );
+    assert.equal(isThirdPartyFailure(new TypeError("Failed to fetch"), PAGE_ORIGIN), false);
+});
+
+test("isThirdPartyFailure：同源 URL 不拦", () => {
+    assert.equal(
+        isThirdPartyFailure({ url: "https://home.zwjttzt.com/api/sites", status: 0 }, PAGE_ORIGIN),
+        false
+    );
+    // 相对路径解析成同源
+    assert.equal(isThirdPartyFailure({ src: "/assets/index-abc.js" }, PAGE_ORIGIN), false);
+});
+
+test("isThirdPartyFailure：同源+跨域混在一起时照报（宁漏不误杀）", () => {
+    assert.equal(
+        isThirdPartyFailure({ url: "/api/sites", finalUrl: "https://cdn.example.net/x.js" }, PAGE_ORIGIN),
+        false
+    );
+});
+
+test("isThirdPartyFailure：没有 URL 字段 / 拿不到 origin 都不拦", () => {
+    assert.equal(isThirdPartyFailure({ status: 0, readyState: 4 }, PAGE_ORIGIN), false);
+    assert.equal(isThirdPartyFailure("boom", ""), false);
+    assert.equal(isThirdPartyFailure(gaXhrDetail(), ""), false);
+    assert.equal(isThirdPartyFailure(null, PAGE_ORIGIN), false);
+});
+
+test("isThirdPartyFailure：只看第一层字段（扫描范围刻意收紧，防误判）", () => {
+    // 线上抓到的形状是扁平的 XHR 快照；嵌套对象里的链接不作为证据
+    assert.equal(
+        isThirdPartyFailure({ request: { responseURL: "https://third-party.net/collect" } }, PAGE_ORIGIN),
+        false
+    );
+});
+
+test("isThirdPartyFailure：字符串形态只认「整个字符串就是一个 URL」", () => {
+    assert.equal(isThirdPartyFailure("https://www.google-analytics.com/mp/collect", PAGE_ORIGIN), true);
+    // 句子里的 URL 不当证据（可能是我们自己的报错文案）
+    assert.equal(
+        isThirdPartyFailure("failed to reach https://www.google-analytics.com/mp/collect", PAGE_ORIGIN),
+        false
+    );
+});
+
+test("isThirdPartyScriptError：只有「跨域 + 没有 error 对象」才算噪音", () => {
+    assert.equal(isThirdPartyScriptError("https://cdn.third-party.net/a.js", false, PAGE_ORIGIN), true);
+    // 同源脚本崩了必须报（真问题）
+    assert.equal(isThirdPartyScriptError("https://home.zwjttzt.com/assets/index.js", false, PAGE_ORIGIN), false);
+    // 有 error 对象 = 拿得到真实堆栈，照报
+    assert.equal(isThirdPartyScriptError("https://cdn.third-party.net/a.js", true, PAGE_ORIGIN), false);
+    // filename 缺失无法判断
+    assert.equal(isThirdPartyScriptError("", false, PAGE_ORIGIN), false);
+    assert.equal(isThirdPartyScriptError(undefined, false, PAGE_ORIGIN), false);
+});
+
+test("handleUnhandledRejection：第三方拒绝不上报，自家 Error 照报", () => {
+    let captured = "";
+    const g = globalThis as { fetch?: typeof fetch; window?: unknown };
+    const origFetch = g.fetch;
+    const hadWindow = "window" in g;
+    const prevWindow = g.window;
+
+    g.fetch = ((_input: RequestInfo | URL, init?: RequestInit) => {
+        captured = String(init?.body || "");
+        return Promise.resolve(new Response("{}", { status: 200 }));
+    }) as unknown as typeof fetch;
+    // 造一个最小 window：判定需要 location.origin，reportError 也要读 pathname
+    g.window = { location: { origin: PAGE_ORIGIN, pathname: "/" } };
+
+    try {
+        handleUnhandledRejection(gaXhrDetail());
+        assert.equal(captured, "", "第三方 XHR 拒绝不该进审计日志");
+
+        handleUnhandledRejection(new Error("navihive-own-bug-1"));
+        assert.match(captured, /navihive-own-bug-1/, "自家错误必须照报");
+    } finally {
+        g.fetch = origFetch;
+        if (hadWindow) g.window = prevWindow;
+        else delete g.window;
     }
 });

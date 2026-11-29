@@ -12,6 +12,32 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-11-29 · v39.2.0（前端错误上报噪音治理）
+
+**要点**：审计日志的「前端错误上报」被一类**跟本站无关**的错误刷屏 —— 访客浏览器里
+扩展注入的 GA4 采集脚本（`google-analytics.com/mp/collect`、`status: 0`）请求失败后
+没人 catch，冒到 `window` 的 `unhandledrejection`，被全局兜底原样记成「本站前端错误」。
+7 天窗口里同一条一天刷一条，真实错误全被淹。现在这类在入口就被判定丢弃。
+
+**判断依据**（写在这里以免下次又被当成「本站崩了」）：仓库里没有任何 GA / gtag 引用，
+CSP 是 `script-src 'self'` 加载不了第三方脚本，全站也不用 `XMLHttpRequest`；
+`status: 0` 是网络层失败（DNS / 连接被掐 / 被拦截），不是 HTTP 4xx-5xx。
+
+### 修复
+- `utils/errorReporter.ts`：`unhandledrejection` 增加「第三方资源失败」判定 ——
+  **非 Error 对象 + 读得出跨域资源地址**（`finalUrl` / `responseURL` / `url` / `src` / `href`）
+  才拦。判据刻意保守：`Error` 实例（含 `fetch` 失败给的 `TypeError`）永不拦；读不到地址、
+  读不到本站 origin、地址混有同源，一律照报。
+- 同口径补 `window.error` 的跨域脚本噪音判定（`"Script error."` + `error === null` +
+  跨域 `filename`）；同源脚本崩溃照旧上报。
+
+### 工程
+- 新增 9 条回归测试（`tests/errorReporter.test.ts`）：GA4 形状的 XHR 拒绝、Error 不误杀、
+  同源/混源放行、拿不到 origin 放行、字符串形态、跨域脚本噪音，以及一条端到端的
+  「第三方拒绝不上报 / 自家 Error 照报」。
+- 首屏预算 276 → 278 KB（实测 262.85 → 263.41 KB，+577 B）。这段判定必须在启动时就位、
+  没法 lazy；且改之前实测余量已经是 4.997%（正好贴线），账记在 `BUDGET_KB` 上方。
+
 ## 2026-11-29 · v39.1.0（潜在缺陷专项批次）
 
 **要点**：修掉一组「现在不报错、条件凑齐才发作」的问题。最要紧的两条是

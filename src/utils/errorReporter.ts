@@ -218,6 +218,91 @@ export function reportError(
     send(trimmed);
 }
 
+/* ============================================================================
+ * 「这条错误跟本站没关系」的判定（39.2.0）
+ *
+ * 线上审计日志被一类噪音刷屏：`未处理的 Promise 拒绝` + 一整坨 XHR 序列化 JSON，
+ * `finalUrl` 指向 `https://www.google-analytics.com/mp/collect`、`status: 0`。
+ *
+ * 那不是我们的代码：仓库里没有任何 GA / gtag 引用，CSP 的 `script-src 'self'`
+ * 也加载不了第三方脚本，全站不用 XMLHttpRequest —— 是**访客浏览器里的扩展**往页面
+ * 注入了 GA（MAIN world 注入可以绕过页面 CSP），它的采集请求在大陆网络/广告拦截器下
+ * 必然失败，而 SDK 没 catch，于是冒到 window 的 unhandledrejection。
+ *
+ * `status: 0` 是网络层失败（DNS/连接被掐/被 block），不是 HTTP 4xx-5xx，
+ * 对我们没有任何可操作性；7 天窗口里同一条一天刷一条，真实错误全被淹。
+ *
+ * 判定原则：**宁可漏判，不可误杀**。
+ * - 只拦「非 Error 对象」：我们自己（含依赖）抛的一律是 Error/TypeError，
+ *   连 `fetch` 失败给的也是 TypeError，所以 Error 实例永远放行。
+ * - 必须拿到明确的跨域 URL 才拦；拿不到 URL、拿不到本站 origin、混有同源 URL
+ *   一律照报（unknown 交给人判断）。
+ * ========================================================================== */
+
+/** 资源地址可能落在这些字段上（XHR 快照是 finalUrl / responseURL，图片是 src） */
+const URL_FIELDS = ["finalUrl", "responseURL", "url", "src", "href"];
+
+/** 本站 origin；非浏览器环境（Node 测试）返回空串 */
+function pageOrigin(): string {
+    return typeof window === "undefined" ? "" : window.location?.origin || "";
+}
+
+/** url 是否明确属于别的源（相对路径解析后同源 → false；解析失败 → false） */
+function isCrossOrigin(url: string, origin: string): boolean {
+    try {
+        return new URL(url, origin).origin !== origin;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * 这条 Promise 拒绝是否来自**第三方脚本失败的资源请求**（GA/统计 SDK 那一类）。
+ * 返回 true 表示「与本应用无关，不要记进审计日志」。
+ *
+ * 判据只要两条：不是 Error（我们自己/依赖抛的永远是 Error，连 fetch 失败也是
+ * TypeError）+ 读得出**跨域**的资源地址。只扫第一层字段（线上抓到的形状就是
+ * 扁平的 XHR 快照）；读不到地址、读不到本站 origin、地址其实同源，一律放行 ——
+ * 宁可漏判，不可误杀。
+ */
+export function isThirdPartyFailure(reason: unknown, origin = pageOrigin()): boolean {
+    if (!origin || reason instanceof Error) return false;
+
+    let list: string[] = [];
+    if (typeof reason === "string") {
+        // 字符串形态只认「整个字符串就是一个 URL」；句子里的链接不当证据
+        const s = reason.trim();
+        list = /^https?:\/\//i.test(s) ? [s] : [];
+    } else if (reason && typeof reason === "object") {
+        const rec = reason as Record<string, unknown>;
+        list = URL_FIELDS.map((k) => rec[k]).filter(
+            (v): v is string => typeof v === "string" && v.length > 0
+        );
+    }
+    return list.length > 0 && list.every((u) => isCrossOrigin(u, origin));
+}
+
+/**
+ * `window.onerror` 里的跨域脚本噪音：拿不到 CORS 头时浏览器会把内容抹成
+ * `"Script error."` 并把 `error` 置 null。本站脚本（同源）永远给得到真实对象。
+ */
+export function isThirdPartyScriptError(
+    filename: string | undefined,
+    hasErrorObject: boolean,
+    origin = pageOrigin()
+): boolean {
+    return !hasErrorObject && !!filename && !!origin && isCrossOrigin(filename, origin);
+}
+
+/**
+ * unhandledrejection 的处理体（抽出来是为了能被测试直接调用 —— 监听器只是薄薄一层）。
+ * 第三方资源失败的拒绝在这里就被挡掉，不进节流表、不进审计日志。
+ */
+export function handleUnhandledRejection(reason: unknown): void {
+    if (isThirdPartyFailure(reason)) return;
+    reportError(reason, { source: "unhandledrejection" });
+}
+
 /**
  * 接管未捕获的 window.onerror 与 unhandledrejection。
  * 只在 main.tsx 启动时调用一次，避免重复覆盖。
@@ -226,6 +311,7 @@ export function setupGlobalHandlers(): void {
     if (typeof window === "undefined") return;
 
     window.addEventListener("error", (event) => {
+        if (isThirdPartyScriptError(event.filename, Boolean(event.error))) return;
         reportError(event.error || event.message, {
             source: "window.error",
             context: {
@@ -237,6 +323,6 @@ export function setupGlobalHandlers(): void {
     });
 
     window.addEventListener("unhandledrejection", (event) => {
-        reportError(event.reason, { source: "unhandledrejection" });
+        handleUnhandledRejection(event.reason);
     });
 }
