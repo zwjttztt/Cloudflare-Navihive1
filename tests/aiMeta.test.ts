@@ -12,6 +12,8 @@ import {
     clampText,
     cosineSimilarity,
     embeddingText,
+    EMBED_TEXT_VERSION,
+    embedModelKey,
     normalizeTag,
     normalizeTags,
     parseAnyJson,
@@ -167,6 +169,28 @@ test("topMatches：按分数降序、取前 N 条、低于门槛的不算命中"
         topMatches([1, 0], items, 10, 0.995).map(g => g.id),
         [1]
     );
+});
+
+// R1-1：EMBED_TEXT_VERSION 曾是注释里的幽灵符号，规则和向量之间没有绑定。
+test("embedModelKey：版本号进入向量键，规则变更让旧向量自动失效", () => {
+    assert.equal(
+        embedModelKey("text-embedding-3-small"),
+        `text-embedding-3-small::embed-v${EMBED_TEXT_VERSION}`
+    );
+    assert.notEqual(embedModelKey("m"), "m", "键必须与裸模型名不同，否则旧向量不会被跳过");
+    assert.match(embedModelKey("m"), /::embed-v\d+$/, "键尾必须带版本号");
+});
+
+test("embeddingText 的输出形状与版本号绑定（改字段顺序必须 +1）", () => {
+    // 钉住当前规则的形状：字段顺序 / 截断长度任一变化都会让老向量错配，
+    // 若改动是有意的，必须同步 EMBED_TEXT_VERSION +1 并更新本断言。
+    const site = { name: "名称", url: "https://x.com", description: "描述", tags: ["甲", "乙"] };
+    assert.equal(
+        embeddingText(site),
+        "名称 https://x.com 描述 甲 乙",
+        `当前版本 v${EMBED_TEXT_VERSION} 的文本形状；改动需同步升版本号`
+    );
+    assert.equal(embeddingText({ ...site, name: "x".repeat(600) }).length, 500, "截断长度也是规则的一部分");
 });
 
 test("clampText：压缩空白并截断，非字符串给空串", () => {

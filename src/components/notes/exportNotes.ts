@@ -13,6 +13,7 @@
 import type { Note, NoteFolder, NoteTag } from "../../API/types";
 import { beijingDateStamp } from "../../utils/format";
 import { createZip, type ZipEntry } from "../../utils/zip";
+import { attachmentZipEntryPath } from "../../utils/notesBackupNaming";
 
 /** 一起打进包里的分类数据。这里只做 JSON 序列化，不参与任何计算 */
 export interface ExportFolderTags {
@@ -111,7 +112,7 @@ export async function exportAllNotesZip(deps: ExportNotesDeps): Promise<void> {
                 }
                 entries.push({
                     // ⚠️ 文件名里带原始 id：导入时要靠它把正文里的旧引用换成新 id
-                    path: `attachments/${att.id}__${att.filename || "file"}`,
+                    path: attachmentZipEntryPath(att.id, att.filename || ""),
                     data: new Uint8Array(await res.arrayBuffer()),
                 });
             } catch {

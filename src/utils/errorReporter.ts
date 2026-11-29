@@ -13,6 +13,8 @@
 //
 // 失败兜底：sendBeacon 自己失败不重试——上线时只关心「能收到」，不要让客户端变成 DDoS。
 
+import { redactSecrets } from "../../shared/redact";
+
 /** 后端路由前缀（与 worker/index.ts 对齐） */
 const REPORT_PATH = "/api/report-error";
 
@@ -45,7 +47,10 @@ const URL_KEYS = new Set(["url", "href", "location", "src"]);
 export function cleanStr(value: unknown, maxLen = 2000): string {
     if (typeof value !== "string") return "";
     // eslint-disable-next-line no-control-regex -- 正则就是要匹配/清除控制字符，非误写
-    return value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").slice(0, maxLen);
+    const cleaned = value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+    // N4：客户端也做模式脱敏（Bearer / key=value / JWT / URL query），
+    // 不让服务端那一层成为唯一防线。
+    return redactSecrets(cleaned).slice(0, maxLen);
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {

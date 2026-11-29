@@ -20,6 +20,7 @@ import NoteShareDialog, { type NoteShareApi } from "../NoteShareDialog";
 import ConfirmDialog from "../ConfirmDialog";
 import { fmtTime } from "./settingsShared";
 import type { NoteShareListItem } from "../../API/types";
+import { noteSharePath } from "../../../shared/spaRoutes";
 
 export interface NotesSharesTabProps {
     shareApi: NoteShareApi;
@@ -56,7 +57,7 @@ export default function NotesSharesTab({ shareApi, onNotify, onOpenNote, onClose
         return (shares ?? []).filter(s => (s.title || "").toLowerCase().includes(kw));
     }, [shares, shareKeyword]);
     // 公开分享页路径前缀是 /s/（与 main.tsx 的路由正则、PublicNotePage 注释一致）。
-    const shareUrl = (token: string) => `${globalThis.location.origin}/s/${token}`;
+    const shareUrl = (token: string) => `${globalThis.location.origin}${noteSharePath(token)}`;
 
     return (
         <>

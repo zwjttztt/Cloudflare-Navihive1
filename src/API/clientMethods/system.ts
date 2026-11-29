@@ -137,13 +137,14 @@ export const systemImpl = {
         // 而不是把骨架屏一直举着。
         return this.request<BootstrapResponse>("bootstrap?full=1", { timeoutMs: 10_000 });
     },
-    async checkMaintenance(this: ClientThis): Promise<boolean> {
+    async checkMaintenance(this: ClientThis): Promise<boolean | "unknown"> {
         try {
             const res = await this.request<{ maintenance?: boolean }>("init");
             return res?.maintenance === true;
         } catch {
-            // 探测失败不打扰用户：下个周期再试
-            return false;
+            // F2：探测失败不等于「不在维护」。服务端可能正在维护并拦写，
+            // 此时横幅必须给出「状态暂不可确认」的提示，而不是干脆不显示。
+            return "unknown";
         }
     },
     async getConfigs(this: ClientThis): Promise<Record<string, string>> {

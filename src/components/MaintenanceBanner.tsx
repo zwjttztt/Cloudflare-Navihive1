@@ -16,11 +16,11 @@ const POLL_MS = 60_000;
 
 /** 只依赖「探测维护状态」这一个方法：App 里的 api 可能是真客户端也可能是 mock */
 interface MaintenanceProbe {
-    checkMaintenance(): Promise<boolean>;
+    checkMaintenance(): Promise<boolean | "unknown">;
 }
 
 export default function MaintenanceBanner({ client }: { client: MaintenanceProbe }) {
-    const [on, setOn] = useState(false);
+    const [state, setState] = useState<boolean | "unknown">(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -28,10 +28,10 @@ export default function MaintenanceBanner({ client }: { client: MaintenanceProbe
             try {
                 const next = await client.checkMaintenance();
                 // 竞态防护：组件卸载后回来的响应不能改状态
-                if (!cancelled) setOn(next);
+                if (!cancelled) setState(next);
             } catch {
-                // 探测失败就当「没在维护」：横幅是提示，不能因为它自己出错把页面搞挂
-                // （不兜的话这里是 unhandledRejection，node:test 会直接判红）
+                // F2：无法确认时给出明确提示，不再静默当成「没在维护」
+                if (!cancelled) setState("unknown");
             }
         };
         // 轮询是火忘的：poll 内部自带 try/catch，失败即视为「没在维护」
@@ -43,7 +43,18 @@ export default function MaintenanceBanner({ client }: { client: MaintenanceProbe
         };
     }, [client]);
 
-    if (!on) return null;
+    if (state === false) return null;
+    if (state === "unknown") {
+        return (
+            <Box role='status' aria-live='polite' sx={{
+                py: 0.5, px: 2, textAlign: "center",
+                bgcolor: "background.default", color: "text.secondary", fontSize: 12,
+                borderBottom: "1px solid var(--neutral-hairline)",
+            }}>
+                维护状态暂不可确认，写操作可能被拒绝
+            </Box>
+        );
+    }
 
     return (
         <Box

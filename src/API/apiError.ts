@@ -66,6 +66,25 @@ export function humanizeHttpFailure(status: number): string {
     return `请求没成功，请稍后再试（${status}）`;
 }
 
+/**
+ * R4-1：面向用户的错误文案出口。
+ *
+ * 以前 35+ 处写 `"XX失败：" + err.message`，用户截图里既没有请求号，
+ * 网络层异常还会漏出 `fetch failed` 这种英文。而同一条错误的审计详情里
+ * 明明带着 rid（auditDetailText.ts:150 要求「有就必须给出来」）。
+ * 这里统一：ApiError 用其中文 message + rid，非 ApiError 走人话兜底。
+ */
+export function formatUserError(err: unknown): string {
+    if (err instanceof ApiError) {
+        const rid = err.requestId ? `（请求号 ${err.requestId}）` : "";
+        return `${err.message}${rid}`;
+    }
+    if (err instanceof Error && err.message) {
+        return err.message;
+    }
+    return "操作失败，请稍后再试";
+}
+
 export class ApiError extends Error {
     readonly code: string;
     readonly status: number;

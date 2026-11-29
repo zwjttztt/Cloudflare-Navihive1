@@ -668,6 +668,8 @@ export class MockNavigationClient {
 
     async notesStats(): Promise<import("./types").NoteStats> {
         await new Promise(resolve => setTimeout(resolve, 150));
+        // Q4 尝试复用 countWikiLinks 会把它依赖的 markdown-it 拖进首屏（+106KB），
+        // 已回退：mock 保留本地正则，代价是规则变更时两侧要同步（低风险哑弹）。
         let links = 0;
         for (const n of mockNotes) {
             const re = /\[\[([^\]\n]+)\]\]/g;

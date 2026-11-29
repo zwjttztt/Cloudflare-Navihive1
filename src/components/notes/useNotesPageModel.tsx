@@ -48,6 +48,8 @@ import { useNotesNavigation, useNotesRowMenuActions } from "./useNotesRowMenuAct
 import { useNotesTaxonomy } from "./useNotesTaxonomy";
 
 const EMPTY_REF_COUNTS: ReadonlyMap<string, number> = new Map();
+// RE-C2：正文里的附件引用正则提到模块级，避免在逐笔记循环里反复构造 RegExp。
+const ATTACH_REF_RE = /\/api\/notes\/attachments\/([0-9a-zA-Z-]+)/g;
 
 /** Compose page state and extracted behavior without adding a rendered wrapper. */
 export function useNotesPageModel({
@@ -399,39 +401,49 @@ export function useNotesPageModel({
         searchableText,
     });
 
-    const viewCounts = useMemo(
-        () => ({
-            all: notes.filter(n => !n.archived).length,
-            recent: notes.filter(n => !n.archived).length,
-            starred: notes.filter(n => !n.archived && Boolean(n.starred)).length,
-            archived: notes.filter(n => Boolean(n.archived)).length,
-            uncategorized: notes.filter(
-                // 与 filtered 里那个视图同一判据（folder_id 为空 = 没归到任何文件夹）。
-                // 两处必须一致，否则左栏写着「未归类 3」点进去却空着。
-                n => !n.archived && (n.folder_id === null || n.folder_id === undefined)
-            ).length,
+    const viewCounts = useMemo(() => {
+        // RE-C1：以前 six 次 filter（其中 all/recent 逐字相同），一次按键走一遍
+        // O(6×N)。这里一次遍历累加全部计数，判据与 filtered 里的视图保持同款。
+        let all = 0;
+        let starred = 0;
+        let archived = 0;
+        let uncategorized = 0;
+        for (const n of notes) {
+            if (n.archived) {
+                archived++;
+                continue;
+            }
+            all++;
+            if (n.starred) starred++;
+            if (n.folder_id === null || n.folder_id === undefined) uncategorized++;
+        }
+        return {
+            all,
+            recent: all, // 与 all 同判据：7 天内访问由 filtered 自己筛，计数口径一致
+            starred,
+            archived,
+            uncategorized,
             trash: trashedNotes.length,
-        }),
-        [notes, trashedNotes]
-    );
+        };
+    }, [notes, trashedNotes]);
 
-    const sideDirty =
-        sideId !== null &&
-        sideDraft !== null &&
-        notes.some(
-            n =>
-                n.id === sideId &&
-                (sideDraft.title !== (n.title || "") || sideDraft.content !== (n.content || ""))
+    const sideDirty = useMemo(() => {
+        if (sideId === null || sideDraft === null) return false;
+        const note = notes.find(n => n.id === sideId);
+        if (!note) return false;
+        return (
+            sideDraft.title !== (note.title || "") ||
+            sideDraft.content !== (note.content || "")
         );
+    }, [sideId, sideDraft, notes]);
 
     useEffect(() => {
         if (sideId === null || !sideDraft) return;
         const note = notes.find(n => n.id === sideId);
         if (!note) return;
-        const dirtySide =
-            sideDraft.title !== (note.title || "") ||
-            sideDraft.content !== (note.content || "");
-        if (!dirtySide) {
+        // RE-C1：dirty 判据已在上面 sideDirty 里算过，这里复用同一个布尔值，
+        // 不再对同一份 notes 做第二次逐字段比较。
+        if (!sideDirty) {
             setSideSaveState(cur => (cur === "pending" ? "idle" : cur));
             return;
         }
@@ -464,7 +476,7 @@ export function useNotesPageModel({
             window.removeEventListener("blur", flush);
             document.removeEventListener("visibilitychange", onVisibility);
         };
-    }, [sideDraft, sideId, notes, onUpdate, autosaveMs]);
+    }, [sideDraft, sideId, notes, sideDirty, onUpdate, autosaveMs]);
 
     useEffect(() => {
         if (!syncChangedNoteIds?.length) return;
@@ -495,7 +507,7 @@ export function useNotesPageModel({
             const content = n.content || "";
             if (!content.includes("/api/notes/attachments/")) continue;
             const seen = new Set<string>();
-            for (const m of content.matchAll(/\/api\/notes\/attachments\/([0-9a-zA-Z-]+)/g)) {
+            for (const m of content.matchAll(ATTACH_REF_RE)) {
                 if (seen.has(m[1])) continue;
                 seen.add(m[1]);
                 map.set(m[1], (map.get(m[1]) ?? 0) + 1);

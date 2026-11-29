@@ -28,6 +28,7 @@ import type { SxProps, Theme } from "@mui/material/styles";
 import ConfirmDialog from "./ConfirmDialog";
 import SegmentedSwitch from "./SegmentedSwitch";
 import { fmtBytes } from "../utils/format";
+import { formatUserError } from "../API/apiError";
 
 export interface AttachmentManagerFile {
     id: string;
@@ -254,7 +255,7 @@ export default function AttachmentManager({
             onNotify?.("附件已删除", "success");
             onChanged?.();
         } catch (err) {
-            onNotify?.("删除失败：" + (err instanceof Error ? err.message : "未知错误"), "error");
+            onNotify?.("删除失败：" + formatUserError(err), "error");
             throw err; // ConfirmDialog 契约：reject 保持打开
         } finally {
             setBusy(false);

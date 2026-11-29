@@ -55,6 +55,15 @@ export interface PrefSyncOptions {
 }
 
 /**
+ * RE-S1：星标/标签同步的比较键（单一真源）。
+ * 用分项 JSON 拼接，既作为「内容没变就不写」的比较键，又直接作为请求体复用，
+ * 避免以前「整体 stringify 一次 + 分项各一次」的三次序列化。
+ */
+export function prefSyncKey(starredJson: string, tagsJson: string): string {
+    return `${starredJson}\u0000${tagsJson}`;
+}
+
+/**
  * 把四份「只存本机、清缓存就没了」的数据按开关上传服务端。
  *
  * 两个开关各自管一摊：`pref.sync` 管星标 / 标签 / 访问统计 / 分组折叠，
@@ -111,12 +120,17 @@ export function usePrefSync({
         const push = () => {
             if (timer) window.clearTimeout(timer);
             timer = window.setTimeout(() => {
-                const payload = JSON.stringify({ starred, tags });
+                // RE-S1：以前整体 stringify 一次做比较，再把两个字段各 stringify
+                // 一次发出去 —— 同一份数据三次序列化。现在只序列化分项，
+                // 用两项拼接做比较键，结果直接复用。
+                const starredJson = JSON.stringify(starred);
+                const tagsJson = JSON.stringify(tags);
+                const payload = prefSyncKey(starredJson, tagsJson);
                 if (payload === lastPrefPushRef.current) return;
                 lastPrefPushRef.current = payload;
                 void Promise.all([
-                    api.setConfig(PREF_STARRED_CONFIG, JSON.stringify(starred)),
-                    api.setConfig(PREF_TAGS_CONFIG, JSON.stringify(tags)),
+                    api.setConfig(PREF_STARRED_CONFIG, starredJson),
+                    api.setConfig(PREF_TAGS_CONFIG, tagsJson),
                 ]).catch(() => {});
             }, SYNC_DEBOUNCE_MS);
         };

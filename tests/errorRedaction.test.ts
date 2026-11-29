@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { redactSecrets } from "../worker/errorReport";
+import { redactSecrets } from "../shared/redact";
 
 test("URL 查询串整体去掉（令牌最爱藏在这里）", () => {
     const out = redactSecrets("请求 https://api.example.com/cb?access_token=abc123&state=1 失败");

@@ -33,6 +33,7 @@ import { parseApiError } from "../API/apiError";
 import { reportError } from "../utils/errorReporter";
 import type { NotifySeverity } from "./useNotify";
 import type { GroupWithSites } from "../types";
+import { formatUserError } from "../API/apiError";
 
 type AuthApi = NavigationClient | MockNavigationClient;
 
@@ -284,7 +285,7 @@ export function useAccountSession({
                     notify(parseApiError(data, res.status)?.message || "操作失败", "error");
                 }
             } catch (error) {
-                notify("操作失败：" + (error instanceof Error ? error.message : "未知错误"), "error");
+                notify("操作失败：" + formatUserError(error), "error");
             }
         },
         [fetchAccountList, notify]
@@ -359,7 +360,7 @@ export function useAccountSession({
                 notify(result.message || "操作失败", "error");
             }
         } catch (error) {
-            notify("操作失败：" + (error instanceof Error ? error.message : "未知错误"), "error");
+            notify("操作失败：" + formatUserError(error), "error");
         }
     }, [api, fetchSessions, notify]);
 

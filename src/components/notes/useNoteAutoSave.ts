@@ -163,7 +163,7 @@ export function useNoteAutoSave(deps: NoteAutoSaveDeps) {
             timer = setTimeout(() => void attempt(), autosaveMs);
         }
 
-        // 失焦立即落盘：防抖放宽到 5 秒（见 AUTO_SAVE_MS 那条注释）之后，
+        // 失焦立即落盘：防抖放宽到 AUTO_SAVE_MS 之后，
         // 「打完字切走」这一下的等待窗口也变长了 —— 这里是它的补偿。
         // 切标签页 / 点到别的窗口都算失焦，都是低频动作，不会把省下来的往返又花回去。
         const flush = () => {

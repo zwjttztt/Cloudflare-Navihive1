@@ -26,6 +26,23 @@ export const PUBLIC_NOTE_PATH_RE = new RegExp(`^/s/(${SHARE_TOKEN_PATTERN})$`);
 /** 单条分享分组：/sg/<64 位小写 hex> */
 export const PUBLIC_GROUP_PATH_RE = new RegExp(`^/sg/(${SHARE_TOKEN_PATTERN})$`);
 
+/**
+ * R1-2：分享链接路径的**唯一生成点**。
+ *
+ * 以前前缀在四处各写一遍（main.tsx 提取、NoteShareDialog、NotesSharesTab、
+ * GroupShareDialog），注释说「三处必须一致」实际四处，守卫只查字面量是否存在
+ * 且完全漏了 /sg/ —— 改前缀会让分组分享 404，而 Vite dev 无条件回退测不出来。
+ * 生成与正则都从这里来，就不会再有第五处漏改。
+ */
+export function noteSharePath(token: string): string {
+    return `/s/${token}`;
+}
+
+/** 分组分享链接：/sg/<token> */
+export function groupSharePath(token: string): string {
+    return `/sg/${token}`;
+}
+
 /** 与 server/static.ts 原 ASSET_EXT_RE 同义：最后一节带 .ext（1~8 位）就算静态资产 */
 export const ASSET_EXT_RE = /\.[a-z0-9]{1,8}$/i;
 

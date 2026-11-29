@@ -49,7 +49,7 @@ test("不在维护中：什么都不挂（不占地方）", async () => {
     assert.equal(document.querySelector('[role="status"]'), null);
 });
 
-test("探测失败不打扰用户（下个周期再试），且不挂横幅", async () => {
+test("探测失败给出「状态不可确认」提示（F2：不再静默当成没维护）", async () => {
     mount({
         checkMaintenance: async () => {
             throw new Error("network");
@@ -58,7 +58,10 @@ test("探测失败不打扰用户（下个周期再试），且不挂横幅", as
     await act(async () => {
         await Promise.resolve();
     });
-    assert.equal(document.querySelector('[role="status"]'), null);
+    // 服务端可能正在维护并拦写返回 503 —— 这时横幅恰恰不能消失
+    const banner = document.querySelector('[role="status"]');
+    assert.ok(banner, "探测失败时应提示状态不可确认，而不是什么都不显示");
+    assert.match(banner?.textContent ?? "", /维护状态暂不可确认/);
 });
 
 test("卸载后停掉轮询（不泄漏 interval）", async () => {

@@ -129,6 +129,13 @@ async function persistUploadedAttachment(ctx: RouteCtx, bytes: Uint8Array): Prom
     const filename = sanitizeFilename(rawName);
     const noteIdRaw = new URL(request.url).searchParams.get("noteId");
     const noteId = noteIdRaw ? Number(noteIdRaw) : null;
+    // N1：归属校验。以前只判断「是正整数」就写进 attachments.note_id，
+    // 与已修的「笔记绑站点」(#477) 同型遗漏。getNote 走 scopeSql，
+    // 读不到（不存在 / 不是自己的）一律 400，不区分「存在但不属于你」。
+    if (noteId !== null && Number.isInteger(noteId) && noteId > 0) {
+        const owned = await api.getNote(noteId);
+        if (!owned) throw ApiError.badRequest("归属笔记不存在");
+    }
 
     try {
         await putAttachmentObject(env, quota.storage, key, bytes, {

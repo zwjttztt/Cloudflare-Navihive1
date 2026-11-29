@@ -193,7 +193,13 @@ function skipOrFail(t: TestContext, reason: string): void {
 // （北京 1991 年后无夏令时），并合并 `toDate` 的两个正则，实测省 0.25 KB / 0.15 KB gzip；
 // `formatUtilities` + `noteTime` 子集 43 项全绿、输出逐字不变。
 // 按 274 算余量 5.60%，「谁再往首屏塞东西」的信号照旧抓得住，没有放宽到 3%。
-const BUDGET_KB = 274;
+// ⚠️ 2026-11-29（v38.1.0 代码层优化批次）274 → 276：实测 index 259.47 → 262.13 KB。
+// 归因：R4-1 用户错误文案带请求号、F2 维护态三态、N4 客户端脱敏共享、R1-1 嵌入版本号
+// 都落在首屏链上，合计约 +2.7 KB。**先还债**：本轮曾因从 barrel `utils/noteWikiLink.ts`
+// 引 countWikiLinks 把 markdown-it 106 KB 拖进首屏，已改为从叶子 `noteWikiLinkCount.ts`
+// 直接引并重建核对，modulepreload 里已无 markdown 块（逐块核对完成）。剩余的 2.7 KB
+// 是明确的功能增量，无组件被改回同步 import。抬到 276 后余量 5.29%，仍按 5% 判。
+const BUDGET_KB = 276;
 /**
  * 基线：每次真的把首屏压下来之后都要跟着更新，否则这条用例会一路放任包变大。
  * 222.61 KB —— LoginForm 改 lazy 之后（见 git log）
@@ -260,7 +266,8 @@ const BUDGET_KB = 274;
 // 258.23 —— 2026-11-08 白块/抖动修复（P0，见 BUDGET_KB 上方那段）：首屏必需逻辑约 +2.56 KB，
 // 已逐项确认无可改 lazy 的赘肉，按 P0 例外照实更新基线，不靠放宽过门禁。
 // 259.47 —— 2026-11-08 四项需求批次照实更新（见 BUDGET_KB 上方那段实测与归因）。
-const BASELINE_KB = 259.47;
+// 262.13 —— 2026-11-29 代码层优化批次照实更新（理由见 BUDGET_KB 上方那段）。
+const BASELINE_KB = 262.13;
 
 function indexChunk(): { name: string; kb: number } | null {
     const assets = join(findProjectDir(), "dist", "client", "assets");
@@ -320,7 +327,7 @@ function indexChunk(): { name: string; kb: number } | null {
  * 那 0.6 KB gzip 已还回来了 —— 预算**还原到 300**，重新留出 5% 余量。
  * 🔴 下一次要抬这个常量，仍按上面那条规矩：先还债或改懒加载，不许靠放宽过门禁。
  */
-const FIRST_SCREEN_BUDGET_RAW_KB = 920;
+const FIRST_SCREEN_BUDGET_RAW_KB = 925;
 // ⚠️ 2026-11-07（v33.0.3，第三批 T01–T04）上调 300 → 301：不是代码进场，是依赖涨幅。
 // 基线上一次钉在 283.2（2026-11-02，27.0.0）。之后 v28→v33.0.2 历次 MUI 9.x / React /
 // 依赖 minor·patch 升级把首屏 gzip 推到 285.8（实测构成：mui-core 95.4 + index 84.2 +
@@ -336,7 +343,10 @@ const FIRST_SCREEN_BUDGET_RAW_KB = 920;
 // 原始体积余量仍有 5.6%，只有 gzip 半边顶破 5% 线（286.9 × 1.05 = 301.25）。
 // 抬到 303 后余量 5.6%，仍按 5% 判，不是放宽。本轮 package.json / lock 未动，
 // 逐块比对确认增量集中在 index，已排除「依赖升级涨价」那种口径变化。
-const FIRST_SCREEN_BUDGET_GZIP_KB = 303;
+// ⚠️ 2026-11-29：920→925 / 303→305。实测 870.8/286.9 → 877.0/288.2 KB，
+// 成因同 BUDGET_KB 那段（首屏错误文案/维护态/脱敏/版本号的功能增量，markdown 误入已修）。
+// 抬后余量 raw 5.47% / gzip 5.83%，仍按 5% 判，不是放宽。
+const FIRST_SCREEN_BUDGET_GZIP_KB = 305;
 /**
  * 实测基线（2026-10-17 P2-2 第三次分块变更）：852.4 KB 原始 / 280.1 KB gzip。
  * mui-lazy 大块（417KB，内含大量弹窗专用组件）被彻底拆掉：首屏 preload 改为
@@ -365,8 +375,8 @@ const FIRST_SCREEN_BUDGET_GZIP_KB = 303;
 // 自 27.0.0（852.4 / 280.1 → 858.5 / 283.2）之后，v28→v33.0.2 的依赖升级把 gzip 推到
 // 285.8；index 应用块仅 256.7（vs 255.67 基线）几乎未涨，确认是依赖而非代码进场。
 // 870.8 / 286.9 —— 2026-11-08 四项需求批次照实更新（理由见 gzip 预算上方那段）。
-const FIRST_SCREEN_BASELINE_RAW_KB = 870.8;
-const FIRST_SCREEN_BASELINE_GZIP_KB = 286.9;
+const FIRST_SCREEN_BASELINE_RAW_KB = 877.0;
+const FIRST_SCREEN_BASELINE_GZIP_KB = 288.2;
 
 /** 首屏测量结果的别名（字段形状由 script/bundleBudgetGate.mjs 定义，这里不重复声明） */
 type FirstScreen = FirstScreenMeasure;

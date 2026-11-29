@@ -10,6 +10,8 @@
 import type { NavigationAPI } from "../../http";
 import type { NotesApi } from "../notes";
 import type { NoteAttachment, AttachmentStorage } from "../../types";
+import type { D1PreparedStatement } from "../../schema";
+import { chunkStatements } from "../../d1Limits";
 
 /**
  * 把正文里指向某个附件的 Markdown 链接的**显示文本**换掉（2026-10-19 附件重命名）。
@@ -366,15 +368,22 @@ export const attachmentMethods: Pick<NotesApi,
                 .bind(...this.scopeParams([]))
                 .all<{ id: string; size: number; storage: string; object_key: string }>();
             const removed = atts.results || [];
+            // RE-D1：以前每个附件一次 db.batch()，N 个附件 = N 次 D1 串行往返 +
+            // N 个独立事务，用户点「清理」的转圈时长随附件数线性增长。
+            // 现在把所有语句收进一个列表，按 D1 的 1000 语句上限切批后统一提交。
+            const gcStatements: D1PreparedStatement[] = [];
             for (const a of removed) {
-                await this.db.batch([
+                gcStatements.push(
                     this.db.prepare(`INSERT OR IGNORE INTO configs (key, value)
                         SELECT 'auth.attachment.gc.' || id, json_object('storage', storage, 'objectKey', object_key)
                         FROM attachments WHERE id = ?1 ${this.scopeSql(true)}`)
                         .bind(...this.scopeParams([a.id])),
                     this.db.prepare(`DELETE FROM attachments WHERE id = ?1 ${this.scopeSql(true)}`)
-                        .bind(...this.scopeParams([a.id])),
-                ]);
+                        .bind(...this.scopeParams([a.id]))
+                );
+            }
+            for (const chunk of chunkStatements(gcStatements)) {
+                await this.db.batch(chunk);
             }
             return {
                 removed: removed.map(a => ({

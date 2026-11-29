@@ -210,6 +210,21 @@ export class NavigationAPI {
         return `${hasWhere ? " AND " : " WHERE "}user_id = ?`;
     }
 
+    /**
+     * R2-1：命名化的 scopeSql —— 调用点写 `scopeSqlWhere()` / `scopeSqlAnd()`
+     * 就能自解释，不必跳到定义处猜 `true` 代表什么。传反会拼出坏 SQL，
+     * 而 currentUserId===null 时又恰好返回空串掩盖错误，属于高危裸布尔。
+     * 旧调用点继续用 scopeSql(bool)，两边完全等价。
+     */
+    scopeSqlWhere(): string {
+        return this.scopeSql(false);
+    }
+
+    /** 已有 WHERE 子句时追加账号隔离条件（带前导 AND） */
+    scopeSqlAnd(): string {
+        return this.scopeSql(true);
+    }
+
     /** 配合 scopeSql：把当前账号 id 追加到绑定参数末尾 */
     scopeParams<T>(params: T[]): (T | number)[] {
         return this.currentUserId === null ? params : [...params, this.currentUserId];

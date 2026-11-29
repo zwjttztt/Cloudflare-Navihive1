@@ -28,6 +28,8 @@ interface NoteRow {
     uuid: string | null;
     title: string;
     content: string;
+    /** F1：全站导入现在会写 link_count，测试替身要能承接这一列 */
+    link_count?: number;
     pinned: number;
     order_num: number;
     site_id: number | null;
@@ -100,12 +102,13 @@ class MockD1 {
             return { results: this.notes.map(n => ({ ...n })) };
         }
         if (s.startsWith("INSERT INTO notes")) {
-            const [id, userId, uuid, title, content, pinned, orderNum, siteId, folderId, archived] = args as [
+            const [id, userId, uuid, title, content, linkCount, pinned, orderNum, siteId, folderId, archived] = args as [
                 number,
                 number | null,
                 string,
                 string,
                 string,
+                number,
                 number,
                 number,
                 number | null,
@@ -121,6 +124,7 @@ class MockD1 {
                 uuid,
                 title,
                 content,
+                link_count: linkCount,
                 pinned,
                 order_num: orderNum,
                 site_id: siteId,
@@ -132,10 +136,11 @@ class MockD1 {
             return { success: true, results: [{ id }] };
         }
         if (s.startsWith("UPDATE notes SET uuid")) {
-            const [uuid, title, content, pinned, orderNum, siteId, hasFolder, folderId, archived, id] = args as [
+            const [uuid, title, content, linkCount, pinned, orderNum, siteId, hasFolder, folderId, archived, id] = args as [
                 string,
                 string,
                 string,
+                number,
                 number,
                 number,
                 number | null,
@@ -150,6 +155,7 @@ class MockD1 {
                     uuid,
                     title,
                     content,
+                    link_count: linkCount,
                     pinned,
                     order_num: orderNum,
                     site_id: siteId,

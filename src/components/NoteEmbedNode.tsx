@@ -115,7 +115,9 @@ export function NoteEmbedNode({
  */
 export function sliceBlock(source: string, blockId: string): string {
     const lines = source.split("\n");
-    const idx = lines.findIndex(l => new RegExp(`\\s\\^${escapeRe(blockId)}\\s*$`).test(l));
+    // RE-C2：正则只构造一次，别在 findIndex 的每一行里 new RegExp
+    const tail = new RegExp(`\\s\\^${escapeRe(blockId)}\\s*$`);
+    const idx = lines.findIndex(l => tail.test(l));
     if (idx < 0) return source;
 
     // 往上吃掉连续的引用 / 列表前缀行（它们是同一个块的一部分）

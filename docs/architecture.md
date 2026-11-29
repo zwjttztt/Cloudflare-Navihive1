@@ -159,7 +159,7 @@ sequenceDiagram
 
 ### 4.2 迁移机制
 
-- 版本号 `SCHEMA_VERSION = "28"`（`src/API/methods/migration.ts:103`），存在 `configs` 的 `schema.version` 键。
+- 版本号定义在 `src/API/methods/migration.ts`（搜索 `SCHEMA_VERSION`），存在 `configs` 的 `schema.version` 键。**不要在这里写死数值和行号** —— 迁移版本随功能推进，抄进文档必然过期（2026-11-29 前这里写的是 `28` + `:103`，实际已是 `30` + `:124`）。
 - 迁移是**步骤表**而不是一段直叙代码：`MIGRATION_STEPS` 每步有稳定 `stepId`，跑成功的写入 `schema.steps`（JSON 数组），失败的**不进集合**，下次续跑。
 - 入闸比的是**派生**版本 `MIGRATION_VERSION`：加一条步骤或一条索引，版本串自动前进一格（`MIGRATION_STEPS.length - STEPS_AT_V28 + INDEX_STATEMENTS.length - INDEXES_AT_V28`）。
 - 顺序即依赖顺序：建表 → 补列（`ALTER`）→ 数据搬移 → 索引。索引必须最后，因为 `groups/sites.user_id` 是补列出来的。

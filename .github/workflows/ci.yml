@@ -75,7 +75,7 @@ jobs:
     timeout-minutes: 8
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # 密钥扫描：谁把 AUTH_SECRET / AUTH_PASSWORD / WebDAV 口令写进文件，这一步就拦下来。
       #
@@ -98,7 +98,7 @@ jobs:
       # ⚠️ 这一步必须待在 gitleaks **之后**（理由见上）。
       # cache: 'npm' 缓存的是 ~/.npm（不是 node_modules），恢复动作就发生在这一步 ——
       # 仍然晚于密钥扫描，所以「扫描范围 = 提交进来的文件」这条不变量没被破坏。
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: 'npm'
@@ -153,9 +153,9 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: 'npm'
@@ -189,9 +189,9 @@ jobs:
     timeout-minutes: 12
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: 'npm'
@@ -222,9 +222,9 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: 'npm'
@@ -435,7 +435,7 @@ jobs:
       # 失败的时候才最需要它，而 `if: failure()` 在 continue-on-error 的步骤上不会触发。
       - name: 视觉回归证据（成功失败都留）
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: visual-regression
           path: artifacts/visual-regression/
@@ -445,7 +445,7 @@ jobs:
 
       - name: 失败时留一份截图/日志
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ci-smoke-logs
           path: |

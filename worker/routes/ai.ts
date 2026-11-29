@@ -21,6 +21,7 @@ import {
     buildSiteMetaPrompt,
     buildTagSuggestionPrompt,
     embeddingText,
+    embedModelKey,
     parseSiteMeta,
     parseTagSuggestions,
     topMatches,
@@ -119,7 +120,7 @@ export async function handleAiRoutes(ctx: RouteCtx): Promise<Response | null> {
         const settings = await readSettings(ctx);
         const embedded = settings.enabled
             ? await ctx.api
-                  .countEmbeddings(settings.embedModel)
+                  .countEmbeddings(embedModelKey(settings.embedModel))
                   .catch(() => 0)
             : 0;
         return Response.json({
@@ -251,7 +252,7 @@ export async function handleAiRoutes(ctx: RouteCtx): Promise<Response | null> {
         }
         const body = (await readJsonBody(request)) as { force?: boolean } | null;
         const sites = await ctx.api.querySites();
-        const existing = await ctx.api.listEmbeddings(settings.embedModel);
+        const existing = await ctx.api.listEmbeddings(embedModelKey(settings.embedModel));
         const doneIds = new Set(existing.map(e => e.id));
         const todo = body?.force ? sites : sites.filter(s => !doneIds.has(Number(s.id)));
         if (todo.length === 0) {
@@ -284,7 +285,7 @@ export async function handleAiRoutes(ctx: RouteCtx): Promise<Response | null> {
             }
             written += await ctx.api.replaceEmbeddings(
                 batch.map((s, idx) => ({ siteId: Number(s.id), vec: result.data[idx] ?? [] })),
-                settings.embedModel
+                embedModelKey(settings.embedModel)
             );
         }
         return Response.json({
@@ -309,7 +310,7 @@ export async function handleAiRoutes(ctx: RouteCtx): Promise<Response | null> {
 
         const [vector, rows] = await Promise.all([
             aiEmbed(settings, [query]),
-            ctx.api.listEmbeddings(settings.embedModel),
+            ctx.api.listEmbeddings(embedModelKey(settings.embedModel)),
         ]);
         if (!vector.ok) return bad(vector.message, vector.status);
         if (rows.length === 0) {

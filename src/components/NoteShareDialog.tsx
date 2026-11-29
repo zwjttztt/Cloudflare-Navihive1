@@ -22,6 +22,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import DialogCloseButton from "./DialogCloseButton";
 import { dialogActionsSx, dialogContentSx, dialogTitleSx } from "./dialogShell";
 import { fmtDateTime } from "../utils/format";
+import { noteSharePath } from "../../shared/spaRoutes";
 
 export interface NoteShareApi {
     getNoteShare(id: number): Promise<NoteShare | null>;
@@ -133,7 +134,7 @@ export default function NoteShareDialog({
         return pw.length > 0 ? pw : undefined;
     };
 
-    const link = share ? `${location.origin}/s/${share.token}` : "";
+    const link = share ? `${location.origin}${noteSharePath(share.token)}` : "";
 
     const copy = async () => {
         if (!share) return;

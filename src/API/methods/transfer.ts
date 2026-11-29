@@ -36,6 +36,11 @@ import {
 } from "../types";
 import { sanitizeIconUrl, sanitizeLocalPrefs, stripSiteCredentials, tombstoneStamp } from "./internals";
 import { logger } from "../../../shared/logger";
+// F1：全站导入也必须维护 link_count 与 notes_fts，否则恢复备份后
+// 双链统计少算、搜索漏结果。与 notesBackup.ts 用同一套工具函数。
+// ⚠️ 直接从叶子模块引：noteWikiLink.ts 是 barrel，会连带 markdown-it 进首屏（+106KB）
+import { countWikiLinks } from "../../utils/noteWikiLinkCount";
+import { segmentCJK, FTS_CONTENT_LIMIT } from "../../utils/ftsQuery";
 
 /**
  * 恢复锁的存活时间。
@@ -460,7 +465,6 @@ export const transferImpl: TransferApi = {
             writeGroups(ctx, commit);
             writeSites(ctx, commit);
             writeConfigs(ctx, commit);
-            rebuildIndexes(ctx, commit);
 
             // 提交必须只有一个事务：把「新建 + 已有记录就地更新 + 关联」一次性落库。
             const total = commit.length;
@@ -493,6 +497,9 @@ export const transferImpl: TransferApi = {
                 }
                 report("write", total, total);
             }
+            // 阶段五：写入已落库，此时清 FTS 孤儿行才是准确的（删除的笔记已不在 notes 表）。
+            // 失败只记日志、不让导入回滚 —— 索引可重建，数据不能丢。
+            rebuildIndexes(ctx);
             report("done", total, total);
 
             // 数据面审计（第 6 条）：**恢复出口**。整站数据被这份备份就地改写，是这个
@@ -1258,13 +1265,13 @@ async function planMerge(ctx: ImportContext): Promise<void> {
             noteStatements.push(
                 api.db
                     .prepare(
-                        `UPDATE notes SET uuid = ?, title = ?, content = ?, pinned = ?,
+                        `UPDATE notes SET uuid = ?, title = ?, content = ?, link_count = ?, pinned = ?,
                          order_num = ?, site_id = ?, folder_id = CASE WHEN ? THEN ? ELSE folder_id END,
                          archived = COALESCE(?, archived), updated_at = CURRENT_TIMESTAMP
                          WHERE id = ?${api.scopeSql(true)}`
                     )
                     .bind(...api.scopeParams([
-                        n.uuid, n.title, n.content, n.pinned ? 1 : 0,
+                        n.uuid, n.title, n.content, countWikiLinks(n.content ?? ""), n.pinned ? 1 : 0,
                         n.order_num, n.site_id, n.folder_id !== undefined ? 1 : 0,
                         n.folder_id ?? null, n.archived === undefined ? null : n.archived ? 1 : 0,
                         n.id,
@@ -1274,8 +1281,8 @@ async function planMerge(ctx: ImportContext): Promise<void> {
             noteStatements.push(
                 api.db
                     .prepare(
-                        `INSERT INTO notes (id, user_id, uuid, title, content, pinned, order_num, site_id, folder_id, archived)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                        `INSERT INTO notes (id, user_id, uuid, title, content, link_count, pinned, order_num, site_id, folder_id, archived)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
                     )
                     .bind(
                         n.id,
@@ -1285,11 +1292,32 @@ async function planMerge(ctx: ImportContext): Promise<void> {
                         n.uuid,
                         n.title,
                         n.content,
+                        countWikiLinks(n.content ?? ""),
                         n.pinned ? 1 : 0,
                         n.order_num,
                         n.site_id,
                         n.folder_id ?? null,
                         n.archived ? 1 : 0
+                    )
+            );
+        }
+        // F1：FTS 与正文同批（notesBackup.ts:188-211 同构），rowid 恒等于 notes.id。
+        // 这里 n.id 是计划阶段就确定好的（新建是预分配 id、覆盖是本地已有 id），
+        // 不像笔记导入走 uuid 子查询，所以直接按 id 删/插即可。
+        if (api.notesFtsReady) {
+            noteStatements.push(
+                api.db.prepare(`DELETE FROM notes_fts WHERE rowid = ?${api.scopeSqlAnd()}`)
+                    .bind(...api.scopeParams([n.id]))
+            );
+            noteStatements.push(
+                api.db.prepare(
+                    `INSERT INTO notes_fts (rowid, note_id, user_id, title, body)
+                     SELECT id, id, user_id, ?, ? FROM notes WHERE id = ?${api.scopeSqlAnd()}`
+                )
+                    .bind(
+                        segmentCJK(n.title || ""),
+                        segmentCJK((n.content || "").slice(0, FTS_CONTENT_LIMIT)),
+                        ...api.scopeParams([n.id])
                     )
             );
         }
@@ -1398,15 +1426,28 @@ function writeConfigs(ctx: ImportContext, commit: D1PreparedStatement[]): void {
 }
 
 /**
- * 阶段五：重建派生索引（FTS / 视图等）。
+ * 阶段五：清理派生索引里的孤儿行。
  *
- * 当前 importData 不维护独立的全文检索或派生索引表 —— 站内搜索走其它机制，
- * 站点/分组/笔记的写入即最终状态，没有「写入后再 rebuild」这一步。
- * 因此这是一个**空占位阶段**：保留「事后重建」的扩展点，但不改变任何运行时行为，
- * 也不引入原实现没有的语句或产物。
+ * F1（2026-11-29）：正文与 FTS 已在 planNotes 阶段**同批写入**（见 :1305 附近），
+ * 这里只做兜底 —— 删掉「notes_fts 里存在、但 notes 里没有对应行」的残留。
+ * 覆盖式导入会删除部分笔记，那些旧 FTS 行若不清掉，搜索会命中已不存在的笔记。
+ * 用 NOT EXISTS 而非逐条删，跟 worker/routes/data.ts:600 的同款清理保持一致。
  */
-function rebuildIndexes(_ctx: ImportContext, _commit: D1PreparedStatement[]): void {
-    // 故意为空：见上方说明。
+function rebuildIndexes(ctx: ImportContext): void {
+    if (!ctx.api.notesFtsReady) return;
+    void ctx.api.db
+        .prepare(
+            `DELETE FROM notes_fts WHERE user_id IS ? AND NOT EXISTS
+             (SELECT 1 FROM notes n WHERE n.id = notes_fts.rowid AND n.user_id IS notes_fts.user_id)`
+        )
+        .bind(ctx.api.currentUserId)
+        .run()
+        .catch((error: unknown) => {
+            // 索引清理失败不该让已成功的导入回滚 —— 记日志即可，下次导入会再清
+            logger.warn("导入后 FTS 孤儿行清理失败", {
+                error: error instanceof Error ? error.message : String(error),
+            });
+        });
 }
 
 

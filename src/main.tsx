@@ -5,7 +5,8 @@ const PublicNotePage = lazy(() => import("./components/PublicNotePage"));
 // 公开分组页路径前缀是 /sg/（阶段④）：与 /s/ 同一套 single-page 回退与脱敏响应。
 const PublicGroupPage = lazy(() => import("./components/PublicGroupPage"));
 // 公开分享页路径前缀是 /s/（见 components/PublicNotePage.tsx 顶部注释 /s/:token）。
-// 三处必须一致：这里的路由提取、NoteShareDialog 的分享链接、NotesSettingsDialog 的分享列表链接。
+// 路径前缀只在 shared/spaRoutes.ts 里定义（noteSharePath/groupSharePath），
+// 生成与提取都从那里来 —— R1-2 之前三处硬编码漏了 /sg/，守卫也只查字面量存在。
 // worker 的 assets 用 single-page-application 回退，/s/<token> 会落到 index.html 再渲染公开页。
 //
 // ⚠️ 正则不再写在这里：worker/index.ts 与 server/static.ts 的 SPA 回退要用同一张表
@@ -22,7 +23,7 @@ import { readRememberedLogin } from "./utils/rememberedLogin";
 import { UIPrefsProvider } from "./context/UIPrefsContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { applyInputModeClass } from "./utils/device";
-import { setupGlobalHandlers } from "./utils/errorReporter";
+import { reportError, setupGlobalHandlers } from "./utils/errorReporter";
 // 这里曾经 import 过 @fontsource/roboto 的 400/500/700 三档 latin 子集。
 // 2026-09-30 复核后整段删掉：全站字体栈是 index.css 的 --font-sans
 // （Inter → Segoe UI → system-ui → PingFang SC → 微软雅黑），
@@ -168,8 +169,11 @@ function swScriptUrl(): unknown {
     try {
         return tt.createPolicy("navihive-sw", { createScriptURL: (url: string) => url }).createScriptURL(SW_URL);
     } catch {
-        // 策略名被占用 / CSP 不允许建策略：回退成字符串，最坏只是没有 TT 保护
+        // Q2：warn 文案是对的 —— CSP `require-trusted-types-for 'script'` 下，
+        // 把字符串交给 register() 会被浏览器拒绝，等于 SW 不注册、离线失效。
+        // 以前注释写「最坏只是没有 TT 保护」，误导维护者以为降级无害。
         console.warn("Trusted Types 策略创建失败，Service Worker 将不注册（离线能力失效）");
+        reportError(new Error("Trusted Types 策略创建失败，SW 未注册"), { source: "sw-register" });
         return SW_URL;
     }
 }
@@ -177,8 +181,9 @@ function swScriptUrl(): unknown {
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
     window.addEventListener("load", () => {
         // 运行时这里可能是 TrustedScriptURL（Chrome 要求的类型），TS 只认 string，故强转
-        navigator.serviceWorker.register(swScriptUrl() as string).catch(() => {
-            // 注册失败不影响正常使用，静默忽略
+        navigator.serviceWorker.register(swScriptUrl() as string).catch(error => {
+            // Q2：注册失败也要能定位，不再双重静默
+            reportError(error instanceof Error ? error : new Error(String(error)), { source: "sw-register" });
         });
     });
 }

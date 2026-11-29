@@ -75,6 +75,10 @@ COPY --from=builder /app/node_modules/undici ./node_modules/undici
 # 数据目录（SQLite 库 + 附件）。先建好并归属 node 用户：新建的命名卷会继承这个属主，
 # 用绑定挂载（./data:/app/data）时宿主机目录要自己 chown 1000:1000，否则以 node 身份写不进去。
 RUN mkdir -p /app/data && chown -R node:node /app
+# N5：附件目录单独收紧到 0700 —— 同机多用户 / 共享卷场景下，
+# 附件二进制不该被应用账号以外的本地用户读到。数据库文件仍保持卷默认权限
+# （它含加密后的凭据，且 chown 是 bind mount 场景的既有约定，不动）。
+RUN mkdir -p /app/data/files && chmod 700 /app/data/files
 USER node
 
 EXPOSE 8787

@@ -8,6 +8,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { notesSource as notesSourceAll } from "./helpers/notesSource";
+import {
+    noteSharePath,
+    groupSharePath,
+    PUBLIC_NOTE_PATH_RE,
+    PUBLIC_GROUP_PATH_RE,
+} from "../shared/spaRoutes";
 import { fileURLToPath } from "node:url";
 
 /** 剥掉注释，避免扫到「为什么不用 X」这类说明文字（否则守卫永远红） */
@@ -492,34 +498,39 @@ test("关闭中栏后导航列的拖缝仍在：守卫条件是 listCollapsed �
     );
 });
 
-test("分享链接前缀三处必须一致是 /s/（main 路由 / 分享弹窗 / 设置列表）", () => {
+test("分享链接前缀只准从 shared/spaRoutes 生成（R1-2 反向守卫）", () => {
     const mainSrc = readSrcFile("main.tsx");
-    // P2-8：正则收进 shared/spaRoutes.ts（worker / 自托管 / 前端三处共用一张表），
-    // main.tsx 只负责取，不再自己写正则 —— 这里钉的是「确实从共享表取」。
     assert.ok(
         mainSrc.includes("shared/spaRoutes"),
-        "main.tsx 的公开页路由必须取自 shared/spaRoutes（后端 SPA 回退用的是同一张表）"
+        "main.tsx 的公开页路由必须取自 shared/spaRoutes"
     );
     assert.ok(
         !mainSrc.includes("[a-f0-9]{64}"),
         "main.tsx 不能再内联 64 位 hex 正则（与后端漂移就是静默 404）"
     );
-    assert.ok(
-        !mainSrc.includes("/^\\/n\\/([a-f0-9]{64})$/"),
-        "旧的 /n/ 前缀不能残留（路由对不上就落到导航主页）"
-    );
-    const dialog = readSrcFile("components", "NoteShareDialog.tsx");
-    assert.ok(
-        dialog.includes("/s/${share.token}"),
-        "分享弹窗生成的链接必须是 /s/<token>"
-    );
-    const settings = readSrcFile("components", "notes", "NotesSharesTab.tsx");
-    assert.ok(
-        settings.includes("/s/${token}"),
-        "设置里分享列表的链接必须是 /s/<token>（2026-10-24 拆分后住在 NotesSharesTab）"
-    );
-    assert.ok(
-        !settings.includes("/note/${token}"),
-        "设置里旧的 /note/ 前缀不能残留"
-    );
+
+    // R1-2：原来的守卫只断言「字面量存在」，改了前缀还能假绿，且完全漏了 /sg/。
+    // 现在四处生成点一律走共享函数，任何一处再写死前缀都判红。
+    const sites: ReadonlyArray<readonly [string, string[], string]> = [
+        ["NoteShareDialog.tsx", ["components"], "noteSharePath"],
+        ["NotesSharesTab.tsx", ["components", "notes"], "noteSharePath"],
+        ["GroupShareDialog.tsx", ["components"], "groupSharePath"],
+    ];
+    for (const [file, dirs, helper] of sites) {
+        const src = readSrcFile(...dirs, file);
+        assert.ok(src.includes(helper), `${file} 必须调用 ${helper}() 生成链接`);
+        for (const literal of ["/s/${", "/sg/${"]) {
+            assert.ok(
+                !src.includes(literal),
+                `${file} 不能再硬编码 ${literal}... —— 前缀只能在 shared/spaRoutes 里定义`
+            );
+        }
+    }
+});
+
+test("shared/spaRoutes 的分享路径构造函数与路由正则一致", () => {
+    // 生成与匹配同源：构造出的路径必须能被对应正则识别，否则用户拿到链接却 404
+    const token = "a".repeat(64);
+    assert.ok(PUBLIC_NOTE_PATH_RE.test(noteSharePath(token)), "noteSharePath 必须匹配笔记路由正则");
+    assert.ok(PUBLIC_GROUP_PATH_RE.test(groupSharePath(token)), "groupSharePath 必须匹配分组路由正则");
 });

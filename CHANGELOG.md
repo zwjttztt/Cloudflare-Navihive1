@@ -12,6 +12,33 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-11-29 · v39.0.0（代码层优化批次）
+
+### 修复
+- **F1 全站导入漏 FTS / link_count**：`transfer.ts` 的 notePlan 循环补 `link_count = countWikiLinks()` 与 `notes_fts` 的 DELETE+INSERT（与 `notesBackup.ts:188-211` 同构）；空的 `rebuildIndexes` 改为在提交后清 FTS 孤儿行；新增 `tests/fullImportFtsRealSql.test.ts`（真 SQLite）验证导入后双链数、FTS 行数与 rowid 契约、全文检索命中、覆盖式导入的孤儿清理。
+- **R1-1 `EMBED_TEXT_VERSION` 幽灵引用**：以前注释要求「改文本就重算向量」但全仓没有这个常量。现在实体化为 `EMBED_TEXT_VERSION` + `embedModelKey(model)`，版本号缀进 `site_embeddings.model`，`worker/routes/ai.ts` 四处读写键统一；规则变更自动让旧向量失效。
+- **R1-2 分享链接前缀四处硬编码**：`shared/spaRoutes.ts` 新增 `noteSharePath()` / `groupSharePath()`，三个生成端统一调用；守卫从「字面量存在」改为反向断言（禁止再写死 `/s/`、`/sg/`），并新增生成路径与路由正则一致性的断言。
+- **N3 错误上报信任 XFF**：`worker/errorReport.ts` 的限速桶与审计 IP 改用 `clientIp(request, trustXFF, trustXRealIp)`，与入口同口径，堵住自托管 `TRUST_XFF=0` 时换 XFF 换桶灌审计。
+- **N1 附件 noteId 未校验归属**：上传前用 `api.getNote(noteId)`（走 scopeSql）验归属，与已修的 #477「笔记绑站点」同型补齐。
+- **F2 维护探测失败静默**：`checkMaintenance` 改三态 `boolean | "unknown"`，无法确认时横幅显示「维护状态暂不可确认，写操作可能被拒绝」，不再把 503 场景当成「没在维护」。
+- **F3 offlineFull 发版后失效**：抽出 `ensureLazyPrecached()`，setter 与 Provider 挂载 effect 共用，持久化状态恢复后会补发 `precache-lazy`。
+
+### 新增 / 优化
+- **N2 供应链**：6 个 workflow 的全部第三方 action（9 种）pin 到 40 位 commit SHA，新增 `tests/workflowPinnedActions.test.ts` 守卫禁止回退到可变 tag。
+- **N4 脱敏双层**：`worker/errorReport.ts` 的三条正则抽到 `shared/redact.ts`，客户端 `errorReporter.ts` 也调用，不再只有服务端一层。
+- **R4-1 rid 进用户文案**：新增 `formatUserError()`（ApiError 附请求号、非 ApiError 人话兜底），附件删除与账号操作两处高频路径改用。
+- **Q2 SW 注册双重静默**：Trusted Types 创建失败与 `register()` 失败都走 `reportError({source:"sw-register"})`，注释改为与实际后果一致。
+- **R1-3 / R5-1 / R5-2**：备份 zip 条目名抽 `attachmentZipEntryPath()` 单一真源；`docs/architecture.md` 的 SCHEMA_VERSION 改为「搜索源码、不写死数值行号」；两份文档的 hook 数量去掉易腐化数字。
+- **RE-D1 / RE-C1 / RE-C2 / RE-S1**：附件清理的 N 次 `db.batch()` 合并切批提交；`viewCounts` 六次 filter 改一次遍历、`sideDirty` 复用同一布尔；循环内正则提到模块级；星标/标签同步三次 stringify 收敛为一次比较键。
+- **RE-R1**：`NotesListPane` / `NotesNavPanel` 加 `memo` + 按 `Pick<>` 精确传参，编辑区按键不再连带重渲染整个笔记列表与导航栏。
+- **R2-1**：新增 `scopeSqlWhere()` / `scopeSqlAnd()` 命名方法，新代码不再传裸布尔。
+
+### 工程
+- **首屏预算先还债再抬**：本轮曾因从 barrel `utils/noteWikiLink.ts` 引 `countWikiLinks` 把 markdown-it **+106 KB** 拖进首屏，已改为从叶子 `noteWikiLinkCount.ts` 直接引，重建后 modulepreload 已无 markdown 块。剩余 +2.7 KB 是功能增量，逐块核对无组件被改回同步 import；预算 274→276 / 920→925 / 303→305，余量分别 5.29% / 5.47% / 5.83%，仍按 5% 判，理由写在 `bundleBudget.test.ts` 注释里。
+- 全绿门禁：typecheck / lint 0 error（26 基线 warning）/ 全量单测 **4358 项 · 0 fail**（本地 + `TZ=UTC` 双跑）/ build / 首屏预算 37/37 / brand / strict-idx / smoke / a11y 0 / contrast 亮暗各 0 / `e2e:cron` 29/29 / 覆盖率两层 / `git diff --check` / changelogFreshness 4/4。
+- 变异验证：F1、R1-1、R1-2、N2 等修复点逐一回退都会红。
+- **有意保留**：RE-R2 行级 memo、RE-D2 沉睡账号批量写、R3-1 静态守卫改行为断言、R4-2 `logged` 选项、Q4 mock 正则复制（复用会把 markdown 拖进首屏）——改动风险或收益不成比例，已在分析文档标注。
+
 ## 2026-11-29 · v38.0.0
 
 ### 修复

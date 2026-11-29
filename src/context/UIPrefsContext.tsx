@@ -253,16 +253,26 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
         write(ICON_PRIVACY_KEY, enabled ? "1" : "0");
     }, []);
 
+    // F3：通知 SW 预下载懒块的唯一出口。以前只写在 setter 里，
+    // 状态从 localStorage 恢复时不重放；发版后 SW 缓存按版本换新，
+    // 开关仍显示「开」却没有任何懒块被预下载，用户断网才发现失效。
+    const ensureLazyPrecached = useCallback(() => {
+        if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+        navigator.serviceWorker.ready
+            .then(reg => reg.active?.postMessage({ type: "precache-lazy" }))
+            .catch(() => {});
+    }, []);
+
+    // 挂载后按持久化状态补一次（SW ready 自带幂等，重复 postMessage 无害）
+    useEffect(() => {
+        if (offlineFull) ensureLazyPrecached();
+    }, [offlineFull, ensureLazyPrecached]);
+
     const setOfflineFull = useCallback((enabled: boolean) => {
         setOfflineFullState(enabled);
         write(OFFLINE_FULL_KEY, enabled ? "1" : "0");
-        // 通知 Service Worker：只有用户显式打开，才把懒加载的功能块也预下来
-        if (enabled && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-            navigator.serviceWorker.ready
-                .then(reg => reg.active?.postMessage({ type: "precache-lazy" }))
-                .catch(() => {});
-        }
-    }, []);
+        if (enabled) ensureLazyPrecached();
+    }, [ensureLazyPrecached]);
 
     const recordVisit = useCallback((siteId?: number) => {
         if (!siteId) return;

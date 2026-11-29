@@ -229,6 +229,24 @@ export function parseTagSuggestions(
     return out;
 }
 
+/**
+ * 嵌入文本的版本号（R1-1）。
+ *
+ * 以前这里只是注释里的一句「见 EMBED_TEXT_VERSION」，全仓根本没有这个常量 ——
+ * 改字段顺序 / slice 长度后老向量不会失效，查询按新规则、库里是旧规则，
+ * 语义搜索静默错配且测试全绿。现在把它实体化：版本号随 model 一起写入
+ * site_embeddings.model（见 worker/routes/ai.ts 的 embedModelKey），规则一改，
+ * 旧向量自然不匹配、embed 流程会自动重算。
+ *
+ * ⚠️ 任何改变 embeddingText 输出的改动（字段顺序、截断长度、分隔符）**必须**同步 +1。
+ */
+export const EMBED_TEXT_VERSION = 1;
+
+/** 向量记录的 model 键：把文本版本号缀在模型名后，无需改表结构即可让旧向量失效 */
+export function embedModelKey(model: string): string {
+    return `${model}::embed-v${EMBED_TEXT_VERSION}`;
+}
+
 /** 一条站点被嵌入的文本：语义搜索靠它，字段顺序固定，改了就必须重算（见 EMBED_TEXT_VERSION） */
 export function embeddingText(site: {
     name?: string;

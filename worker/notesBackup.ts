@@ -33,6 +33,7 @@ import {
     webdavTest,
 } from "./webdav";
 import { type WebDavBackupMode, type WebDavConfig, type WebDavResult } from "./webdav/types";
+import { attachmentZipEntryPath } from "../src/utils/notesBackupNaming";
 
 /** 记事本备份的默认目录（与导航页的 navihive-backup 区分开） */
 export const DEFAULT_NOTES_BACKUP_PATH = "navihive-notes-backup";
@@ -140,7 +141,7 @@ export async function readBackupAttachmentEntries(
             if (used + bytes.length > budgetBytes) { skipped += 1; continue; }
             used += bytes.length;
             entries.push({
-                path: `attachments/${row.id}__${row.filename || "file"}`,
+                path: attachmentZipEntryPath(row.id, row.filename || ""),
                 data: bytes,
             });
         } catch {

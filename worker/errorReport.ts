@@ -18,6 +18,7 @@ import { NavigationAPI } from "../src/API/navigationApi";
 import { isBlockedHost, readBoundedBytes, BodyLimitError } from "./util";
 import { createMemoryLimiter } from "./rateLimit";
 import { clientIp } from "./httpUtils";
+import { redactSecrets } from "../shared/redact";
 
 // ============ 限速 ============
 // 这是个**公开**路由：谁都能 POST，而且每次都会往 audit_log 写一行。
@@ -50,34 +51,6 @@ export function resetErrorReportLimitForTest(): void {
  * "Authorization: Bearer xxx" —— 键名叫 message，一点都不可疑，
  * 可它把令牌原样带进了日志与审计表。所以字符串本身也要过一遍模式匹配。
  */
-const SECRET_TEXT_PATTERNS: Array<[RegExp, string]> = [
-    // Bearer / Basic 之类的凭据头
-    [/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [redacted]"],
-    // key=value / key: value 形态（含 JSON 里的 "password":"xxx"）
-    [
-        /\b((?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&}]+)/gi,
-        "$1[redacted]",
-    ],
-    // JWT：三段 base64url，特征明显
-    [/\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g, "[redacted]"],
-];
-
-/** URL 里的查询串常带令牌，只留 origin + pathname */
-function stripUrlQuery(value: string): string {
-    return value.replace(/\bhttps?:\/\/[^\s"'<>)]+/gi, url => {
-        const q = url.indexOf("?");
-        return q === -1 ? url : url.slice(0, q);
-    });
-}
-
-export function redactSecrets(value: string): string {
-    let out = stripUrlQuery(value);
-    for (const [pattern, replacement] of SECRET_TEXT_PATTERNS) {
-        out = out.replace(pattern, replacement);
-    }
-    return out;
-}
-
 /** 同步清理字符串：去掉换行、控制字符，并抹掉写在字符串里的秘密 */
 function cleanStr(value: unknown, maxLen = 2000): string {
     if (typeof value !== "string") return "";
@@ -168,10 +141,15 @@ export interface ErrorReport {
 }
 
 export async function reportError(request: Request, env: Env): Promise<Response> {
+    // N3：必须跟入口同一套信任口径。以前这里用 clientIp 默认参数（trustXFF=true），
+    // 自托管 TRUST_XFF=0 时客户端换一个 XFF 就换一个限速桶，可绕过 20次/10秒 并
+    // 把伪造 IP 写进审计。env 里的开关是权威来源，与主入口 clientIp 调用一致。
+    const trustXFF = env?.NAVIHIVE_TRUST_XFF === "1";
+    const trustXRealIp = env?.NAVIHIVE_TRUST_X_REAL_IP === "1";
+    const ip = clientIp(request, trustXFF, trustXRealIp);
+
     // 超窗直接丢弃（静默成功）：刷接口的人不该再从响应里学到任何东西。
-    // 取默认参数（trustXFF=true、trustXRealIp=false）：这是 isolate 内的宽松计数，
-    // 不值得跟着部署开关漂移；关键是 X-Real-IP 默认不读，客户端伪造它换不了桶。
-    if (!reportLimiter.allow(clientIp(request))) {
+    if (!reportLimiter.allow(ip)) {
         return Response.json(
             { ok: true, dropped: true },
             { headers: { "Cache-Control": "no-store" } }
@@ -206,10 +184,7 @@ export async function reportError(request: Request, env: Env): Promise<Response>
     // 同时落一条审计日志，方便后续 grep 一段时间内的崩溃
     try {
         const api = new NavigationAPI(env);
-        const ip =
-            request.headers.get("CF-Connecting-IP") ||
-            request.headers.get("X-Forwarded-For") ||
-            "";
+        // 审计 IP 与限速桶同一个来源，不再裸读 header（N3）
         const detail = JSON.stringify({
             source: cleanStr(sanitized?.source, 64) || "unknown",
             path: cleanStr(sanitized?.path, 256) || "",

@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { act, useRef, type MutableRefObject } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { usePrefSync, type PrefSyncOptions } from "../src/hooks/usePrefSync";
+import {usePrefSync, type PrefSyncOptions, prefSyncKey } from "../src/hooks/usePrefSync";
 import { emitPrefsChange } from "../src/context/uiPrefsStore";
 import { markLinkAlive } from "../src/utils/linkHealth";
 import {
@@ -178,7 +178,7 @@ test("内容没变就不写库：刚从服务端合并回来的那一轮不该�
     const starred = [7, 8];
     render({ api, prefSync: true, starred, tags: {} });
     // 模拟「刚合并回来」：缓存里已经是这份内容
-    lastPrefPushRef.current = JSON.stringify({ starred, tags: {} });
+    lastPrefPushRef.current = prefSyncKey(JSON.stringify(starred), JSON.stringify({}));
 
     await act(async () => {
         emitPrefsChange();

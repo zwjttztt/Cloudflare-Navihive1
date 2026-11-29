@@ -18,6 +18,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import DialogCloseButton from "./DialogCloseButton";
 import type { GroupShareConfig } from "../API/types";
 import { dialogActionsSx, dialogTitleSx } from "./dialogShell";
+import { groupSharePath } from "../../shared/spaRoutes";
 
 export interface GroupShareDialogProps {
     open: boolean;
@@ -78,7 +79,7 @@ export default function GroupShareDialog({
         });
     }, [open, refresh, onNotify]);
 
-    const shareUrl = config ? `${location.origin}/sg/${config.token}` : "";
+    const shareUrl = config ? `${location.origin}${groupSharePath(config.token)}` : "";
 
     const create = async () => {
         setBusy(true);
