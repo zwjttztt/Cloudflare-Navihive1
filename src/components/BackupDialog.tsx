@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { ExportData, WebDavConfig, WebDavFile, type ImportProgress, type ImportStats } from "../API/http";
 import { summarizeImportStats } from "../utils/importSummary";
 import { NavigationClient } from "../API/client";
-import { MockNavigationClient } from "../API/mock";
+import type { MockNavigationClient } from "../API/mock";
 import { decryptBackup, isEncryptedBackup } from "../API/crypto";
 import BackupTab from "./BackupTab";
 import RestoreTab from "./RestoreTab";

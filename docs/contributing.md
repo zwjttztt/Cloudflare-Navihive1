@@ -14,7 +14,7 @@ printf 'AUTH_SECRET=%s\nAUTH_USERNAME=root\nAUTH_PASSWORD=dev-only\n' "$(openssl
 
 ### 0.1 两种本地模式：默认演示（Mock） vs 真实联调
 
-`npm run dev` 默认进**演示模式**：`src/App.tsx:198-205` 在开发环境且 `VITE_USE_REAL_API` 不为 `"true"` 时直接使用 `MockNavigationClient`，
+`npm run dev` 默认进**演示模式**：`src/App.tsx` 里那个 `isDevEnvironment && !useRealApi` 三元，在开发环境且 `VITE_USE_REAL_API` 不为 `"true"` 时直接使用 `MockNavigationClient`，
 `src/API/mock.ts` 的 mock 会忽略密码、任意账号/邀请码都能登录，并固定 owner 身份。**这意味着光跑前端、按 README 建好 `.dev.vars`，认证和注册隔离并不会被真正验证** —— 你只是跑通了 UI。
 如果目标是验证真实后端（真实鉴权、账号隔离、备份落库等），必须显式开启真实联调：
 

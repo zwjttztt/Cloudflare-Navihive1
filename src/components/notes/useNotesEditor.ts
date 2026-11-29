@@ -15,7 +15,7 @@ import {
 import { createScrollSync } from "../../utils/syncScroll";
 import { resolveImageUpload } from "./markdownToolbar";
 import type { NotesPageProps, Pane } from "./notesPageCtx";
-import { AUTO_SAVE_MS, MAX_RATIO, MIN_RATIO, readPaneRatio, SPLIT_KEY, writePaneRatio } from "./paneChrome";
+import { AUTO_SAVE_MS, MAX_RATIO, MIN_RATIO, readPaneRatio, SIDE_SPLIT_KEY, SPLIT_KEY, writePaneRatio } from "./paneChrome";
 
 export interface NotesEditorDeps {
     textareaRef: React.RefObject<NoteEditorHandle | null>;
@@ -44,7 +44,6 @@ export interface NotesEditorDeps {
     previewController: { open: (request: AttachmentPreviewRequest) => void };
 }
 
-const SIDE_SPLIT_KEY = "notes.sideSplitRatio";
 export function useNotesEditor(deps: NotesEditorDeps) {
     const { textareaRef, sideRef, previewScrollRef, paneRowRef, splitBoxRef, sideSplitBoxRef, uiSettings, setUiSettings, setDraft, setSideDraft, notes, activeId, sideId, pane, splitRatioRef, setSplitRatio, sideSplitRatioRef, setSideSplitRatio, setSideResizing, uploadApi, onUpdate, onNotify, onEnsureFullNote, previewController } = deps;
 

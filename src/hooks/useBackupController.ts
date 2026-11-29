@@ -11,7 +11,7 @@ import {
     type ImportProgress,
 } from "../API/http";
 import { NavigationClient } from "../API/client";
-import { MockNavigationClient } from "../API/mock";
+import type { MockNavigationClient } from "../API/mock";
 import { encryptBackup } from "../API/crypto";
 import { GroupWithSites } from "../types";
 import { verifyBackupIntegrity, withBackupIntegrity } from "../utils/backupIntegrity";

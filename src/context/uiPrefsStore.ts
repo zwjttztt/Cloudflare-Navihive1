@@ -153,6 +153,90 @@ export const dayKey = (ts: number = Date.now()): string => {
     return `${d.getFullYear()}-${m}-${day}`;
 };
 
+/**
+ * `visits[siteId].days` 的保留窗口（天）。
+ *
+ * 为什么必须裁（A1，2026-11-29 审查）：`days` 是「按天累计」的字典，
+ * **全仓没有任何地方删过它的键**。200 个站点用满一年就是七万多条，
+ * 而 `recordVisit` 每次点卡片都要把整个 visits 对象 `JSON.stringify` 一遍、
+ * 写一次 localStorage，防抖后还要把整份推给服务端（`pref.visits` 是服务端镜像键）。
+ * 真正用它的是 `VisitsPanel` 的热力图，窗口只有 8 周 = 56 天。
+ *
+ * 90 天 = 热力图窗口 + 一个多月余量：既给「以后把热力图放宽到 12 周」留空间，
+ * 也给跨设备合并留缓冲（另一台设备可能只同步到更早的数据）。
+ * ⚠️ 调小之前先看 `tests/visitsRetention.test.ts` 里那条
+ * 「保留窗口必须覆盖热力图」的断言 —— 窗口比热力图窄会让热力图凭空缺格。
+ */
+export const VISIT_DAYS_KEEP = 90;
+
+/** 窗口下界（本地日期键）。比它更早的日期键都会被丢掉 */
+function visitDayCutoff(now: number): string {
+    return dayKey(now - (VISIT_DAYS_KEEP - 1) * 86_400_000);
+}
+
+/**
+ * 丢掉保留窗口之外的日期键。
+ *
+ * 日期键是 `YYYY-MM-DD` 定宽字符串，字典序就是时间序，所以直接比字符串。
+ * 没有要丢的就**原样返回同一个引用** —— 调用方（`recordVisit`）在每个热路径上跑它，
+ * 不该为了「什么都没删」也新建一个对象。
+ */
+export function pruneVisitDays(days: Record<string, number> | undefined, now = Date.now()): Record<string, number> {
+    if (!days) return {};
+    const cutoff = visitDayCutoff(now);
+    let stale = false;
+    for (const key of Object.keys(days)) {
+        if (key < cutoff) {
+            stale = true;
+            break;
+        }
+    }
+    if (!stale) return days;
+    const kept: Record<string, number> = {};
+    for (const [key, value] of Object.entries(days)) {
+        if (key >= cutoff) kept[key] = value;
+    }
+    return kept;
+}
+
+/** 「今天 +1」：先裁窗口再累加，返回新对象（`recordVisit` 的唯一入口） */
+export function bumpVisitDay(
+    days: Record<string, number> | undefined,
+    now = Date.now()
+): Record<string, number> {
+    const kept = pruneVisitDays(days, now);
+    const today = dayKey(now);
+    return { ...kept, [today]: (kept[today] ?? 0) + 1 };
+}
+
+/**
+ * 整份 visits 按保留窗口裁一遍。
+ *
+ * 用在「合并服务端数据之后」：远端那份可能是**旧版本客户端**推上来的
+ * （那时还没有裁剪逻辑），直接并进内存就等于把老键又请回来了。
+ * 什么都没变时返回原引用，不给调用方多造一次渲染。
+ *
+ * ⚠️ 刻意不放进 `mergeVisitStats`：那个纯函数被大量单测钉着，
+ * 塞一个依赖 `Date.now()` 的步骤会让所有用例变成「跟着当前时间走」。
+ */
+export function pruneVisits(
+    visits: Record<string, VisitStat>,
+    now = Date.now()
+): Record<string, VisitStat> {
+    let changed = false;
+    const out: Record<string, VisitStat> = {};
+    for (const [key, stat] of Object.entries(visits)) {
+        const days = pruneVisitDays(stat?.days, now);
+        if (days === stat?.days) {
+            out[key] = stat;
+            continue;
+        }
+        out[key] = { ...stat, days };
+        changed = true;
+    }
+    return changed ? out : visits;
+}
+
 /** 圆角风格对应的像素值，写进 CSS 变量 --card-radius */
 export const RADIUS_PX: Record<RadiusStyle, string> = {
     soft: "22px",
@@ -343,18 +427,21 @@ export const readVisits = (): Record<string, VisitStat> => {
         const parsed = raw ? JSON.parse(raw) : null;
         if (!parsed || typeof parsed !== "object") return {};
         // 过滤脏数据，保证后续排序不会崩
+        const now = Date.now();
         const clean: Record<string, VisitStat> = {};
         for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
             const stat = v as Partial<VisitStat>;
             if (typeof stat?.count === "number" && typeof stat?.last === "number") {
-                // days 是后加的字段：老数据没有，只保留合法的数字值
+                // days 是后加的字段：老数据没有，只保留合法的数字值。
+                // 顺手按保留窗口裁一遍 —— 存量数据可能已经堆了好几年的键，
+                // 读取时裁掉能让它自然收敛，不需要单写一次迁移。
                 const days: Record<string, number> = {};
                 if (stat.days && typeof stat.days === "object") {
                     for (const [dk, dv] of Object.entries(stat.days)) {
                         if (typeof dv === "number" && dv > 0) days[dk] = dv;
                     }
                 }
-                clean[k] = { count: stat.count, last: stat.last, days };
+                clean[k] = { count: stat.count, last: stat.last, days: pruneVisitDays(days, now) };
             }
         }
         return clean;

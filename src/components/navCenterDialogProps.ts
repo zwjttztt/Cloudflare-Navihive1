@@ -253,6 +253,22 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
         setAuthNewPassword,
     });
 
+    /**
+     * 站点索引：`exists` / `nameOf` 的 O(1) 底座（A2，2026-11-29 审查）。
+     *
+     * 以前两个回调各自线性扫「分组 × 站点」，而 `VisitsPanel` 是**每个访问条目调一次**
+     * `exists` —— 200 个站点、200 条访问记录就是 4 万次字符串比较，而且 `summary` 与
+     * 热力图两个 `useMemo` 各跑一遍。建一次 Map（200 次插入）就把它压到 O(1)。
+     *
+     * ⚠️ 这里每次组装 props 都重建索引（O(站点数)），刻意**不做**按 groups 身份缓存：
+     * 拖拽排序期间 groups 有原地改写的路径，按引用缓存会读到过期索引 ——
+     * 那会让卡片显示成「已删除的网站」，比慢一点糟得多。
+     */
+    const siteIndex = new Map<string, (typeof groups)[number]["sites"][number]>();
+    for (const group of groups) {
+        for (const site of group.sites) siteIndex.set(String(site.id), site);
+    }
+
     return {
         open,
         onClose,
@@ -263,13 +279,10 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             client: api as unknown as NavigationClient,
             isSiteOwner: currentUser?.role === "owner",
             nameOf: (id: string) => {
-                for (const group of groups) {
-                    const hit = group.sites.find(s => String(s.id) === id);
-                    if (hit) return hit.name || hit.url || `#${id}`;
-                }
-                return `已删除的网站 #${id}`;
+                const hit = siteIndex.get(id);
+                return hit ? hit.name || hit.url || `#${id}` : `已删除的网站 #${id}`;
             },
-            exists: (id: string) => groups.some(g => g.sites.some(s => String(s.id) === id)),
+            exists: (id: string) => siteIndex.has(id),
             syncEnabled: configs[PREF_SYNC_CONFIG] === "true",
             onClear: () => { clearVisits(); },
         },

@@ -33,7 +33,6 @@ import { ColResizeHandle } from "./paneChrome";
 import type { useNotesPageModel } from "./useNotesPageModel";
 
 export default function NotesPageShell({
-    SIDE_SPLIT_KEY,
     bindSiteNoteId,
     setBindSiteNoteId,
     accountName,
@@ -286,7 +285,6 @@ export default function NotesPageShell({
     navDrawerOpen
 }: ReturnType<typeof useNotesPageModel>) {
     const paneBase = useMemo(() => ({
-        SIDE_SPLIT_KEY,
         bindSiteNoteId,
         setBindSiteNoteId,
         accountName,
@@ -503,7 +501,6 @@ export default function NotesPageShell({
         zenMode,
         setZenMode,
     }), [
-        SIDE_SPLIT_KEY,
         bindSiteNoteId,
         setBindSiteNoteId,
         accountName,

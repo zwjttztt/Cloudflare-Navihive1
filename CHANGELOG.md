@@ -12,6 +12,32 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-11-29 · v39.1.0（潜在缺陷专项批次）
+
+**要点**：修掉一组「现在不报错、条件凑齐才发作」的问题。最要紧的两条是
+**访问统计的按天字典只增不删**（一年后每次点卡片要序列化 1 MB 并按整份上传）和
+**自托管 gzip 缓存其实不是 LRU**（产物数量再涨 6 个就开始反复重压热门块、同步阻塞事件循环）。
+另外把 5 处「在 `setState` 函数式更新里做 I/O」改成镜像 ref + 显式提交，并补了
+文档/产物两道守卫。前端行为无可见变化，**没有数据库迁移**。
+
+### 性能
+- **A1 访问统计 `days` 只增不删**（`uiPrefsStore.ts` / `UIPrefsContext.tsx`）：`visits[siteId].days` 全仓没有裁剪路径，200 个站点用满一年约 7.3 万条、序列化约 1.2 MB —— 而 `recordVisit` 每次点卡片都要整份 `JSON.stringify` + 写 localStorage，防抖后还要把整份推给服务端（`pref.visits` 是服务端镜像键）。新增 `VISIT_DAYS_KEEP = 90` + `pruneVisitDays` / `bumpVisitDay` / `pruneVisits`：写入时裁、`readVisits` 读取时也裁（存量数据自然收敛，不用写迁移）、合并远端数据后再裁一次（远端可能是旧版本客户端推上来的）。热力图只用 8 周 = 56 天，90 天留一个多月余量；`tests/auditBatch2026_11_29.test.ts` 里有一条「保留窗口必须覆盖热力图」的断言直接读 `VisitsPanel.tsx` 的 `WEEKS`，避免两处数字漂移。
+- **A2 统计面板 `exists` / `nameOf` 是线性扫描**（`navCenterDialogProps.ts`）：两个回调原本各扫一遍「分组 × 站点」，而 `exists` 是**每个访问条目调一次** —— 200 站点 × 200 条记录约 4 万次字符串比较，`summary` 与热力图两个 `useMemo` 各跑一遍。改为组装 props 时建一次 `siteIndex: Map<string, Site>`，两个回调用 O(1) 查表。刻意**不做**按 groups 身份缓存：拖拽期间 groups 有原地改写路径，按引用缓存会读到过期索引（表现为「卡片显示成已删除的网站」），比慢一点糟得多。
+- **B1 自托管 gzip 缓存是 FIFO 不是 LRU**（`server/static.ts`）：`rememberGzip` 按**插入顺序**淘汰，命中不回写位置。本机实测 `dist/client/assets` 有 192 js + 2 css = **194 个**「带 hash 且可压缩」的产物，离 `GZIP_CACHE_LIMIT = 200` 只剩 **6 个**。一旦触顶，热门块会被反复重压，而重压是 `gzipSync(Z_BEST_COMPRESSION)` —— 同步压在事件循环上（最大那块 1.4 MB）。新增 `hitGzip()`：命中即 delete + set 挪到队尾（与 `worker/rateLimit.ts` 的 `touch()` 同一手法）。
+
+### 修复
+- **B2「重试」沿用旧 opId，24 小时内等于重放**（`offlineQueue.ts`）：`retryFailedMutation` 原来写 `opId: item.opId ?? newOperationId()`，而服务端幂等记录缓存 24 小时、且 2xx 正文（含 `200 + {success:false}`）也会缓存。于是用户修好原因点「重试」，服务端认出这个键"做过了"，把上次那份失败响应原样放回来 —— 表现是「怎么点都是同一个错」，且无法自查。现在重试一律生成新 opId：幂等的语义是「同一次操作不要做两遍」，覆盖的是自动重放；用户点重试时意图已经是「再来一次」。
+- **C1 危险协议判定两套口径**（`internals.ts`）：`sanitizeIconUrl` 原本是**前缀黑名单** `/^(javascript|vbscript|file|data:text\/html)/i`，两个毛病 —— 不剥控制字符（`java\nscript:` 匹配不上，浏览器解析 URL 时却会吃掉换行），且与 `utils/url.ts` 的白名单是两套答案。现在统一成：剥控制字符 → `data:` 走**图片正向白名单**（png/jpeg/gif/webp/avif/svg+xml/x-icon/ico）→ 有协议的交给 `normalizeUrl`（只认 http/https）→ 没协议的（相对路径 / 裸域名）原样保留（不做「补 https://」，否则手写的 `icons/a.png` 会被弄成 `https://icons/a.png`）。注：图标只作 `<img src>` 渲染，`javascript:` 在 img 上不执行 —— 这条修的是口径分裂，不是可利用注入。
+
+### 重构
+- **B3 函数式更新里做 I/O**（`UIPrefsContext.tsx`）：`recordVisit` / `mergeRemoteVisits` / `markVisitsSynced` / `pushSearchHistory` / `toggleStar` / `setStarredMany` / `setSiteTags` / `addTagsToMany` / `removeTagFromAll` / `forgetSites` / `restoreLocalPrefs` / `mergeRemotePrefs` 共 12 处，原本都在 `setX(prev => …)` 里写 localStorage。`main.tsx` 有 `<StrictMode>`，开发态 updater 会被调两次；并发渲染下还可能「算完但整轮被丢弃」。现在能跑全靠「整份覆盖 + 幂等」，哪天改成累加就立刻翻倍且只在特定调度下复现。新增 `useSyncedState` 三件套（值 + 提交函数 + 镜像 ref）：提交函数**同步**写 ref，所以同一轮事件里连点两次也能读到上一次结果，updater 不再需要。`markVisitsSynced` 顺带从「拿 setState 当读最新 state 的通道」改成直接读 ref。
+- **B4 存储键当运行时 prop 穿三层**（`paneChrome.tsx` / `useNotesEditor.ts` / `useNotesPageModel.tsx` / `notesPageCtx.ts` / `NotesSidePane.tsx`）：`"notes.sideSplitRatio"` 的字面量原本在两个文件里各写一份，还被塞进 `NotesPageCtx`、当 prop 一路传到 `NotesSidePane` 去写盘。改键名要动两处定义 + 三层透传，漏一处的表现是「双击归中后刷新又回到旧值」。现在与 `SPLIT_KEY` 一起收在 `paneChrome.ts` 并 `export`，`NotesPageCtx` 少一个字段、`NotesSidePane` 少一个 prop。
+
+### 工程
+- **C2 文档写死数字/行号守卫**（`tests/docsFreshness.test.ts`）：v39 修了 `SCHEMA_VERSION = "28"` 与「37 个 hook」两处腐化，但修的是**实例没拦类别**。新守卫扫长期维护的 `docs/*.md`（历史快照按文件名规则排除、`codes.md` 作为台账显式豁免），拦四种必然腐化的形态：`SCHEMA_VERSION` 跟字面量数字、`N 个 hook` / `N 个组件`、源码文件名后的「N 行」、`xxx.ts:123` 逐字行号。顺带修掉现存 13 处：`architecture.md` 的 38 个 hook ×2 / 101 个组件 ×2 / 「App.tsx，2388 行」、`api.md` 的 7 处 `文件:行号`、`contributing.md` 与 `architecture.md` 各 1 处。
+- **C3 生产包不含 mock 守卫**（`tests/bundleHygiene.test.ts`）：`src/API/mock.ts` 有 1703 行，被 `App.tsx` 静态 import、靠 `isDevEnvironment && !useRealApi` 编译期折叠后摇掉（实测 dist 里搜不到 mock 独有字符串）。但这条结论没有任何东西守着，而它很脆 —— 一次 `instanceof` 或非 DEV 分支就会把整份 mock 拉进首屏，表现只是「预算红了一条、数字不好看」。两道闸：源码级只允许 `App.tsx` **值**导入 mock（其余必须 `import type`，实测 `useBackupController.ts` / `BackupDialog.tsx` 两处本来就是纯类型用途，已改）、产物级断言 dist 的 js 不含 mock 独有字符串。
+- 新增用例 22 条（`auditBatch2026_11_29` 10 / `docsFreshness` 2 / `bundleHygiene` 2 + 既有套件回归）。全量单测 4371 pass / 0 fail。
+
 ## 2026-11-29 · v39.0.0（代码层优化批次）
 
 ### 修复

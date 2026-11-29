@@ -10,14 +10,14 @@
 
 | 项 | 事实 | 出处 |
 | --- | --- | --- |
-| 前缀 | 所有业务端点都在 `/api/` 下；路由内部拿到的 `path` 是**去掉 `/api/` 之后**的部分 | `worker/index.ts:241` |
-| 鉴权 | 令牌在 **httpOnly cookie**（`navihive_session` 是 JS 可读的布尔标记，不是令牌）；也兼容 `Authorization: Bearer` | `worker/routes/middleware.ts:37-51` |
-| 鉴权开关 | `AUTH_ENABLED !== "true"` 时整站公开，`enforceAuth` 直接放行 | `middleware.ts:33` |
-| CSRF | 走 cookie 的**非 GET/HEAD** 请求必须同源，否则 403 | `middleware.ts:126` |
+| 前缀 | 所有业务端点都在 `/api/` 下；路由内部拿到的 `path` 是**去掉 `/api/` 之后**的部分 | `worker/index.ts`（搜 `path` 归一化的那一段） |
+| 鉴权 | 令牌在 **httpOnly cookie**（`navihive_session` 是 JS 可读的布尔标记，不是令牌）；也兼容 `Authorization: Bearer` | `worker/routes/middleware.ts` 的 `enforceAuth` |
+| 鉴权开关 | `AUTH_ENABLED !== "true"` 时整站公开，`enforceAuth` 直接放行 | `middleware.ts` 的 `enforceAuth` 开头 |
+| CSRF | 走 cookie 的**非 GET/HEAD** 请求必须同源，否则 403 | `middleware.ts` 的 CSRF 判定 |
 | 错误形状 | `{ error: { code, message, details? } }`；客户端同时兼容旧的 `{ error: "字符串" }` | `worker/lib/apiError.ts`、`shared/apiErrorCodes.ts` |
-| 请求 ID | 响应头 `x-request-id`（`shared/requestId.ts`），日志/审计/前端上报共用 | `worker/index.ts:367-373` |
-| 幂等 | 写请求可带 `Idempotency-Key`；`data` 组在 `handleDataRoutes` 统一包一层 | `worker/routes/data.ts:351-358` |
-| 请求体上限 | 默认 256 KB；`/api/import`、`/api/webdav/upload` 10 MB；`/api/notes/attachments` 按 `ATTACHMENT_MAX_BYTES`（25 MB）；`report-error` / `csp-report` 8 KB | `worker/index.ts:202-219` |
+| 请求 ID | 响应头 `x-request-id`（`shared/requestId.ts`），日志/审计/前端上报共用 | `worker/index.ts`（搜 `x-request-id`） |
+| 幂等 | 写请求可带 `Idempotency-Key`；`data` 组在 `handleDataRoutes` 统一包一层 | `worker/routes/data.ts` 的 `handleDataRoutes` |
+| 请求体上限 | 默认 256 KB；`/api/import`、`/api/webdav/upload` 10 MB；`/api/notes/attachments` 按 `ATTACHMENT_MAX_BYTES`（25 MB）；`report-error` / `csp-report` 8 KB | `worker/index.ts`（搜 `MAX_BODY` 相关常量） |
 | 写限速 | 各写分支过 `writeGate`（按账号 + IP 分桶），超限 429 + `Retry-After` | `worker/loginGuard.ts` 的 `enforceWriteGuard` |
 
 鉴权一列的取值：**公开** = 不需要登录；**登录** = 需有效会话；**owner** = 还需 `role === "owner"`。
@@ -47,7 +47,7 @@
 | POST | `/api/note-shares/{token}` | 带口令访问笔记分享 | 公开 | 口令正确后另发附件会话 cookie（30 分钟） |
 | GET | `/api/note-shares/attachments/{id}` | 分享页里的图片 | 公开 | 只查该附件所属笔记的有效分享，且必须匹配 `?share=` 或会话 |
 
-> 顺序坑：`note-shares/attachments/{id}` 必须排在 `note-shares/` 前缀分支**之前**，否则会被当成 token 去查分享（`public.ts:86-88`）。
+> 顺序坑：`note-shares/attachments/{id}` 必须排在 `note-shares/` 前缀分支**之前**，否则会被当成 token 去查分享（`worker/routes/public.ts` 里 `note-shares/attachments` 那条路由的位置）。
 
 ---
 

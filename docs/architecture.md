@@ -8,7 +8,7 @@
 
 ## 1. 部署拓扑
 
-同一个仓库、同一份 `worker/` 与 `src/API/`，靠 **`env.ASSETS` 绑定是否存在**区分两条部署链路（`worker/index.ts:146-171` 的注释写明这条约定）。
+同一个仓库、同一份 `worker/` 与 `src/API/`，靠 **`env.ASSETS` 绑定是否存在**区分两条部署链路（`worker/index.ts` 里搜 `env.ASSETS` 的注释写明这条约定）。
 
 ```mermaid
 flowchart LR
@@ -53,7 +53,7 @@ flowchart LR
 | 定时任务 | `triggers.crons`（仅一条 `0 * * * *`）→ `scheduled()` → `worker/cron.ts` | 进程内定时器，或外部打 `POST /__cron`（`NAVIHIVE_CRON_TOKEN` 校验） |
 | 独有端点 | 无 | `POST/GET /api/system/upgrade`、`GET /api/system/slow-queries` |
 
-`server/entry.ts` 里还有一段**进程内自调用**：升级端点先 `handler.fetch(new Request("http://internal/api/auth/me"))` 复用 Worker 的鉴权，确认调用者是 owner 后才动手（`server/entry.ts:999` 起为 POST 升级，`:1141` 起为 GET 升级进度，`:1188` 起为慢查询）。
+`server/entry.ts` 里还有一段**进程内自调用**：升级端点先 `handler.fetch(new Request("http://internal/api/auth/me"))` 复用 Worker 的鉴权，确认调用者是 owner 后才动手（`server/entry.ts` 搜「POST 升级」为 POST 升级；GET 升级进度与慢查询同样搜关键字定位）。
 
 ---
 
@@ -68,8 +68,8 @@ flowchart LR
 | `src/API/` | 前后端共用的业务层 | `navigationApi.ts` 是 `NavigationAPI` 类（两端共用）；其余为浏览器客户端与类型 |
 | `src/API/methods/` | `NavigationAPI` 的域方法体 | 建表 SQL、迁移步骤、SQL 都在这里 |
 | `src/API/clientMethods/` | `NavigationClient` 的域方法体 | `auth` / `notes` / `sites` / `system` / `vault` |
-| `src/components/` | 101 个组件 | 弹窗类走 `lazy()`，首屏只有导航骨架 |
-| `src/hooks/` | 38 个 hook | App 的编排几乎全在这里 |
+| `src/components/` | 组件（数量不写在这里，避免腐化） | 弹窗类走 `lazy()`，首屏只有导航骨架 |
+| `src/hooks/` | hook（数量见 `docs/state-map.md` 第六节，不在这里写死） | App 的编排几乎全在这里 |
 | `src/utils/` | 纯函数与渲染节点 | 含 `MermaidNode.tsx`、`MathNode.tsx`、`errorReporter.ts`、`lazyPrefetch.ts` |
 | `src/context/` | 4 个 Context + 2 个外部 store | `AppConfigContext`、`NotifyContext`、`AiContext`、`UIPrefsContext` |
 | `init_table.sql` | 历史建表脚本 | 只含 `groups` / `sites` / `configs` 三张表，**当前权威来源是 `src/API/methods/internals.ts`** |
@@ -199,9 +199,9 @@ sequenceDiagram
 ## 5. 前端分层
 
 ```
-App.tsx（编排，2388 行）
-  ├─ use*（38 个 hook，业务状态机）
-  ├─ components/（101 个组件，弹窗全部 lazy()）
+App.tsx（编排）
+  ├─ use*（业务状态机）
+  ├─ components/（弹窗全部 lazy()）
   ├─ context/（4 个 Context + uiPrefsStore / appConfigStore）
   └─ utils/（纯函数、渲染节点、错误上报）
         └─ API/client.ts → transport.ts（fetch / 超时 / 幂等 / 错误翻译）

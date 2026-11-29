@@ -4,6 +4,7 @@
 
 import { LocalPrefsBackup, Site } from "../types";
 import { sqlNowMs } from "../../utils/sqlTime";
+import { normalizeUrl } from "../../utils/url";
 
 // 笔记文件夹 / 标签这三张表的 DDL 单独提出来：
 // 它们**只在迁移里逐条建**（runMigrations 第 6.5 步），不进 CREATE_STATEMENTS 那个 batch。
@@ -656,17 +657,43 @@ export function sanitizeLocalPrefs(input: LocalPrefsBackup): LocalPrefsBackup {
 }
 
 /**
- * 清洗导入备份里的图标 URL：只放行 http(s) / data:image / 相对路径，
- * 丢弃 javascript:/vbscript:/file:/data:text/html 等可执行/危险协议。
- * 图标只作 <img src> 渲染，风险本就低，这里只是和 url 同样做一层规范化。
+ * 清洗导入备份里的图标 URL：只放行 http(s) / data:image / 相对路径。
+ *
+ * ⚠️ 判定方式必须是**白名单**，不能是「列几个坏协议」。原来这里写的是
+ * `/^(javascript|vbscript|file|data:text\/html)/i` —— 前缀黑名单，两个毛病：
+ *   1. 不剥控制字符，`"java\nscript:alert(1)"` 匹配不上前缀，原样放过；
+ *   2. 与 `utils/url.ts` 的 `normalizeUrl`（`ALLOWED_PROTOCOLS = {http:, https:}`）
+ *      是**两套口径**：同一个仓库里「什么算危险协议」有两个答案，以后往放行面里
+ *      加东西时没人会想起另一处还有一份。
+ * 现在统一成：剥控制字符 → data: 走图片正向白名单 → 有协议的交给 normalizeUrl
+ * → 没协议的（相对路径 / 裸域名）原样保留。
+ *
+ * 风险说明（别把这条当成高危漏洞）：图标只作 `<img src>` 渲染，`javascript:`
+ * 在 img 上不执行、svg 在 img 里也是非脚本上下文。这条修的是**口径分裂**，
+ * 不是可执行注入。
  */
 export function sanitizeIconUrl(icon: string): string {
-    const v = (icon || "").trim();
+    // 控制字符先剥掉（与 normalizeUrl 的第一步同源）：浏览器解析 URL 时会吃掉它们，
+    // 而按前缀匹配的黑名单不会。
+    // eslint-disable-next-line no-control-regex -- 这里的控制字符就是要被清掉的目标，不是误写
+    const v = (icon || "").replace(/[\u0000-\u0020\u007f]/g, "").trim();
     if (!v) return "";
-    // 挡掉可执行/危险协议：javascript:/vbscript:/file: 以及 data:text/html（HTML 文档可带脚本）。
-    // 放行 http(s)、data:image（头像 base64）、以及相对路径（/api/icon?... 这类图标代理）。
-    if (/^(javascript|vbscript|file|data:text\/html)/i.test(v)) return "";
-    return v;
+
+    // data: 只放行**图片**形态（正向白名单）。`data:text/html`、`data:application/*`
+    // 一律丢弃 —— 以前是「除了 text/html 都放行」，等于把整类 data URL 当安全。
+    if (/^data:/i.test(v)) {
+        return /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml|x-icon|vnd\.microsoft\.icon)[;,]/.test(v)
+            ? v
+            : "";
+    }
+
+    // 没有协议的（`/api/icon?…`、`icons/a.png`、裸域名）原样保留：
+    // 这里刻意**不做**「补 https://」的规范化 —— 那会把手写的 `icons/a.png`
+    // 变成 `https://icons/a.png`，把老的相对路径图标全部弄坏。
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) return v;
+
+    // 有协议的，交给与站点链接同一套白名单（只认 http / https）
+    return normalizeUrl(v).ok ? v : "";
 }
 
 /**

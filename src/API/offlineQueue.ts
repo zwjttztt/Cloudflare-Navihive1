@@ -653,7 +653,21 @@ function removeFailed(opId: string): FailedMutation | null {
     return removed ?? null;
 }
 
-/** 把失败列表里的一条放回队列再试一次（用户修好了问题之后用） */
+/**
+ * 把失败列表里的一条放回队列再试一次（用户修好了问题之后用）。
+ *
+ * ⚠️ **必须换一个新的 opId**（B2，2026-11-29 审查）。
+ *
+ * 以前这里是 `opId: item.opId ?? newOperationId()` —— 沿用原来那个。而服务端
+ * `withIdempotency` 会把「首次执行的结果」原样缓存 24 小时（`IDEMPOTENCY_TTL_MS`），
+ * 2xx 与 4xx 都缓存，其中包括 `200 + {success:false}` 这类「业务失败」。
+ * 于是用户修好原因、点「重试」之后，服务端认出这个 opId 是「做过了」，
+ * 直接把上次那份失败响应放回来 —— 重试按钮在 24 小时内是**空操作**，
+ * 用户看到的是「怎么点都是同一个错」，且无法自查。
+ *
+ * 幂等键的语义是「同一次操作不要做两遍」，覆盖的是**自动重放**；
+ * 用户点重试时意图已经变成「再来一次」，就该是一个新的操作。
+ */
 export function retryFailedMutation(opId: string): boolean {
     const item = removeFailed(opId);
     if (!item) return false;
@@ -662,7 +676,7 @@ export function retryFailedMutation(opId: string): boolean {
         args: item.args,
         ts: item.ts,
         uid: item.uid,
-        opId: item.opId ?? newOperationId(),
+        opId: newOperationId(),
         state: "pending",
         attempts: 0,
     });

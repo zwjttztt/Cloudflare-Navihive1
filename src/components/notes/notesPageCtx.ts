@@ -72,7 +72,6 @@ export type NoteView =
     | "search";
 
 export interface NotesPageCtx {
-    SIDE_SPLIT_KEY: string;
     accountName: string | undefined;
     active: Note | null;
     activeFolder: number | null;

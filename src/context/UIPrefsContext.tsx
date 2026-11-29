@@ -9,7 +9,7 @@
 // 消费方要 hook / 常量请直接从 uiPrefsStore 引，不要再从这里 import ——
 // 那会把 Provider 组件拖进它们的模块图（还顺带绕开了这次的拆分）。
 
-import React, { useMemo, useState, useCallback, useEffect } from "react";
+import React, { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import { normalizeDensity } from "../utils/densityMetrics";
 import {
     DENSITY_KEY,
@@ -29,8 +29,10 @@ import {
     VIEW_KEY,
     VisitStat,
     VisitsContext,
+    bumpVisitDay,
     emitPrefsChange,
     mergeVisitStats,
+    pruneVisits,
     readSearchHistory,
     readStarred,
     readString,
@@ -51,13 +53,38 @@ import {
     Density,
     RadiusStyle,
     FontScale,
-    dayKey,
 } from "./uiPrefsStore";
 import type { TagMap } from "../utils/tagOps";
 import { readDeadLinks } from "../utils/linkHealth";
 import type { LocalPrefsBackup } from "../API/http";
 
-
+/**
+ * 「状态 + 同步镜像 ref」三件套：`[当前值, 提交函数, ref]`。
+ *
+ * 为什么需要它（B3，2026-11-29）：
+ * 星标 / 标签 / 访问统计 / 搜索历史这四份数据以前全靠 `setX(prev => …)` 的函数式更新
+ * 读「最新值」，并且**在 updater 内部直接写 localStorage**。两个问题：
+ *
+ *  1. updater 在 React 里被约定为**纯函数** —— `main.tsx` 有 `<StrictMode>`，
+ *     开发态会把 updater 调两次；并发渲染下还可能「算完但整轮被丢弃」。
+ *     现在能跑是因为这些写都是「整份覆盖 + 幂等」，哪天改成累加就立刻翻倍，
+ *     而且只在开发态 / 特定调度下复现。
+ *  2. `markVisitsSynced` 甚至把 `setVisits` 当成「读最新 state 的通道」
+ *     （`prev => { writeSyncedVisits(prev); return prev; }`），等于把正确性押在
+ *     「React 一定会调用这个 updater」这个内部细节上。
+ *
+ * 提交函数**同步**写 ref，所以「同一轮事件里连点两次」第二次就能读到第一次的结果，
+ * 不再需要 updater；副作用（写盘）由调用方在提交之后自己做，updater 保持纯净。
+ */
+function useSyncedState<T>(init: () => T): [T, (next: T) => void, React.MutableRefObject<T>] {
+    const [value, setValue] = useState<T>(init);
+    const ref = useRef<T>(value);
+    const commit = useCallback((next: T) => {
+        ref.current = next;
+        setValue(next);
+    }, []);
+    return [value, commit, ref];
+}
 
 export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
     const [viewMode, setViewModeState] = useState<ViewMode>(() => {
@@ -93,7 +120,7 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
     const [iconPrivacy, setIconPrivacyState] = useState<boolean>(
         () => readString(ICON_PRIVACY_KEY, "0") === "1"
     );
-    const [visits, setVisits] = useState<Record<string, VisitStat>>(readVisits);
+    const [visits, setVisits, visitsRef] = useSyncedState<Record<string, VisitStat>>(readVisits);
     const [radius, setRadiusState] = useState<RadiusStyle>(() => {
         const v = readString(RADIUS_KEY, "soft");
         return v === "standard" || v === "sharp" ? v : "soft";
@@ -106,9 +133,9 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
     const [deadLinks, setDeadLinks] = useState<Record<string, number>>(() =>
         readDeadLinks()
     );
-    const [searchHistory, setSearchHistory] = useState<string[]>(readSearchHistory);
-    const [starred, setStarred] = useState<number[]>(readStarred);
-    const [tags, setTags] = useState<Record<string, string[]>>(readTags);
+    const [searchHistory, setSearchHistory, searchHistoryRef] = useSyncedState<string[]>(readSearchHistory);
+    const [starred, setStarred, starredRef] = useSyncedState<number[]>(readStarred);
+    const [tags, setTags, tagsRef] = useSyncedState<Record<string, string[]>>(readTags);
     const [railCollapsed, setRailCollapsedState] = useState<boolean>(
         () => readString(RAIL_COLLAPSED_KEY, "0") === "1"
     );
@@ -129,40 +156,37 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
                 id => typeof id === "number" && Number.isFinite(id)
             );
             if (cleanStarred.length > 0) {
-                setStarred(prev => {
-                    const next = [...new Set([...prev, ...cleanStarred])];
-                    write(scopedStarredKey(), JSON.stringify(next));
-                    return next;
-                });
+                const mergedStarred = [...new Set([...starredRef.current, ...cleanStarred])];
+                setStarred(mergedStarred);
+                write(scopedStarredKey(), JSON.stringify(mergedStarred));
             }
 
             if (incomingTags && typeof incomingTags === "object") {
-                setTags(prev => {
-                    const next: Record<string, string[]> = { ...prev };
-                    let changed = false;
-                    for (const [siteId, list] of Object.entries(incomingTags)) {
-                        if (!Array.isArray(list)) continue;
-                        const clean = [
-                            ...new Set(
-                                list
-                                    .filter(t => typeof t === "string" && t.trim().length > 0)
-                                    .map(t => t.trim())
-                            ),
-                        ];
-                        if (clean.length === 0) continue;
-                        const merged = [...new Set([...(next[siteId] ?? []), ...clean])];
-                        if (merged.length !== (next[siteId] ?? []).length) {
-                            next[siteId] = merged;
-                            changed = true;
-                        }
+                const next: Record<string, string[]> = { ...tagsRef.current };
+                let changed = false;
+                for (const [siteId, list] of Object.entries(incomingTags)) {
+                    if (!Array.isArray(list)) continue;
+                    const clean = [
+                        ...new Set(
+                            list
+                                .filter(t => typeof t === "string" && t.trim().length > 0)
+                                .map(t => t.trim())
+                        ),
+                    ];
+                    if (clean.length === 0) continue;
+                    const merged = [...new Set([...(next[siteId] ?? []), ...clean])];
+                    if (merged.length !== (next[siteId] ?? []).length) {
+                        next[siteId] = merged;
+                        changed = true;
                     }
-                    if (!changed) return prev;
+                }
+                if (changed) {
+                    setTags(next);
                     write(scopedTagsKey(), JSON.stringify(next));
-                    return next;
-                });
+                }
             }
         },
-        []
+        [setStarred, setTags, starredRef, tagsRef]
     );
 
     /**
@@ -173,14 +197,12 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
      */
     const mergeRemoteVisits = useCallback((incoming: Record<string, VisitStat>) => {
         if (!incoming || typeof incoming !== "object") return;
-        setVisits(prev => {
-            const next = mergeVisitStats(prev, incoming, readSyncedVisits());
-            // 合并结果写回本机：下一秒断网也不至于把刚拉下来的丢掉
-            write(scopedVisitsKey(), JSON.stringify(next));
-            writeSyncedVisits(next);
-            return next;
-        });
-    }, []);
+        const next = pruneVisits(mergeVisitStats(visitsRef.current, incoming, readSyncedVisits()));
+        setVisits(next);
+        // 合并结果写回本机：下一秒断网也不至于把刚拉下来的丢掉
+        write(scopedVisitsKey(), JSON.stringify(next));
+        writeSyncedVisits(next);
+    }, [setVisits, visitsRef]);
 
     /**
      * 上传成功之后调用：把当前这份记为「已同步」。
@@ -188,13 +210,14 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
      * 是关键的一步也是容易漏的一步：不记基线，下次合并就会把已经上传过的次数
      * 再当增量加一遍，越同步越高；反过来，上传失败时绝不能记（usePrefSync 那头
      * 只在 resolve 之后才调这个）。
+     *
+     * ⚠️ 以前这里写的是 `setVisits(prev => { writeSyncedVisits(prev); return prev; })` ——
+     * 拿 setState 当「读最新 state」的通道。现在直接读镜像 ref：不触发任何渲染，
+     * 也不依赖「React 一定会调用这个 updater」这个内部细节。
      */
     const markVisitsSynced = useCallback(() => {
-        setVisits(prev => {
-            writeSyncedVisits(prev);
-            return prev;
-        });
-    }, []);
+        writeSyncedVisits(visitsRef.current);
+    }, [visitsRef]);
 
     /**
      * 切换账号：把「按账号分开存」的那几份本机数据整体换成新账号的。
@@ -209,7 +232,7 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
         setSearchHistory(readSearchHistory());
         setStarred(readStarred());
         setTags(readTags());
-    }, []);
+    }, [setVisits, setSearchHistory, setStarred, setTags]);
 
     // 星标 / 标签一变就通知外部（App 用它做防抖上传）。
     // 挂在这里而不是每个 setter 里调用，是因为改动的入口太多（批量加星、标签管理、导入……），
@@ -276,37 +299,35 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
 
     const recordVisit = useCallback((siteId?: number) => {
         if (!siteId) return;
-        setVisits(prev => {
-            const key = String(siteId);
-            const old = prev[key];
-            const today = dayKey();
-            const next = {
-                ...prev,
-                [key]: {
-                    count: (old?.count ?? 0) + 1,
-                    last: Date.now(),
-                    // 顺带记一笔「今天访问了几次」，供访问热力图使用
-                    days: { ...(old?.days ?? {}), [today]: (old?.days?.[today] ?? 0) + 1 },
-                },
-            };
-            try {
-                localStorage.setItem(scopedVisitsKey(), JSON.stringify(next));
-            } catch {
-                // 忽略写入失败
-            }
-            return next;
-        });
-    }, []);
+        const key = String(siteId);
+        const now = Date.now();
+        const prev = visitsRef.current;
+        const old = prev[key];
+        const next = {
+            ...prev,
+            [key]: {
+                count: (old?.count ?? 0) + 1,
+                last: now,
+                // 顺带记一笔「今天访问了几次」，供访问热力图使用。
+                // ⚠️ 先按保留窗口裁一遍：这个字典是**只增不删**的（见 pruneVisitDays），
+                // 不裁的话它会随使用年限一路长到几万条，而每次点卡片都要整份 stringify。
+                days: bumpVisitDay(old?.days, now),
+            },
+        };
+        setVisits(next);
+        write(scopedVisitsKey(), JSON.stringify(next));
+    }, [setVisits, visitsRef]);
 
     const pushSearchHistory = useCallback((term: string) => {
         const trimmed = term.trim();
         if (!trimmed) return;
-        setSearchHistory(prev => {
-            const next = [trimmed, ...prev.filter(t => t !== trimmed)].slice(0, SEARCH_HISTORY_MAX);
-            write(scopedSearchKey(), JSON.stringify(next));
-            return next;
-        });
-    }, []);
+        const next = [trimmed, ...searchHistoryRef.current.filter(t => t !== trimmed)].slice(
+            0,
+            SEARCH_HISTORY_MAX
+        );
+        setSearchHistory(next);
+        write(scopedSearchKey(), JSON.stringify(next));
+    }, [setSearchHistory, searchHistoryRef]);
 
     const clearSearchHistory = useCallback(() => {
         setSearchHistory([]);
@@ -315,7 +336,7 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
         } catch {
             // 忽略
         }
-    }, []);
+    }, [setSearchHistory]);
 
     // 星标查询每次渲染要跑很多次（每张卡片一次），先转成 Set 再判断
     const starredSet = useMemo(() => new Set(starred), [starred]);
@@ -326,110 +347,97 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
 
     const toggleStar = useCallback((siteId?: number) => {
         if (!siteId) return;
-        setStarred(prev => {
-            const has = prev.includes(siteId);
-            const next = has ? prev.filter(id => id !== siteId) : [...prev, siteId];
-            write(scopedStarredKey(), JSON.stringify(next));
-            return next;
-        });
-    }, []);
+        const prev = starredRef.current;
+        const next = prev.includes(siteId) ? prev.filter(id => id !== siteId) : [...prev, siteId];
+        setStarred(next);
+        write(scopedStarredKey(), JSON.stringify(next));
+    }, [setStarred, starredRef]);
 
     const setStarredMany = useCallback((siteIds: number[], starred: boolean) => {
         if (siteIds.length === 0) return;
-        setStarred(prev => {
-            const set = new Set(prev);
-            siteIds.forEach(id => (starred ? set.add(id) : set.delete(id)));
-            const next = [...set];
-            write(scopedStarredKey(), JSON.stringify(next));
-            return next;
-        });
-    }, []);
+        const set = new Set(starredRef.current);
+        siteIds.forEach(id => (starred ? set.add(id) : set.delete(id)));
+        const next = [...set];
+        setStarred(next);
+        write(scopedStarredKey(), JSON.stringify(next));
+    }, [setStarred, starredRef]);
 
     const setSiteTags = useCallback((siteId: number, nextTags: string[]) => {
-        setTags(prev => {
-            const clean = Array.from(
-                new Set(nextTags.map(t => t.trim()).filter(Boolean))
-            );
-            const next = { ...prev };
-            if (clean.length > 0) {
-                next[String(siteId)] = clean;
-            } else {
-                delete next[String(siteId)];
-            }
-            write(scopedTagsKey(), JSON.stringify(next));
-            return next;
-        });
-    }, []);
+        const clean = Array.from(new Set(nextTags.map(t => t.trim()).filter(Boolean)));
+        const next = { ...tagsRef.current };
+        if (clean.length > 0) {
+            next[String(siteId)] = clean;
+        } else {
+            delete next[String(siteId)];
+        }
+        setTags(next);
+        write(scopedTagsKey(), JSON.stringify(next));
+    }, [setTags, tagsRef]);
 
     const addTagsToMany = useCallback((siteIds: number[], addTags: string[]) => {
         const wanted = Array.from(new Set(addTags.map(t => t.trim()).filter(Boolean)));
         if (siteIds.length === 0 || wanted.length === 0) return;
-        setTags(prev => {
-            const next = { ...prev };
-            siteIds.forEach(id => {
-                const key = String(id);
-                const merged = Array.from(new Set([...(next[key] ?? []), ...wanted]));
-                next[key] = merged;
-            });
-            write(scopedTagsKey(), JSON.stringify(next));
-            return next;
+        const next = { ...tagsRef.current };
+        siteIds.forEach(id => {
+            const key = String(id);
+            const merged = Array.from(new Set([...(next[key] ?? []), ...wanted]));
+            next[key] = merged;
         });
-    }, []);
+        setTags(next);
+        write(scopedTagsKey(), JSON.stringify(next));
+    }, [setTags, tagsRef]);
 
     // 标签重命名 / 合并的结果：整份 map 一次写回
     const applyTagOps = useCallback((nextTags: TagMap) => {
         setTags(nextTags);
         write(scopedTagsKey(), JSON.stringify(nextTags));
-    }, []);
+    }, [setTags]);
 
     // 标签管理：把一个标签从所有卡片上摘掉（某张卡摘空后连键一起删）
     const removeTagFromAll = useCallback((tag: string) => {
         const want = tag.trim();
         if (!want) return;
-        setTags(prev => {
-            let changed = false;
-            const next: Record<string, string[]> = {};
-            for (const [key, list] of Object.entries(prev)) {
-                if (!list.includes(want)) {
-                    next[key] = list;
-                    continue;
-                }
-                changed = true;
-                const filtered = list.filter(t => t !== want);
-                if (filtered.length > 0) next[key] = filtered;
+        let changed = false;
+        const next: Record<string, string[]> = {};
+        for (const [key, list] of Object.entries(tagsRef.current)) {
+            if (!list.includes(want)) {
+                next[key] = list;
+                continue;
             }
-            if (!changed) return prev;
-            write(scopedTagsKey(), JSON.stringify(next));
-            return next;
-        });
-    }, []);
+            changed = true;
+            const filtered = list.filter(t => t !== want);
+            if (filtered.length > 0) next[key] = filtered;
+        }
+        if (!changed) return;
+        setTags(next);
+        write(scopedTagsKey(), JSON.stringify(next));
+    }, [setTags, tagsRef]);
 
     // 卡片被删除：它的标签与星标已经没有宿主，一并清掉，避免标签栏出现点不出来的标签
     const forgetSites = useCallback((siteIds: number[]) => {
         if (siteIds.length === 0) return;
         const keys = new Set(siteIds.map(String));
 
-        setTags(prev => {
-            let changed = false;
-            const next = { ...prev };
-            for (const key of keys) {
-                if (key in next) {
-                    delete next[key];
-                    changed = true;
-                }
+        const next = { ...tagsRef.current };
+        let tagsChanged = false;
+        for (const key of keys) {
+            if (key in next) {
+                delete next[key];
+                tagsChanged = true;
             }
-            if (!changed) return prev;
+        }
+        if (tagsChanged) {
+            setTags(next);
             write(scopedTagsKey(), JSON.stringify(next));
-            return next;
-        });
+        }
 
-        setStarred(prev => {
-            const next = prev.filter(id => !siteIds.includes(id));
-            if (next.length === prev.length) return prev;
-            write(scopedStarredKey(), JSON.stringify(next));
-            return next;
-        });
-    }, []);
+        const prevStarred = starredRef.current;
+        const nextStarred = prevStarred.filter(id => !siteIds.includes(id));
+        if (nextStarred.length !== prevStarred.length) {
+            setStarred(nextStarred);
+            write(scopedStarredKey(), JSON.stringify(nextStarred));
+        }
+    }, [setTags, setStarred, tagsRef, starredRef]);
 
     // 标签统计：每个标签被几张卡片用着，标签栏排序与标签管理都靠它
     const tagCounts = useMemo(() => {
@@ -471,7 +479,7 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
         } catch {
             // 忽略
         }
-    }, []);
+    }, [setVisits]);
 
     /**
      * 从备份文件恢复星标与标签。
@@ -486,32 +494,28 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
             const incomingTags =
                 prefs?.tags && typeof prefs.tags === "object" ? prefs.tags : {};
 
-            setStarred(prev => {
-                const set = new Set<number>(mode === "replace" ? [] : prev);
-                incomingStarred.forEach(id => set.add(id));
-                const next = [...set];
-                write(scopedStarredKey(), JSON.stringify(next));
-                return next;
-            });
+            const starredSetNext = new Set<number>(mode === "replace" ? [] : starredRef.current);
+            incomingStarred.forEach(id => starredSetNext.add(id));
+            const nextStarred = [...starredSetNext];
+            setStarred(nextStarred);
+            write(scopedStarredKey(), JSON.stringify(nextStarred));
 
-            setTags(prev => {
-                const next: Record<string, string[]> = mode === "replace" ? {} : { ...prev };
-                for (const [siteId, list] of Object.entries(incomingTags)) {
-                    if (!Array.isArray(list)) continue;
-                    const clean = list
-                        .filter(t => typeof t === "string" && t.trim().length > 0)
-                        .map(t => t.trim());
-                    const merged =
-                        mode === "replace"
-                            ? Array.from(new Set(clean))
-                            : Array.from(new Set([...(next[siteId] ?? []), ...clean]));
-                    if (merged.length > 0) next[siteId] = merged;
-                }
-                write(scopedTagsKey(), JSON.stringify(next));
-                return next;
-            });
+            const nextTags: Record<string, string[]> = mode === "replace" ? {} : { ...tagsRef.current };
+            for (const [siteId, list] of Object.entries(incomingTags)) {
+                if (!Array.isArray(list)) continue;
+                const clean = list
+                    .filter(t => typeof t === "string" && t.trim().length > 0)
+                    .map(t => t.trim());
+                const merged =
+                    mode === "replace"
+                        ? Array.from(new Set(clean))
+                        : Array.from(new Set([...(nextTags[siteId] ?? []), ...clean]));
+                if (merged.length > 0) nextTags[siteId] = merged;
+            }
+            setTags(nextTags);
+            write(scopedTagsKey(), JSON.stringify(nextTags));
         },
-        []
+        [setStarred, setTags, starredRef, tagsRef]
     );
 
     // 多标签页之间同步偏好
@@ -546,11 +550,15 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
         };
         window.addEventListener("storage", onStorage);
         return () => window.removeEventListener("storage", onStorage);
-    }, []);
+        // 四个提交函数都是 useCallback([]) 的稳定引用，列进来只是为了让 exhaustive-deps 闭嘴
+    }, [setVisits, setSearchHistory, setStarred, setTags]);
 
     // ── ① 稳定份：设置项 + 全部写操作回调 ──
-    // 写操作能放进来的原因：它们全都用函数式 setState（不读当前值），引用恒定。
+    // 写操作能放进来的原因：它们读的是**镜像 ref**（不是渲染期闭包里的 state），
+    // 依赖数组里全是稳定引用（提交函数 + ref），所以回调身份恒定、也不会读到过期值。
     // 于是「点一下卡片记一次访问」这种高频写入，不会让只订阅这一份的组件重渲染。
+    // ⚠️ 不要把它们改回 `setX(prev => …)` 读最新值 —— 那会把副作用重新塞进 updater，
+    // 且每次 visits/starred 变化都会让这一整包引用失效（B3 的由来）。
     const stableValue = useMemo(
         () => ({
             viewMode,

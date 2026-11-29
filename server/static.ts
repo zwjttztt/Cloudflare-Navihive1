@@ -135,10 +135,33 @@ function isHashedAsset(filePath: string): boolean {
     return /-[A-Za-z0-9_]{8,}\.[A-Za-z0-9]+$/.test(path.basename(filePath));
 }
 
-/** 压缩缓存条数上限：构建产物就那么多个，超了按插入顺序丢最早的 */
+/**
+ * 压缩缓存条数上限。
+ *
+ * ⚠️ 这个数字离触发只有一步（2026-11-29 实测：`dist/client/assets` 里
+ * 192 个 js + 2 个 css = 194 个「带 hash 且可压缩」的产物，离 200 只剩 6 个），
+ * 所以淘汰策略必须是**真 LRU**，不能按插入顺序丢。
+ *
+ * 按插入顺序丢的后果很隐蔽：一旦触顶，每次 miss 挤掉的都是「最早插入」那个 ——
+ * 如果它恰好是入口 / 常用块，下次请求又 miss、又挤掉别人，热门块就来回重压。
+ * 而重压是 `gzipSync(Z_BEST_COMPRESSION)`，**同步压在事件循环上**（最大产物
+ * elk 那块 1.4 MB，压一次上百毫秒），自托管是单进程，停顿期间所有请求排队。
+ *
+ * 淘汰写成 look-through LRU（命中即 delete + set 挪到队尾），与
+ * `worker/rateLimit.ts` 的 `touch()` 同一手法 —— 那里也是「靠插入顺序当 LRU」的坑。
+ */
 const GZIP_CACHE_LIMIT = 200;
 /** key = 路径 + size + mtime：任一变了（重新构建、换版本）缓存自动失效 */
 const gzipCache = new Map<string, Buffer>();
+
+/** 取已缓存的压缩体，并把这条挪到队尾（最近使用） */
+function hitGzip(key: string): Buffer | undefined {
+    const body = gzipCache.get(key);
+    if (body === undefined) return undefined;
+    gzipCache.delete(key);
+    gzipCache.set(key, body);
+    return body;
+}
 
 function rememberGzip(key: string, body: Buffer): void {
     if (gzipCache.size >= GZIP_CACHE_LIMIT) {
@@ -323,7 +346,7 @@ export async function serveStatic(
     if (canGzip && hashed) {
         // 内容不变 → 压一次缓存起来（用最高压缩比，反正只压一次）
         const cacheKey = `${filePath}|${info.size}|${Math.round(info.mtimeMs)}`;
-        let body = gzipCache.get(cacheKey);
+        let body = hitGzip(cacheKey);
         if (!body) {
             try {
                 body = gzipSync(await readFile(filePath), { level: zlibConstants.Z_BEST_COMPRESSION });

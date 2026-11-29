@@ -35,6 +35,15 @@ export const STATUSBAR_H = 26;
 
 /** 分栏比例的持久化键。按账号分桶：换账号后各用各的宽度习惯。 */
 export const SPLIT_KEY = "notes.splitRatio";
+/**
+ * 侧栏（第二编辑区）分栏比例的持久化键。
+ *
+ * ⚠️ 以前这个字面量在 `useNotesEditor.ts` 与 `useNotesPageModel.tsx` 里各写一份，
+ * 而且被当成**运行时数据**塞进 NotesPageCtx、一路当 prop 传到 NotesSidePane 去写盘。
+ * 一个编译期常量走数据通道的代价是：改键名要动两处定义 + 三层透传，漏一处的表现是
+ * 「双击归中后刷新又回到旧值」（不报错，只能靠人眼发现）。所以和 SPLIT_KEY 收到一处。
+ */
+export const SIDE_SPLIT_KEY = "notes.sideSplitRatio";
 export const MIN_RATIO = 0.2;
 export const MAX_RATIO = 0.8;
 

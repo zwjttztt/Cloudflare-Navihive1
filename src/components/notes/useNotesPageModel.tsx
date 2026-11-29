@@ -33,7 +33,7 @@ import type { CommandItem } from "../CommandPalette";
 import { exportAllNotesJson, exportAllNotesZip } from "./exportNotes";
 import { importNotesFile as runImportNotesFile } from "./importNotesFile";
 import type { NotesPageProps, Pane } from "./notesPageCtx";
-import { MAX_RATIO, MIN_RATIO, readSplitRatio, useColumnResize } from "./paneChrome";
+import { MAX_RATIO, MIN_RATIO, readSplitRatio, SIDE_SPLIT_KEY, useColumnResize } from "./paneChrome";
 import { EMPTY_TAG_LINKS, tagNamesOf } from "./sidebarSection";
 import { useBacklinks } from "./useBacklinks";
 import { useNoteAutoSave } from "./useNoteAutoSave";
@@ -190,7 +190,6 @@ export function useNotesPageModel({
     const [sideDraft, setSideDraft] = useState<EditorDraft | null>(null);
     const [sideMode, setSideMode] = useState<"edit" | "split" | "preview">("edit");
 
-    const SIDE_SPLIT_KEY = "notes.sideSplitRatio";
     const [sideSplitRatio, setSideSplitRatio] = useState<number>(() => {
         try {
             const raw = globalThis.localStorage?.getItem(SIDE_SPLIT_KEY);
@@ -954,7 +953,7 @@ export function useNotesPageModel({
 
 
     return {
-        SIDE_SPLIT_KEY, bindSiteNoteId, setBindSiteNoteId, accountName, active, activeFolder,
+        bindSiteNoteId, setBindSiteNoteId, accountName, active, activeFolder,
         activeFolderName, activeId, activeMenuAnchor, activeTag, activeTagNames, appearanceFolderId,
         askName, attManagerOpen, attachmentRefCounts, backlinks, backlinksOpen, backupApi,
         boundSite, boundSiteMissing, bp, bulkArchive, bulkDelete, bulkDeleteOpen,
