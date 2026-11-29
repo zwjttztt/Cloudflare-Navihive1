@@ -39,6 +39,8 @@ import {
     QUERY_COMPACT_DESKTOP,
     QUERY_GROUP_RAIL_MIN,
     QUERY_LANDSCAPE_SHORT,
+    BP_NOTES_TABLET,
+    BP_NOTES_DESKTOP,
 } from "../src/theme/mediaQueries";
 
 /** 单测会被 esbuild 复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
@@ -109,6 +111,25 @@ test("index.css 里没有超出媒体的宽度档位", () => {
         `src/index.css 出现了不在 src/theme/mediaQueries.ts 里的宽度档位：${unknown.join(", ")}px。\n` +
             `请先把常量加进媒体查询真源，再让 CSS 用它；允许的取值只有：` +
             [...ALLOWED.entries()].map(([v, n]) => `${v}px(${n})`).join(" / ")
+    );
+});
+
+test("M3：记事本三栏断点与媒体查询真源登记值不漂移", () => {
+    // notes 走 JS innerWidth、不经 CSS media query；之前那两条线只活在
+    // usePanelBreakpoint.ts 里，改断点的人看不到「全站还有第三套口径」。
+    const hook = readFileSync(
+        resolve(findProjectDir(), "src", "hooks", "usePanelBreakpoint.ts"),
+        "utf8"
+    );
+    assert.match(
+        hook,
+        new RegExp(`BP_DESKTOP\\s*=\\s*${BP_NOTES_DESKTOP}\\b`),
+        `usePanelBreakpoint 的 BP_DESKTOP 应与真源登记值 ${BP_NOTES_DESKTOP} 一致`
+    );
+    assert.match(
+        hook,
+        new RegExp(`BP_TABLET\\s*=\\s*${BP_NOTES_TABLET}\\b`),
+        `usePanelBreakpoint 的 BP_TABLET 应与真源登记值 ${BP_NOTES_TABLET} 一致`
     );
 });
 

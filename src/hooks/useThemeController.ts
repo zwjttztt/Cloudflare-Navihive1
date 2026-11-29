@@ -81,6 +81,10 @@ export function useThemeController(accent: string) {
                     // 次级文字（caption/说明文案）默认 rgba(0,0,0,.6)，在带底色的面板上
                     // 对比度 4.59 压线 AA（4.5）。各提半档留安全余量，视觉上几乎无差别
                     // （harness/contrast-audit.mjs 守着这条）
+                    // M7 尝试过改读 var(--text-secondary)，但那个 token 亮色是
+                    // rgba(15,23,42,0.68)，压在记事本暖白底上只有 4.34:1 < AA 4.5，
+                    // contrast-audit 的 0 处预算被打破。保持 MUI 原值（4.59+），
+                    // 三套色值统一留作独立改动：要统一就先把 token 本身调到达标。
                     text:
                         darkMode
                             ? { secondary: "rgba(255,255,255,0.76)" }
@@ -101,7 +105,9 @@ export function useThemeController(accent: string) {
                     button: { fontWeight: 500, textTransform: "none" },
                 },
                 shape: {
-                    // 统一放大圆角，观感更柔和
+                    // 统一放大圆角，观感更柔和。
+                    // ⚠️ shape.borderRadius 是 number，MUI 会拿它做乘法（1.5 → 21px），
+                    // 不能塞 CSS 变量。H5 的跟随改在 index.css 用带前缀的选择器覆盖。
                     borderRadius: 14,
                 },
                 components: {
@@ -159,8 +165,13 @@ export function useThemeController(accent: string) {
                                 // 在弹窗上是假的。改成 var() 后取值不变（零像素回归），
                                 // 且从此跟着 .dark class 走，与其它面板同一个开关。
                                 backgroundColor: "var(--surface-modal)",
-                                // 小屏别贴边
-                                [MQ_BELOW_600]: { margin: 12 },
+                                // 小屏普通弹窗别贴边；但 fullScreen 必须真的全屏 ——
+                                // 之前这里对所有 paper 一律 margin:12，MUI 的 fullScreen
+                                // 被它盖成 top:-12、左右各留 12，设置中心首行被裁出视口。
+                                [MQ_BELOW_600]: {
+                                    margin: 12,
+                                    "&.MuiDialog-paperFullScreen": { margin: 0 },
+                                },
                             },
                         },
                     },
@@ -172,6 +183,10 @@ export function useThemeController(accent: string) {
                     MuiButton: {
                         styleOverrides: {
                             root: {
+                                // H5：跟用户选的圆角档位走（shape.borderRadius 是
+                                // number、MUI 会拿它做乘法，不能塞变量；这里在
+                                // styleOverrides 用字符串值，运行时由 CSS 解析）。
+                                borderRadius: "var(--card-radius, 14px)",
                                 [MQ_BELOW_600]: {
                                     minHeight: 36,
                                     paddingInline: 12,
@@ -199,6 +214,7 @@ export function useThemeController(accent: string) {
                     MuiIconButton: {
                         styleOverrides: {
                             root: {
+                                borderRadius: "var(--card-radius, 14px)",
                                 [MQ_BELOW_600]: {
                                     padding: 6,
                                     minWidth: 36,

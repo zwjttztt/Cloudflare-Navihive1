@@ -183,7 +183,7 @@ const scanTouch = scopeSelector => `(() => {
   //    容差取 0.5：远大于 LayoutUnit 舍入（≤1/64≈0.016）与 DPR 贴齐误差，
   //    又远小于任何有意义的尺寸差 —— 23.5 依然判红，真缩水到 22/20 抓得住。
   const EPS = 0.5;
-  const els = [...root.querySelectorAll('button, a[href], [role="button"], [role="option"]')];
+  const els = [...root.querySelectorAll('button, a[href], [role="button"], [role="option"], [role="menuitem"]')];
   const small = [], warn = [];
   for (const el of els) {
       const r = el.getBoundingClientRect();
@@ -321,7 +321,7 @@ const SCAN_CHILD_INDICATOR = `(async () => {
  * `el.focus()` **不触发 :focus-visible**，量出来恒为「outline 0 + boxShadow none」，
  * 看着像全员不可见。2026-10-20 就是这么误判过一次，差点给所有 Chip 补一堆无用的焦点环。
  */
-async function focusSweep(steps = 30) {
+async function focusSweep(steps = 100) {
     const out = [];
     for (let i = 0; i < steps; i++) {
         await send("Input.dispatchKeyEvent", {
@@ -385,7 +385,7 @@ console.log(JSON.stringify(broken, null, 1));
 // 「常用工具」outlineWidth 3px 而 outlineStyle none，等于全员不可见，纯假数据。
 // 现在改用 CDP 发真 Tab 键（Input.dispatchKeyEvent）：由浏览器按真实键盘规则
 // 决定什么时候挂 :focus-visible，量出来的才是用户看到的样子。
-const focusVis = await focusSweep(30);
+const focusVis = await focusSweep(100);
 console.log("=== 焦点可见性（真 Tab 键，作为判据）===");
 focusVis.forEach(f => console.log("  ", f.visible ? "ok  " : "MISS", JSON.stringify(f)));
 
@@ -417,7 +417,7 @@ const SCAN_DIALOG = `(() => {${A11Y_NAME_CORE}
   const btns = [...dlg.querySelectorAll('button')];
   const noNameBtns = btns.filter(b => NHNAME.isUnnamed(b)).length;
   // 弹窗里 24px 以下的控件：判据与首页一致（WCAG 2.5.8）。隐藏元素不算。
-  const tiny = [...dlg.querySelectorAll('button, a[href], [role="button"], [role="option"]')].filter(el => {
+  const tiny = [...dlg.querySelectorAll('button, a[href], [role="button"], [role="option"], [role="menuitem"]')].filter(el => {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return false;
       const s = getComputedStyle(el);
@@ -615,7 +615,7 @@ console.log("=== 记事本：图片加载 ===");
 console.log(JSON.stringify(notesBroken, null, 1));
 
 // 记事本里的焦点扫一遍：工具栏是全新的一片控件，历史上从没被量过
-const notesFocus = await focusSweep(30);
+const notesFocus = await focusSweep(100);
 console.log("=== 记事本：焦点可见性 ===");
 notesFocus.forEach(f => console.log("  ", f.visible ? "ok  " : "MISS", JSON.stringify(f)));
 
@@ -1085,9 +1085,9 @@ const mobileProbe = (vpWidth) => `(() => ({
  *   - 这里留**全量**，并同时算 44 / 40 / 24 三档，外加有效热区（伪元素）。
  *
  * 元素集刻意与 `scanTouch` **逐字相同**（`button, a[href], [role="button"],
- * [role="option"]`）：两把尺子量同一批元素，结论才可对照。
- * 已知的覆盖面缺口（写在这里免得被当成「量过了」）：`[role="menuitem"]`
- * （MUI MenuItem 是 <li>）不在这个集合里 —— 菜单项本轮未测。
+ * [role="option"], [role="menuitem"]`）：两把尺子量同一批元素，结论才可对照。
+ * H6：`[role="menuitem"]` 已补进来（MUI MenuItem 渲染成 <li>，之前两把尺子
+ * 都漏了它）；焦点扫描上限也从 30 放到 100，覆盖工具栏后段与设置深部控件。
  */
 const scanMobileTouch = (scopeSelector, surface) => `(() => {
   const root = ${scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)}) || null` : "document"};
@@ -1180,7 +1180,7 @@ const scanMobileTouch = (scopeSelector, surface) => `(() => {
     return 'accept';
   };
 
-  const els = [...root.querySelectorAll('button, a[href], [role="button"], [role="option"]')];
+  const els = [...root.querySelectorAll('button, a[href], [role="button"], [role="option"], [role="menuitem"]')];
   const rows = [];
   let skippedHidden = 0;
   for (const el of els) {

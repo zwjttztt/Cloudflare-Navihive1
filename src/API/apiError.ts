@@ -47,6 +47,25 @@ export interface ApiErrorInfo {
 }
 
 /** 带 code 的错误。extends Error，所以既有 `e.message` 的用法全部照旧工作 */
+/**
+ * 没有服务端 message 时的兜底文案（H3）。
+ *
+ * 以前这里给的是「API错误: 502」——服务端故障、反代换成 HTML 错误页时用户
+ * 看到的就是这句天书，既不知道发生了什么也不知道能不能重试。按状态码给一句
+ * 人话，同时保留数字（用户截图里能报出码，排查也用得上）。
+ * ⚠️ 只在 reason 为空时才用：服务端给了具体中文原因时照原样显示，别糊掉真因。
+ */
+export function humanizeHttpFailure(status: number): string {
+    // 408/504 必须先于 >=500：网关超时说的是「等久了」，跟「服务器炸了」不是一回事
+    if (status === 408 || status === 504) return `请求超时，请稍后再试（${status}）`;
+    if (status >= 500) return `服务器暂时开小差，请稍后再试（${status}）`;
+    if (status === 429) return "操作过于频繁，请稍后再试（429）";
+    if (status === 404 || status === 410) return `找不到请求的内容（${status}）`;
+    if (status === 403) return "没有权限执行这个操作（403）";
+    if (status === 400) return "请求没被接受，请重试（400）";
+    return `请求没成功，请稍后再试（${status}）`;
+}
+
 export class ApiError extends Error {
     readonly code: string;
     readonly status: number;

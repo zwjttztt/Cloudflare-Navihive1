@@ -72,6 +72,9 @@ export function shouldSkipWarm(env?: {
     if (env.onLine === false) return true;
     if (env.saveData === true) return true;
     if (env.effectiveType === "slow-2g" || env.effectiveType === "2g") return true;
+    // M2：3g 也别灌几百 KB 笔记块 —— 预热不是用户当前要用的内容，
+    // 在慢网抢带宽只会拖慢他正在做的那件事。
+    if (env.effectiveType === "3g") return true;
     return false;
 }
 

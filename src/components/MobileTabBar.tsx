@@ -156,7 +156,9 @@ export default function MobileTabBar({
                         flexDirection: "column",
                         alignItems: "center",
                         gap: 0.25,
-                        py: 0.5,
+                        // M4：0.5 时可见盒实测 43.19px，靠伪元素重叠勉强补到 44；
+                        // 0.6 让可见盒本身就够，相邻热区不再互相重叠。
+                        py: 0.6,
                         border: 0,
                         borderRadius: "14px",
                         cursor: "pointer",

@@ -1,0 +1,19 @@
+# NaviHive robots 声明（2026-11-29）
+#
+# 本站是需要登录的个人导航站。真实分享路由是 /s/<token> 与 /sg/<token>，
+# 产品设计上「分享链接等同私密链接」（见 src/components/PublicNotePage.tsx
+# 顶部注释），因此统一不希望被搜索引擎收录。
+#
+# 以前只有分享 API 响应带 X-Robots-Tag: noindex，HTML 页面没有；再加上
+# _headers 里那条从未生效的 /n/* 规则，整体处于「爬虫能抓到空壳页，却
+# 没有任何统一声明」的中间态。这里用 robots.txt 把意图说清楚。
+User-agent: *
+Disallow: /api/
+Disallow: /s/
+Disallow: /sg/
+Disallow: /__cron
+
+# 主站本身是登录后使用的，公开可抓取的入口没有内容价值
+Disallow: /
+
+# 没有 sitemap：分享链接靠用户主动传播，不为爬虫生成可枚举清单

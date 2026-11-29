@@ -137,7 +137,7 @@ test("shouldSkipWarm：守卫矩阵（离线 / 省流量 / 慢网）", () => {
     assert.equal(shouldSkipWarm({ saveData: false }), false);
     assert.equal(shouldSkipWarm({ saveData: true }), true);
     assert.equal(shouldSkipWarm({ effectiveType: "4g" }), false);
-    assert.equal(shouldSkipWarm({ effectiveType: "3g" }), false);
+    assert.equal(shouldSkipWarm({ effectiveType: "3g" }), true, "M2：3g 下不灌笔记懒块");
     assert.equal(shouldSkipWarm({ effectiveType: "2g" }), true);
     assert.equal(shouldSkipWarm({ effectiveType: "slow-2g" }), true);
     assert.equal(shouldSkipWarm({ onLine: true, saveData: false, effectiveType: "4g" }), false);

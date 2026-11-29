@@ -59,7 +59,7 @@ import type {
     SiteMetaSuggestion,
     TagSuggestion,
 } from "../../utils/aiMeta";
-import { parseApiError } from "../apiError";
+import { humanizeHttpFailure, parseApiError } from "../apiError";
 import type { ClientThis } from "../transport";
 
 async function importError(client: ClientThis, response: Response): Promise<Error> {
@@ -73,7 +73,7 @@ async function importError(client: ClientThis, response: Response): Promise<Erro
     }
     if (response.status === 401) client.clearToken();
     return new Error(
-        reason ? `${reason} (HTTP ${response.status})` : `API错误: ${response.status}`
+        reason ? `${reason} (HTTP ${response.status})` : humanizeHttpFailure(response.status)
     );
 }
 

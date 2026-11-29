@@ -24,7 +24,7 @@ import { REQUEST_ID_HEADER } from "../../shared/requestId";
 // 它引用 API_ROUTES（63 条路径），一引就进首屏包，而首屏只剩 ~1.4 KB 余量。
 import { timeoutTierOf } from "../../shared/apiRoutes";
 import { NoteConflictError } from "../utils/noteConflict";
-import { API_ERROR_CODES, ApiError, parseApiError } from "./apiError";
+import { API_ERROR_CODES, ApiError, humanizeHttpFailure, parseApiError } from "./apiError";
 import {
     clearSessionCookie,
     conflictNoteFrom,
@@ -329,11 +329,13 @@ export class NavigationClient implements ClientThis {
             });
         }
 
-        // 其它状态码：message 与历史完全一致（既有 UI 与测试都依赖它），
-        // 只是额外带上 code，UI 想分流时不用再 includes 匹配字符串
+        // 其它状态码：有服务端中文原因时照原样带状态码显示；没有时给人话兜底
+        // （H3：反代把 502 换成 HTML 错误页时，以前只弹「API错误: 502」天书）。
         throw new ApiError({
             code: parsed?.code || "unknown",
-            message: reason ? `${reason} (HTTP ${response.status})` : `API错误: ${response.status}`,
+            message: reason
+                ? `${reason} (HTTP ${response.status})`
+                : humanizeHttpFailure(response.status),
             status: response.status,
             ...(retryAfter !== undefined ? { retryAfter } : {}),
             ...(parsed?.details === undefined ? {} : { details: parsed.details }),

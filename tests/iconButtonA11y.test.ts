@@ -54,14 +54,28 @@ interface ButtonSite {
     tag: string;
 }
 
-/** 找出所有 IconButton 标签（含起止行号与属性段） */
+/**
+ * 找出所有「纯图标/自定义按钮」标签（含起止行号与属性段）。
+ * H6：原来只扫 <IconButton>，漏掉大量 `<Box component='button'>` —— 分组栏
+ * 的跳转/折叠按钮全是后者，改坏可访问名 CI 一声不吭。这里把两类一起扫。
+ */
 function iconButtons(source: string): ButtonSite[] {
     const found: ButtonSite[] = [];
-    let idx = 0;
-    while ((idx = source.indexOf("<IconButton", idx)) !== -1) {
-        const line = source.slice(0, idx).split("\n").length;
-        // 从标签名之后开始找真正的结束
-        let i = idx + "<IconButton".length;
+    // 两类标签：MUI IconButton 与 Box component='button'（单/双引号都认）
+    const tags = ["<IconButton", "<Box component='button'", '<Box component="button"'];
+    const positions: { idx: number; tag: string }[] = [];
+    for (const t of tags) {
+        let from = 0;
+        while ((from = source.indexOf(t, from)) !== -1) {
+            positions.push({ idx: from, tag: t });
+            from += t.length;
+        }
+    }
+    positions.sort((a, b) => a.idx - b.idx);
+    for (const { idx: start, tag: tagName } of positions) {
+        const line = source.slice(0, start).split("\n").length;
+        // 从标签名之后开始找真正的结束（不同标签长度不同，用本次命中的那个）
+        let i = start + tagName.length;
         let end = -1;
         while (i < source.length - 1) {
             if (source[i] === "/" && source[i + 1] === ">") {
@@ -79,9 +93,8 @@ function iconButtons(source: string): ButtonSite[] {
             }
             i++;
         }
-        if (end === -1) end = Math.min(source.length, idx + 600);
-        found.push({ file: "", line, tag: source.slice(idx, end) });
-        idx = end;
+        if (end === -1) end = Math.min(source.length, start + 600);
+        found.push({ file: "", line, tag: source.slice(start, end) });
     }
     return found;
 }

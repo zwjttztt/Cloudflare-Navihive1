@@ -773,6 +773,26 @@ const GroupCard: React.FC<GroupCardProps> = ({
                             minWidth: 0,
                         }}>
                         {group.name}
+                        {/* L3：虚拟分组与真实分组平级混排，但它不能增删改 ——
+                            给一个「智能视图」角标说清楚为什么没有管理入口。 */}
+                        {isVirtualGroup ? (
+                            <Typography
+                                component='span'
+                                variant='caption'
+                                sx={{
+                                    ml: 0.75,
+                                    px: 0.6,
+                                    py: 0.1,
+                                    borderRadius: 'var(--radius-xs, 6px)',
+                                    border: '1px solid var(--neutral-hairline)',
+                                    color: 'text.secondary',
+                                    fontSize: 11,
+                                    whiteSpace: 'nowrap',
+                                }}
+                            >
+                                智能视图
+                            </Typography>
+                        ) : null}
                     </Typography>
                     <Typography
                         variant='body2'

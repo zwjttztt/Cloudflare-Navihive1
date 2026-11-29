@@ -151,7 +151,7 @@ export function useBulkActions(params: BulkActionsParams) {
                 }
             } catch (error) {
                 reportError(error, { source: "site-bulk-move" });
-                handleError("批量移动站点失败: " + (error as Error).message);
+                handleError("批量移动站点失败：" + (error as Error).message);
             }
         },
         [selectedIds, groupsRef, api, setGroups, notify, handleError]

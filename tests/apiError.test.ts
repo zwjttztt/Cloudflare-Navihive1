@@ -17,7 +17,15 @@ import {
     ApiError as ServerApiError,
     errorResponse,
 } from "../worker/lib/apiError";
-import { ApiError as ClientApiError, parseApiError } from "../src/API/apiError";
+import {
+    ApiError as ClientApiError,
+    humanizeHttpFailure,
+    parseApiError,
+} from "../src/API/apiError";
+import { readFileSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { projectDir as findProjectDir } from "./helpers/notesSource";
 
 test("errorResponse：ApiError 按 code/status 回，形状是 {error:{code,message}}", async () => {
     const res = errorResponse(ServerApiError.conflict("这条笔记在别处被改过了", { note: { id: 7 } }));
@@ -158,6 +166,51 @@ test("405 / 410 / 501 / 502：这四个状态号有对应的 code（分享与附
     assert.equal(ServerApiError.gone("x").status, 410);
     assert.equal(ServerApiError.notImplemented("x").status, 501);
     assert.equal(ServerApiError.badGateway("x").status, 502);
+});
+
+test("humanizeHttpFailure：无人话的服务端故障给中文兜底且保留状态码", () => {
+    assert.match(humanizeHttpFailure(502), /服务器暂时开小差.*502/);
+    assert.match(humanizeHttpFailure(503), /服务器暂时开小差.*503/);
+    assert.match(humanizeHttpFailure(404), /找不到请求的内容.*404/);
+    assert.match(humanizeHttpFailure(403), /没有权限.*403/);
+    assert.match(humanizeHttpFailure(400), /请求没被接受.*400/);
+    assert.match(humanizeHttpFailure(504), /请求超时.*504/);
+    for (const s of [401, 409, 418, 500]) {
+        assert.ok(humanizeHttpFailure(s).length > 0, `${s} 也该有文案`);
+    }
+});
+
+test("生产源码不许再输出「API错误: NNN」天书（H3 守卫）", () => {
+    // 只读源码里的**输出语句**：注释里的历史说明和测试里的输入模拟不算。
+    // 剥掉 // 与 /* */ 注释后，任何 `API错误: ${...}` 的模板串都判红。
+    // 测试被 esbuild 打到 script/tmp-tests/pure/ 下，import.meta.url 不是仓库根 ——
+    // 用 helpers 里的向上找 package.json（与其它源码守卫同一套口径）
+    const root = findProjectDir(dirname(fileURLToPath(import.meta.url)));
+    const files = [
+        "src/API/client.ts",
+        "src/API/clientMethods/system.ts",
+        "src/API/apiError.ts",
+        "src/hooks/useAiAssistant.ts",
+        "src/utils/aiMeta.ts",
+    ];
+    const offenders: string[] = [];
+    for (const rel of files) {
+        const raw = readFileSync(resolve(root, rel), "utf8");
+        const code = raw
+            .replace(/\/\*[\s\S]*?\*\//g, "")
+            .split("\n")
+            .map(line => {
+                const at = line.indexOf("//");
+                return at === -1 ? line : line.slice(0, at);
+            })
+            .join("\n");
+        // aiMeta 的 friendlyAiSiteMetaError 需要**识别**老文案作为输入，允许保留字面量
+        const outputPattern = /`[^`]*API错误:\s*\$\{[^}]+\}[^`]*`/g;
+        if (rel.includes("aiMeta")) continue; // 纯识别输入，非输出
+        const hits = code.match(outputPattern);
+        if (hits && hits.length > 0) offenders.push(`${rel}: ${hits.join(", ")}`);
+    }
+    assert.deepEqual(offenders, [], `\n${offenders.join("\n")}`);
 });
 
 test("未预料的错误走 500 时也要带上附加头（分享端点那条路径）", async () => {

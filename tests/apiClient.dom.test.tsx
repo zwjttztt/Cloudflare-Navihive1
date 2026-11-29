@@ -145,12 +145,12 @@ test("服务端只给 error 字段时也能读出来", async () => {
     await assert.rejects(() => api.getConfigs(), /rate limited \(HTTP 429\)/);
 });
 
-test("服务端返回 HTML 错误页（不是 JSON）时不会二次抛错", async () => {
+test("服务端返回 HTML 错误页（不是 JSON）时给人话，不抛天书", async () => {
     responder = () => errNotJson(502);
     const api = new NavigationClient("/api");
-    // parse 失败会被吞掉并回落到状态码文案；如果这里抛出的是 SyntaxError，
-    // 界面上看到的会是「Unexpected token <」—— 用户根本不知道发生了什么
-    await assert.rejects(() => api.getConfigs(), /API错误: 502/);
+    // parse 失败会被吞掉并回落到 humanizeHttpFailure；如果这里抛出的是 SyntaxError，
+    // 界面上看到的会是「Unexpected token <」—— 用户根本不知道发生了什么（H3）
+    await assert.rejects(() => api.getConfigs(), /服务器暂时开小差，请稍后再试（502）/);
 });
 
 test("401 之外的错误不清登录标记", async () => {

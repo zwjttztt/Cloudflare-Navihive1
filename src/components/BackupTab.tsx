@@ -10,7 +10,7 @@
 // props 看着多，是因为这一页确实有这么多开关（凭据 / 加密 / 口令 / 定时），
 // 收敛成一个 ctx 对象只会把类型信息抹掉。
 
-import type { ChangeEvent, Dispatch, RefObject, SetStateAction } from "react";
+import { useState, type ChangeEvent, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { WebDavConfig, WebDavFile } from "../API/http";
 import { AUTO_BACKUP_STALE_DAYS, daysSince, formatSize, formatTime } from "../utils/backupFormat";
 // 口令类输入框统一走「text + CSS 遮蔽」：type=password 会被浏览器当成登录表单
@@ -122,6 +122,9 @@ export default function BackupTab({
     config, setConfig, handleConfigChange, testing, testResult, handleTest, uploading, handleUpload, webdavActionsRef, autoBackup, onToggleAutoBackup, lastBackupAt, lastBackupInfo, lastAutoBackupAt, remoteFiles, includeCredentials, onIncludeCredentialsChange, encryptLocal, setEncryptLocal, backupPassword, setBackupPassword, backupPasswordConfirm, setBackupPasswordConfirm, showBackupPassword, setShowBackupPassword, showPassword, setShowPassword, showWebdavBackupPassword, setShowWebdavBackupPassword, onDownloadLocal, onNotify,
 }: BackupTabProps) {
     const lastInfo = parseLastBackupInfo(lastBackupInfo ?? "");
+    // 下载是本地组装 + 触发浏览器下载，没有服务端回包可等；但仍需要 busy 态
+    // 防连点与「点了没反应」的错觉（M1）。真正的错误由 onDownloadLocal 自己报。
+    const [downloading, setDownloading] = useState(false);
 
     // ---- 「上次备份」那几行的原料 ----
     //
@@ -357,7 +360,8 @@ export default function BackupTab({
                     <Button
                         size='small'
                         variant='contained'
-                        startIcon={<DownloadIcon />}
+                        disabled={downloading}
+                        startIcon={downloading ? <CircularProgress size={18} /> : <DownloadIcon />}
                         onClick={async () => {
                             // 本机校验只留「填了没」和「两次一致」：口令长度由用户自己定，
                             // 唯一要挡的是「勾了加密却没给口令」——那会生成一个解不开的文件
@@ -371,13 +375,18 @@ export default function BackupTab({
                                     return;
                                 }
                             }
-                            await onDownloadLocal(encryptLocal ? backupPassword : undefined);
-                            onNotify(
-                                encryptLocal
-                                    ? "加密备份已开始下载，请牢记备份密码"
-                                    : "备份文件已开始下载",
-                                "success"
-                            );
+                            setDownloading(true);
+                            try {
+                                await onDownloadLocal(encryptLocal ? backupPassword : undefined);
+                                onNotify(
+                                    encryptLocal
+                                        ? "加密备份已开始下载，请牢记备份密码"
+                                        : "备份文件已开始下载",
+                                    "success"
+                                );
+                            } finally {
+                                setDownloading(false);
+                            }
                         }}
                     >
                         下载备份文件

@@ -1742,6 +1742,18 @@ html.nav-touch .nav-star-btn {
 /* 宽度档位来自 src/theme/mediaQueries.ts 的 QUERY_BELOW_600（= MUI down('sm')，
    599.95 那个 `.95` 尾巴是 MUI 生成的边界，别改成 `.98`） */
 @media (max-width: 599.95px) {
+    /* M4：44px 尺寸守卫按「视口宽度」再来一份。
+       上面那段挂在 (hover:none) and (pointer:coarse) 上，真机生效但桌面窄窗、
+       模拟器和无头基线都拿不到保护；宽度与触控能力是两件正交的事，窄屏就该
+       有大热区。这里只管尺寸，nav-touch 的显隐仍在设备口径段里。 */
+    .MuiDialog-root .MuiButton-root,
+    .MuiDialogActions-root .MuiButton-root,
+    .nav-bulk-bar .MuiButton-root,
+    .nav-mobile-tabbar .MuiButtonBase-root,
+    header .MuiButtonBase-root {
+        min-height: var(--touch-min);
+    }
+
     /* 设置 / 编辑类弹窗在小屏走底部面板：
        拇指够得到，也比居中弹窗少一次「抬头找按钮」。
        MUI 的 Dialog 容器是 flex 居中，改成贴底即可，不用换组件。

@@ -81,9 +81,10 @@
   Cache-Control: no-store
   Referrer-Policy: no-referrer
 
-/n/*
-  Referrer-Policy: no-referrer
-  X-Robots-Tag: noindex, nofollow
+# L2：删掉 /n/* 死规则 —— 代码里从来没有 /n/ 路由，真实分享前缀是
+# /s/<token> 与 /sg/<token>。留着它只会让人以为分享页已经声明了 noindex，
+# 而实际上只有分享 API 响应带 X-Robots-Tag，HTML 页面一直没带。
+# 分享页的索引取舍改由 robots.txt 统一声明（见 public/robots.txt）。
 
 # HTML 入口：短缓存 60 秒。
 #

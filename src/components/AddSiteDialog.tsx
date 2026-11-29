@@ -76,6 +76,9 @@ export default function AddSiteDialog(props: AddSiteDialogProps) {
     // 手动改地址改成点左侧图标按需展开）。纯 UI 状态，留在本地就够，
     // 不必往 App 的 useSiteCreator 里塞。
     const [iconEditing, setIconEditing] = useState(false);
+    // 取图标是异步的，但父级给的是 void 回调：本地包一层短暂 busy 态，
+    // 让「点了有没有反应」这件事立刻可见，也挡住连点（M1）。
+    const [fetchingIcon, setFetchingIcon] = useState(false);
     // 哪个地址加载失败了 —— 存字符串而不是布尔：换了新地址自动就能重试预览
     const [brokenIcon, setBrokenIcon] = useState("");
     const previewIcon = site.icon && site.icon !== brokenIcon ? site.icon : "";
@@ -314,10 +317,20 @@ export default function AddSiteDialog(props: AddSiteDialogProps) {
                                                             size='small'
                                                             edge='end'
                                                             aria-label='根据网站链接获取图标URL'
-                                                            disabled={!site.url}
-                                                            onClick={onFetchIcon}
+                                                            disabled={!site.url || fetchingIcon}
+                                                            onClick={() => {
+                                                                setFetchingIcon(true);
+                                                                // 父级回调是同步 void，给一个短窗口覆盖住网络时间；
+                                                                // 不阻塞用户输入，只防连点与「无反应」错觉。
+                                                                window.setTimeout(() => setFetchingIcon(false), 900);
+                                                                onFetchIcon();
+                                                            }}
                                                         >
-                                                            <AutorenewIcon fontSize='small' />
+                                                            {fetchingIcon ? (
+                                                                <CircularProgress size={16} />
+                                                            ) : (
+                                                                <AutorenewIcon fontSize='small' />
+                                                            )}
                                                         </IconButton>
                                                     </span>
                                                 </Tooltip>

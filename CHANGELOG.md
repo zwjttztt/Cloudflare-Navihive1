@@ -12,6 +12,27 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-11-29 · v38.0.0
+
+### 修复
+- **手机设置弹窗不再被裁切**：`useThemeController.ts` 的小屏 `margin:12` 曾作用于所有 dialog paper，把 fullScreen 的设置中心顶到 `top:-12`、左右各留 12px。现在给 `.MuiDialog-paperFullScreen` 归零 margin，普通弹窗仍保留 12px。
+- **空态引导不再指错方向**：`SiteListEmptyState.tsx` 原写「点击左上角新增分组」，实际入口在顶栏（窄屏在底栏）、有分组时快捷新增建的是网站。改为不指方位的通用文案。
+- **服务端故障不再弹「API错误: 502」天书**：`apiError.ts` 新增 `humanizeHttpFailure()`，`client.ts` 与 `clientMethods/system.ts` 在解析不到服务端 message 时按状态码给人话（保留数字便于排查）；新增守卫禁止生产源码再输出该模板串，原测试断言同步更新。
+- **取图标 / 下载备份按钮有反馈**：`AddSiteDialog` 加 `fetchingIcon`（转圈+防连点），`BackupTab` 加 `downloading`（禁用+转圈+finally 收尾）。
+- **「最近访问」加「智能视图」角标**：这个 id=-1 的本地派生分组与真实分组平级混排却没有增删改入口，角标说明原因。
+
+### 新增
+- **响应式与触控口径收敛**：`mediaQueries.ts` 登记记事本的 768/1180 断点（此前只在 `usePanelBreakpoint.ts` 里，维护者看不到第三套口径），新增守卫防止漂移；`index.css` 在 `max-width:599.95px` 补一份 44px 触控尺寸规则（原来只在 `(hover:none) and (pointer:coarse)` 下生效，桌面窄窗/模拟器不受保护）；底栏 `py:0.5 → 0.6`，让可见盒本身到 44px，不再靠伪元素重叠补热区。
+- **MUI 控件跟随用户圆角档位**：`useThemeController.ts` 给 Button / IconButton 的 `styleOverrides` 加 `borderRadius: var(--card-radius)`；`shape.borderRadius` 仍是 number（MUI 会做乘法），不改它。
+- **可访问性审计覆盖面扩展**：`script/a11y-audit.mjs` 元素集补 `[role="menuitem"]`（三处），焦点扫描上限 30 → 100；`tests/iconButtonA11y.test.ts` 扫描口径扩展到 `<Box component='button'>`。审计实跑 0 项不合格。
+- `public/robots.txt`：明确本站登录后使用、分享链接（`/s/`、`/sg/`）不索引；删掉 `_headers` 里从未生效的 `/n/*` 死规则。
+- 预热在 3g 网络下跳过（`lazyWarm.ts`），避免笔记懒块抢带宽。
+
+### 工程
+- 变异验证：4 处修复点逐一回退都会红；关键守卫子集 33/33。
+- 全绿门禁：typecheck / lint 0 error（26 基线 warning）/ 全量单测 4349 项（0 fail，本地 + `TZ=UTC` 双跑）/ build / 首屏预算 37/37 / brand / strict-idx / smoke / a11y 0 / contrast 亮暗各 0 / `e2e:cron` 29/29 / 覆盖率两层 / `git diff --check`。
+- 已知保留：`audit:a11y` 仍未遍历 31 个弹窗（只测命令面板 1 个）；MUI `text.secondary` 与 CSS `--text-secondary` 三套色值未强行统一（token 亮色在记事本暖白底上仅 4.34:1，统一会打破 contrast 的 0 处预算）；OG 图片仍是相对路径（补绝对路径要加首屏请求，5% 余量下不划算）；双轨入口（快捷键/命令面板打开独立 shortcuts 弹窗）是刻意深链，不收敛。
+
 ## 2026-11-14 · v37.6.1
 
 ### 修复

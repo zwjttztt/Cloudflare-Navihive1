@@ -108,6 +108,18 @@ export const QUERY_COMPACT_DESKTOP = "(min-width: 900px) and (max-width: 1343.98
 export const QUERY_GROUP_RAIL_MIN = "(min-width: 1344px)";
 
 /**
+ * 记事本三栏的两条线（M3）：768 / 1180，来自 `usePanelBreakpoint.ts`，
+ * 照 inkstone 的规则：≥1180 三栏、≥768 两栏、<768 两屏切换。
+ *
+ * 注册到这里不是为了让 CSS 直接用（notes 布局走 JS `innerWidth`，不经 media query），
+ * 而是让「全站有几个宽度档位」在这一个文件里说得清 —— 之前 mediaQueries.ts 的
+ * 注释只承认 600/900/1344 三套，漏了这两条，维护者改断点时不知道还有第三套。
+ * `tests/mediaBreakpoints.test.ts` 会核对这两个数值与 hook 里的常量不漂移。
+ */
+export const BP_NOTES_TABLET = 768;
+export const BP_NOTES_DESKTOP = 1180;
+
+/**
  * 横屏矮屏：**高度 < 481px 且宽 < 900px**。
  *
  * 语义：宽的那一半必须与 `QUERY_BELOW_900` 逐位相等 —— 「横屏矮屏」和

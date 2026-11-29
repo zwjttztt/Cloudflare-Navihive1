@@ -91,7 +91,7 @@ const EXEMPT: Record<string, { reason: string; cap: number }> = {
         cap: 0,
     },
     "src/hooks/useThemeController.ts": {
-        reason: "MUI 主题**定义源**本身：这里的字面量是产出方，不是消费方（token 就是照它写的）。2026-10-24 弹窗底色改成 var(--surface-modal) 后从 6 降到 4",
+        reason: "MUI 主题**定义源**本身：这里的字面量是产出方，不是消费方（token 就是照它写的）。2026-10-24 弹窗底色改成 var(--surface-modal) 后从 6 降到 4。2026-11-29 曾试着把 text.secondary 也改读 token，但那个 token 在记事本暖白底上只有 4.34:1 < AA，已回退，cap 保持 4",
         cap: 4,
     },
     "src/brand.ts": {
