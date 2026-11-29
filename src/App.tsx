@@ -78,7 +78,6 @@ import {
     useGroupReveal,
     useLinkCheck,
 } from "./hooks/useNavSceneEffects";
-import { useClientErrorAlert } from "./hooks/useClientErrorAlert";
 import {
     wrapMutations,
     installOnlineListener,
@@ -1354,9 +1353,6 @@ function App() {
     const handleGroupAccentChange = useGroupAccent(api, setConfigs, notify);
 
     const runLinkCheck = useLinkCheck(groups, notify, setDeadLinks, setDeadOnly);
-    // 前端错误提醒（owner 才拉；接口本身也会拒）：最近 24h 里同一指纹反复出现时，
-    // 设置页「维护」那节会多一行提示 —— 省得又靠人偶尔翻审计日志才发现线上在刷错。
-    const clientErrorAlert = useClientErrorAlert(api, !currentUser || currentUser.role === "owner");
 
     // 书签导入的写库过程搬到 hooks/useBookmarkImport（解析 / 差异 / 预览三处都有用例，
     // 缺的就是「确认之后到底往库里写了什么」这一层，搬出来它才能被单独测到）。
@@ -1655,7 +1651,6 @@ function App() {
         fetchData,
         notify,
         runLinkCheck,
-        clientErrorAlert,
         handleSaveConfig,
         tempConfigs,
         setTempConfigs,

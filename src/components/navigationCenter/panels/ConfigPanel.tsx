@@ -10,6 +10,7 @@
 // 打包器只会出**一个** chunk —— 拆成两个文件会把这个大块复制两份进两个 chunk，
 // 首屏预算经不起这种手滑。
 import { ConfigPanel as ConfigPanelBody, type ConfigPanelProps } from "../../ConfigPanelBody";
+import { useClientErrorAlert } from "../../../hooks/useClientErrorAlert";
 /** 中心侧传入的 props：section 由下面两个转发件各自补上，所以这里去掉它 */
 export type ConfigCenterPanelProps = Omit<ConfigPanelProps, "section">;
 
@@ -19,6 +20,17 @@ export function ConfigAppearancePanel(props: ConfigCenterPanelProps) {
 }
 
 /** 数据与维护（原第二张 Tab：离线 / 同步 / 维护 + 版本升级；数据保留已迁「数据安全」） */
-export function ConfigDataPanel(props: ConfigCenterPanelProps) {
-    return <ConfigPanelBody {...props} section='data' />;
+export function ConfigDataPanel({ api, isSiteOwner = true, ...rest }: ConfigCenterPanelProps) {
+    // 「前端错误提醒」的拉取放在这一层（39.4.0）：只在这个面板里显示的东西，
+    // 挂在 App 上等于让首屏白背一个 hook + 判定函数；放这儿就跟着面板一起懒加载。
+    const alert = useClientErrorAlert(api!, Boolean(api) && isSiteOwner);
+    return (
+        <ConfigPanelBody
+            {...rest}
+            api={api}
+            isSiteOwner={isSiteOwner}
+            clientErrorAlert={alert}
+            section='data'
+        />
+    );
 }

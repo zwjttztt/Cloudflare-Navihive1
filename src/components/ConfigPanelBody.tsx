@@ -11,6 +11,8 @@
 // API，只负责渲染和回调；保存按钮放在内容末尾，取消 / 完成由中心统一提供。
 import type { ChangeEvent } from "react";
 import type { ClientErrorAlertSummary } from "../utils/clientErrorAlert";
+import type { NavigationClient } from "../API/client";
+import type { MockNavigationClient } from "../API/mock";
 import { Section, SwitchRow } from "./dialogSection";
 import {
     Alert,
@@ -115,6 +117,8 @@ interface SettingsDialogProps {
      * 「线上已经在刷错、但没人主动翻审计日志」准备的（39.2.0 那批 GA 噪音刷了一周）。
      */
     clientErrorAlert?: ClientErrorAlertSummary | null;
+    /** 后端客户端（面板自己拉「前端错误提醒」用；不传就不提醒） */
+    api?: NavigationClient | MockNavigationClient;
     /**
      * 当前身份是不是站点所有者。
      *

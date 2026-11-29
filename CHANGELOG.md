@@ -12,6 +12,37 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-11-29 · v39.3.1（首屏偿还 · 第一批）
+
+**要点**：39.3.0 那批功能把 index 块推到 264.47 KB（预算 278，余量 5.11%）。这一版先把
+**本该属于懒块的东西搬回去**：前端错误提醒的拉取从 `App` 挪进「数据与维护」面板 ——
+它只在那一个面板里显示，挂在 App 上等于让首屏白背一个 hook 加一个判定函数。
+
+index **264.47 → 263.75 KB（−0.72 KB）**，预算 278 未动，余量回到 **5.41%**。
+
+### 重构
+- `hooks/useClientErrorAlert` 的调用点从 `App.tsx` 挪到
+  `components/navigationCenter/panels/ConfigPanel.tsx`（懒块）。`NavCenterDialogArgs`
+  只多传一个 `api`（本来就有的引用），不再传摘要对象。
+- `ConfigPanelProps` 增加可选 `api`；取不到 api 时钩子按 `enabled=false` 处理，
+  测试与其它宿主不会因为少传一个 prop 崩掉。
+
+### ⚠️ 这一版**没有**做完整偿还（别当成已经还完）
+- 目标是把预算从 278 降回 276 以下，需要再压 **约 2.9 KB**；本次只回收 0.72 KB。
+- 已按 App.tsx 的直接 import 逐个量过体积，剩下的都是**首屏真要用到**的：
+  `API/mock` 73 KB（已被 tree-shaking 折掉，`tests/bundleHygiene.test.ts` 有守卫）、
+  `API/offlineQueue` 53 KB、`hooks/useAccountSession` 35 KB、`context/uiPrefsStore` 27 KB、
+  `hooks/useBackupController` 24 KB、`hooks/useSiteActions` 22 KB、
+  `utils/iconCache` 17 KB、`hooks/useSiteSearch` 17 KB、`hooks/useThemeController` 17 KB。
+  换句话说：**能靠「把某个 import 改成动态」拿到的空间，前面几轮已经基本拿光了**。
+- 再往下要动的是「App 首屏渲染所需状态的拆分 / 入口壳与业务体的分离」这类结构性改动，
+  风险和回归面都不适合夹在功能批次尾巴上，留作独立一轮。
+- 因此预算常量**维持 278**，没有借机上调，也没有假装还完。
+
+### 门禁
+`tsc` / `lint`（0 error，26 存量 warning）/ 单测 **4398 pass + 1 skip**（`TZ=UTC` 同样通）/
+`build` / `check:budget` 37/37 / `smoke` 全过。
+
 ## 2026-11-29 · v39.3.0（遗留清理 + 死链自愈 + 错误提醒）
 
 **要点**：三件互相独立的事，都指向「出了问题没人知道」这个共同病根。
