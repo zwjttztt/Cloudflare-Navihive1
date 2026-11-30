@@ -409,6 +409,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id: string, { getModuleInfo }: { getModuleInfo: (id: string) => ModuleInfoLike | null }) {
+          // 钉住共享的懒块错误边界，避免被提成第 9 个首屏 JS 块（多一次往返）
+          if (/src[\\/]components[\\/]ChunkBoundary\.tsx$/.test(id)) return "react";
           if (!id.includes("node_modules")) return;
 
           /**

@@ -28,7 +28,7 @@ import {
 import type { useConfigController } from "../hooks/useConfigController";
 import type { useUIPrefs } from "../context/uiPrefsStore";
 import type { useSiteSettings } from "../hooks/useSiteSettings";
-import type { useBackupController } from "../hooks/useBackupController";
+import type { useBackupController, BackupControllerDeps } from "../hooks/useBackupController";
 import type { useAccountSession } from "../hooks/useAccountSession";
 
 type ConfigController = ReturnType<typeof useConfigController>;
@@ -111,20 +111,15 @@ export interface NavCenterDialogArgs {
     pinyinSearch: UiPrefs["pinyinSearch"];
     setPinyinSearch: UiPrefs["setPinyinSearch"];
     prefSync: UiPrefs["prefSync"];
-    handleTogglePrefSync: BackupController["handleTogglePrefSync"];
-    handleToggleLinkHealthSync: BackupController["handleToggleLinkHealthSync"];
 
-    // backup 面板
-    backupTab: BackupController["backupTab"];
+    // backup 面板：控制器本体在**懒块**里挂载（打开设置才运行），
+    // App 只把依赖送进来；这里拿到的是已经算好的 backup 结果。
+    // 39.3.2：备份链路（导出/加解密/网盘导入）实测占首屏 14 KB，全部挪进懒块。
+    backupDeps: BackupControllerDeps;
+    backup: BackupController;
+    /** 导入预览的 promise 桥在首屏（预览框留在 App 的 ChunkBoundary 里） */
+    requestImportPreview: (data: import("../API/http").ExportData, overwrite: boolean) => Promise<import("../API/http").ExportData | null>;
     webdavConfig: ConfigController["webdavConfig"];
-    handleSaveWebdavConfig: BackupController["handleSaveWebdavConfig"];
-    handleToggleAutoBackup: BackupController["handleToggleAutoBackup"];
-    buildExportData: BackupController["buildExportData"];
-    handleDownloadLocal: BackupController["handleDownloadLocal"];
-    handleImportBackup: BackupController["handleImportBackup"];
-    requestImportPreview: BackupController["requestImportPreview"];
-    handleToggleIncludeCredentials: BackupController["handleToggleIncludeCredentials"];
-    cronError: BackupController["cronError"];
 
     // ai 面板
     aiConfigClient: import("./navigationCenter/panels/AiPanel").AiCenterPanelProps["api"];
@@ -162,6 +157,9 @@ export interface NavCenterDialogArgs {
     handleLogout: AccountSession["handleLogout"];
     handleAccountActivate: () => void;
 }
+
+/** App 侧交给懒块的参数：`backup` 由懒块自己算出来，App 不需要也不该提供 */
+export type NavCenterDialogArgsForBundle = Omit<NavCenterDialogArgs, "backup">;
 
 export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./NavigationCenterDialog").NavigationCenterDialogProps {
     const {
@@ -203,18 +201,9 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
         pinyinSearch,
         setPinyinSearch,
         prefSync,
-        handleTogglePrefSync,
-        handleToggleLinkHealthSync,
-        backupTab,
-        webdavConfig,
-        handleSaveWebdavConfig,
-        handleToggleAutoBackup,
-        buildExportData,
-        handleDownloadLocal,
-        handleImportBackup,
+        backup,
         requestImportPreview,
-        handleToggleIncludeCredentials,
-        cronError,
+        webdavConfig,
         aiConfigClient,
         ai,
         aiStatusText,
@@ -287,24 +276,24 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             onClear: () => { clearVisits(); },
         },
         backup: {
-            initialTab: backupTab,
+            initialTab: backup.backupTab,
             client: api,
             webdavConfig,
-            onSaveWebdavConfig: handleSaveWebdavConfig,
+            onSaveWebdavConfig: backup.handleSaveWebdavConfig,
             autoBackup: configs[`${WEBDAV_CONFIG_PREFIX}autoBackup`] !== "false",
             lastBackupAt: configs[`${WEBDAV_CONFIG_PREFIX}lastBackupAt`] || "",
             lastBackupInfo: configs[`${WEBDAV_CONFIG_PREFIX}lastBackupInfo`] || "",
             lastAutoBackupAt: configs[`${WEBDAV_CONFIG_PREFIX}lastAutoBackupAt`] || "",
-            onToggleAutoBackup: handleToggleAutoBackup,
-            onBuildExportData: buildExportData,
-            onDownloadLocal: handleDownloadLocal,
-            onImportData: handleImportBackup,
+            onToggleAutoBackup: backup.handleToggleAutoBackup,
+            onBuildExportData: backup.buildExportData,
+            onDownloadLocal: backup.handleDownloadLocal,
             onRequestImportPreview: requestImportPreview,
+            onImportData: backup.handleImportBackup,
             onNotify: notify,
             includeCredentials: configs[BACKUP_CREDENTIALS_CONFIG] === "true",
-            onIncludeCredentialsChange: handleToggleIncludeCredentials,
+            onIncludeCredentialsChange: backup.handleToggleIncludeCredentials,
             onOpenBookmark: () => setBookmarkOpen(true),
-            cronError,
+            cronError: backup.cronError,
         },
         recycle: {
             client: api as unknown as NavigationClient,
@@ -342,9 +331,9 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             pinyinSearch,
             onPinyinSearchChange: setPinyinSearch,
             syncHealth: configs[LINK_HEALTH_SYNC_CONFIG] === "true",
-            onSyncHealthChange: handleToggleLinkHealthSync,
+            onSyncHealthChange: backup.handleToggleLinkHealthSync,
             syncPrefs: prefSync,
-            onSyncPrefsChange: handleTogglePrefSync,
+            onSyncPrefsChange: backup.handleTogglePrefSync,
             onRunLinkCheck: (force?: boolean) => void runLinkCheck(force),
             isSiteOwner: !currentUser || currentUser.role === "owner",
             // 面板自己拉「前端错误提醒」（见 panels/ConfigPanel.tsx）——放在这里等于焊进首屏

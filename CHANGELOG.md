@@ -12,6 +12,45 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-11-30 · v39.4.0（首屏结构性偿还：备份控制器整块下沉）
+
+**要点**：index **263.75 → 252.38 KB（−11.37 KB）**，预算 **278 → 272**，余量 **7.8%**。
+首屏守卫重新有了灵敏度，后续功能批次不必再先抬预算。
+
+**先实测再动手**：把 App 里的 `useBackupController({...})` 临时换成空对象后，同一构建
+index 从 263.75 掉到 **249.73 KB** —— 一个 hook 连带导出 / 加解密 / 网盘导入
+依赖实测占约 **14 KB** 首屏字节，而它服务的功能全在「设置」中心里。
+这比按源码体积猜可靠得多，所以直接整块下沉，没有做半成品式的逐函数动态 import。
+
+### 重构
+- `useBackupController` 的调用点从 `App.tsx` 挪进 `NavCenterDialogBundle`
+  （经 `ChunkBoundary when={navCenterOpen}` 挂载，关着时不下载）。
+- 两段**必须常驻**的能力拆成叶子 hook，避免「备份失败没人知道」：
+  - `hooks/useCronErrorNotice`：后台任务失败在启动时提示一次（原来是备份 hook 的
+    `useEffect`），带「忽略一周」；判定 `pickCronError` 落到叶子模块
+    `utils/cronErrorNotice.ts`，与懒块里的备份面板共用同一份实现（不写两遍）。
+  - `hooks/useImportPreviewBridge`：导入预览的 promise 桥。预览框**必须**留在 App 的
+    `ChunkBoundary` 里 —— 断网取不到预览框代码时只坏这一个弹窗，不能把整站换掉。
+- `NavCenterDialogArgs` 只把 `backupDeps` 送进懒块，`backup` 由懒块自己算出来。
+- `vite.config.ts`：共享的 `ChunkBoundary` 一度被 rolldown 提成**第 9 个**首屏 JS 块
+  （多一次往返，这条链路上比字节更贵）。在 `manualChunks` 里钉进首屏必载的
+  `react` 块，逐块核对回到 8 块，预算测试全过。
+
+### 行为变化（有意，请知悉）
+- 备份面板的**内部页签**（备份 / 恢复导入）现在跟着懒块生命周期走：关闭设置再打开会回到
+  默认第一页。设置中心本身的**面板 id** 记忆不变，命令面板直达「恢复 / 导入」仍照旧。
+
+### 预算记账
+- `BUDGET_KB` 278 → 272，`BASELINE_KB` 263.41 → 252.38，实测与理由都写在常量上方。
+- 没有上调预算、没有放宽 5% 判定、没有把首屏真用的状态层（`offlineQueue` /
+  `uiPrefsStore` / `useAccountSession`）强行 lazy、没有删功能换数字。
+
+### 门禁
+`tsc` / `lint`（0 error，26 存量 warning）/ 单测 **4398 pass + 1 skip**（`TZ=UTC` 同样）/
+`build` / `check:budget` **37/37** / `check:brand` / `check:strict-idx`（62 文件）/
+`smoke` / `audit:a11y` 0 不合格 / `audit:contrast` 亮暗两态 0 处 /
+`check:coverage` 第 1 层 100%（第 2 层本机沙箱 `rmSync ETIMEDOUT`，交 CI）。
+
 ## 2026-11-29 · v39.3.1（首屏偿还 · 第一批）
 
 **要点**：39.3.0 那批功能把 index 块推到 264.47 KB（预算 278，余量 5.11%）。这一版先把

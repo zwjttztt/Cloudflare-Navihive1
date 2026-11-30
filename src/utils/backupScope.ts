@@ -142,39 +142,5 @@ export function remapLocalPrefs(
 }
 
 /** cron 留痕的形状（见 useBackupController 的 cronError） */
-export interface CronError {
-    task: string;
-    message: string;
-    at?: string;
-}
-
-/**
- * 取最近一次定时任务（每周自动备份 / 死链巡检）的失败留痕。
- *
- * 定时任务跑在 Worker 里，失败了页面上毫无动静 —— 只能靠启动时提示一句 +
- * 备份弹窗里常驻一条。留痕本身坏了（坏 JSON / 空 message）就当没留过：
- * 别因为一行坏数据把弹窗搞崩。
- */
-export function pickCronError(
-    configs: Record<string, string>,
-    prefix: string,
-    tasks: string[] = ["backup", "linkSweep"]
-): CronError | null {
-    for (const task of tasks) {
-        const raw = configs[`${prefix}.${task}`];
-        if (!raw) continue;
-        try {
-            const parsed = JSON.parse(raw) as {
-                task?: string;
-                message?: string;
-                at?: string;
-            };
-            if (parsed && typeof parsed.message === "string" && parsed.message) {
-                return { task: parsed.task || task, message: parsed.message, at: parsed.at };
-            }
-        } catch {
-            // 坏 JSON 当作没有留痕
-        }
-    }
-    return null;
-}
+// 判定实现挪到了叶子模块 cronErrorNotice.ts：首屏的启动提示与懒块里的备份面板共用。
+export { pickCronError, type CronError } from "./cronErrorNotice";

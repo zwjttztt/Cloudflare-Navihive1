@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useMemo, useState, type MutableRefObject } from "react";
 import { reportError } from "../utils/errorReporter";
 import {
     BACKUP_CREDENTIALS_CONFIG,
@@ -24,7 +24,6 @@ import {
 import type { NotifyFn } from "../context/NotifyContext";
 import { exportLinkHealth } from "../utils/linkHealth";
 import { beijingDateStamp } from "../utils/format";
-import { cronErrorDismissed, dismissCronError } from "../utils/cronErrorDismiss";
 
 type CurrentUser = { username: string; role: "owner" | "user" } | null;
 
@@ -45,7 +44,7 @@ const DEFAULT_WEBDAV_CONFIG: WebDavConfig = {
     allowPrivateNetwork: false,
 };
 
-interface BackupControllerDeps {
+export interface BackupControllerDeps {
     api: NavigationClient | MockNavigationClient;
     configs: Record<string, string>;
     groups: GroupWithSites[];
@@ -111,14 +110,6 @@ export function useBackupController(deps: BackupControllerDeps) {
     // 开关本身交给上层（中心），这里只记「落到哪一页」。
     const [backupTab, setBackupTab] = useState(0);
 
-    // 导入预览：备份导入前先摊开差异让用户挑，确认/取消都通过 promise 回传给备份弹窗
-    const [importPreview, setImportPreview] = useState<{
-        data: ExportData;
-        /** 预览要按覆盖口径列「将删除」清单（值本身仍以确认导入时的调用为准） */
-        overwrite?: boolean;
-    } | null>(null);
-    const importPreviewResolve = useRef<((result: ExportData | null) => void) | null>(null);
-
     // 打开「备份与恢复」：记下要落的页签，再请上层把中心开到那一屏。
     // handleMenuClose 仍先走一遍（收起可能开着的旧入口），随后上层打开中心。
     const handleOpenBackup = (tab = 0) => {
@@ -132,31 +123,8 @@ export function useBackupController(deps: BackupControllerDeps) {
     // 备份弹窗里常驻一条 —— 否则「自动备份其实早就不工作了」要等到真要恢复那天才发现。
     const cronError = useMemo(() => pickCronError(configs, CRON_LAST_ERROR_KEY), [configs]);
 
-    // 启动后提示一次（同一条不重复弹）：定时任务失败不是用户当下的操作引起的，
-    // 不提示的话他根本不会知道要去看一眼备份设置
-    const cronErrorNotifiedRef = useRef<string>("");
-    useEffect(() => {
-        if (!cronError) return;
-        if (cronErrorNotifiedRef.current === cronError.message) return;
-        // 「忽略一周」生效期内不弹：用户明确说知道了的消息别再骚扰。
-        // 留痕本体还在服务端，备份弹窗里仍能看到 —— 只是不再弹全局提示。
-        if (cronErrorDismissed(cronError.message)) return;
-        cronErrorNotifiedRef.current = cronError.message;
-        // ⚠️ 三个任务的名字都要列全：notesBackup 之前落进 else 分支被标成「死链巡检」
-        const taskLabel =
-            cronError.task === "backup"
-                ? "每周自动备份"
-                : cronError.task === "notesBackup"
-                  ? "记事本自动备份"
-                  : "死链巡检";
-        notify(
-            `${taskLabel}未成功：${cronError.message}`,
-            "error",
-            8000,
-            // 一周备份窗口内这条消息会一直挂在服务端，给个「忽略一周」的出口
-            { label: "忽略一周", onClick: () => dismissCronError(cronError.message) }
-        );
-    }, [cronError, notify]);
+    // ⚠️ 启动时的 cron 失败提示已挪到首屏的 useCronErrorNotice（见该文件注释）。
+    // 这里的 cronError 只供备份面板常驻展示，不再负责弹全局提示。
 
     // 构造完整备份数据（分组 + 站点（含账号密码）+ 网站配置 + 本机星标/标签）
     const buildExportData = (): ExportData => {
@@ -384,22 +352,6 @@ export function useBackupController(deps: BackupControllerDeps) {
         }
     };
 
-    // 导入前的差异预览：弹出预览框，等用户确认（返回裁剪后的数据）或取消（返回 null）。
-    // overwrite 一起带进预览：覆盖模式下预览要列出「将删除」清单并要求二次确认
-    const requestImportPreview = (data: ExportData, overwrite: boolean) => {
-        setImportPreview({ data, overwrite });
-        return new Promise<ExportData | null>(resolve => {
-            importPreviewResolve.current = resolve;
-        });
-    };
-
-    const closeImportPreview = (result: ExportData | null) => {
-        setImportPreview(null);
-        const resolve = importPreviewResolve.current;
-        importPreviewResolve.current = null;
-        resolve?.(result);
-    };
-
     // 导入 / 恢复数据。
     //
     // 默认（overwrite=false）走**增量合并 upsert**：认得出是同一条的就更新或跳过，
@@ -471,9 +423,6 @@ export function useBackupController(deps: BackupControllerDeps) {
     return {
         backupTab,
         setBackupTab,
-        importPreview,
-        setImportPreview,
-        importPreviewResolve,
         cronError,
         handleOpenBackup,
         buildExportData,
@@ -483,8 +432,6 @@ export function useBackupController(deps: BackupControllerDeps) {
         handleToggleIncludeCredentials,
         handleToggleLinkHealthSync,
         handleTogglePrefSync,
-        requestImportPreview,
-        closeImportPreview,
         handleImportBackup,
     };
 }

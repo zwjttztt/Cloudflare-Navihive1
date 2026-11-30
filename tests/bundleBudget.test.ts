@@ -206,7 +206,16 @@ function skipOrFail(t: TestContext, reason: string): void {
 // 逐块核对：本轮只改这一个源文件，没有任何组件被改回同步 import。
 // 顺带一个发现：改之前实测就是 262.85 KB，按 276 算余量 4.997% —— 正好贴着 5% 线。
 // 也就是说不是这次改动把预算顶破的，是它本来就到头了。抬到 278 后余量 5.54%。
-const BUDGET_KB = 278;
+// ⚠️ 2026-11-30（v39.3.2 首屏结构性偿还）278 → 272：实测 index 263.75 → 252.38 KB（−11.37 KB）。
+// 归因：`useBackupController` 连同导出/加解密/网盘导入依赖实测占 14 KB（把调用点临时替换成
+// stub 后同一构建从 263.75 掉到 249.73 KB），而它服务的功能全在「设置」中心里 ——
+// 已把控制器整块搬到 NavCenterDialogBundle（经 ChunkBoundary when={navCenterOpen} 挂载）。
+// 必须常驻的两段拆开留在首屏：`useCronErrorNotice`（后台任务失败启动要提示）、
+// `useImportPreviewBridge`（预览框必须待在 App 的 ChunkBoundary 里，否则断网点预览会换掉整站）。
+// 构建漂移处理：共享的 ChunkBoundary 一度被提成第 9 个首屏 JS 块（多一次往返），
+// 已在 vite.config.ts 的 manualChunks 里钉进首屏必载的 react 块 —— 逐块核对回到 8 块。
+// 没有组件被改回同步 import；降完余量 7.8%，信号比之前更灵敏。
+const BUDGET_KB = 272;
 /**
  * 基线：每次真的把首屏压下来之后都要跟着更新，否则这条用例会一路放任包变大。
  * 222.61 KB —— LoginForm 改 lazy 之后（见 git log）
@@ -275,7 +284,8 @@ const BUDGET_KB = 278;
 // 259.47 —— 2026-11-08 四项需求批次照实更新（见 BUDGET_KB 上方那段实测与归因）。
 // 262.13 —— 2026-11-29 代码层优化批次照实更新（理由见 BUDGET_KB 上方那段）。
 // 263.41 —— 2026-11-29 v39.2.0 前端错误上报修复照实更新（+577 B，理由见 BUDGET_KB 上方那段）。
-const BASELINE_KB = 263.41;
+// 252.38 —— 2026-11-30 v39.3.2 备份控制器整块搬进设置懒块（理由见 BUDGET_KB 上方那段）。
+const BASELINE_KB = 252.38;
 
 function indexChunk(): { name: string; kb: number } | null {
     const assets = join(findProjectDir(), "dist", "client", "assets");

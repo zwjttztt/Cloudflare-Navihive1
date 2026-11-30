@@ -8,13 +8,21 @@
  * lazy 组件：App 只传 args，组装函数与外壳一起「打开中心才下载」。
  *
  * ⚠️ 必须经 ChunkBoundary when={navCenterOpen} 挂载 —— 关着时不下载任何一块。
+ *
+ * 39.3.2 起备份控制器也在这里挂载（原先挂在首屏 App 上）：实测它连同导出 / 加解密 /
+ * 网盘导入依赖占 **14 KB** 首屏字节，而它服务的功能全在设置中心里。
+ * 启动时的 cron 失败提示不能跟着懒加载 —— 那一小段拆到了首屏的 `useCronErrorNotice`。
  */
 import NavigationCenterDialog from "./NavigationCenterDialog";
 import {
     buildNavCenterDialogProps,
-    type NavCenterDialogArgs,
+    type NavCenterDialogArgsForBundle,
 } from "./navCenterDialogProps";
+import { useBackupController } from "../hooks/useBackupController";
 
-export default function NavCenterDialogBundle({ args }: { args: NavCenterDialogArgs }) {
-    return <NavigationCenterDialog {...buildNavCenterDialogProps(args)} />;
+export default function NavCenterDialogBundle({ args }: { args: NavCenterDialogArgsForBundle }) {
+    const backup = useBackupController(args.backupDeps);
+    return (
+        <NavigationCenterDialog {...buildNavCenterDialogProps({ ...args, backup })} />
+    );
 }

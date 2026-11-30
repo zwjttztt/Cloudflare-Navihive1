@@ -67,7 +67,8 @@ import { useSemanticSearch } from "./hooks/useSemanticSearch";
 import { useSiteActions } from "./hooks/useSiteActions";
 import { useGroupActions } from "./hooks/useGroupActions";
 import { useUndoRedo } from "./hooks/useUndoRedo";
-import { useBackupController } from "./hooks/useBackupController";
+import { useCronErrorNotice } from "./hooks/useCronErrorNotice";
+import { useImportPreviewBridge } from "./hooks/useImportPreviewBridge";
 import { useAppCommands } from "./hooks/useAppCommands";
 import { usePrefSync } from "./hooks/usePrefSync";
 import { useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
@@ -103,13 +104,13 @@ import HeaderGroupsButton from "./components/HeaderGroupsButton";
 // ⚠️ 注意 OverlayHost 里那五个（命令面板 / 书签导入 / 标签管理 / 两个 AI 弹窗）也走 lazy，
 //    但它们写在 OverlayHost 里 —— 别只在这里数 lazy( 的个数，得看每个组件的 import 语句本身。
 const AddSiteDialog = lazy(() => import("./components/AddSiteDialog"));
+const ImportPreviewDialog = lazy(() => import("./components/ImportPreviewDialog"));
 const EditGroupDialog = lazy(() => import("./components/EditGroupDialog"));
 // 账号管理（改账号密码 / 恢复密钥 / 邀请码 / 登录设备 / 注销）：从「设置」进入，懒加载
 const AccountDialog = lazy(() => import("./components/AccountDialog"));
 // 注销确认弹窗只有点「注销当前账号」才会用到，懒加载省首屏体积。
 // ⚠️ 只给普通账号：站点所有者不渲染这个入口（后端也拒 owner），见下面 onDeleteAccount。
 const DeleteAccountDialog = lazy(() => import("./components/DeleteAccountDialog"));
-const ImportPreviewDialog = lazy(() => import("./components/ImportPreviewDialog"));
 // 「设置」的统一中心（2026-10-29）：一个弹窗装下原来那一列菜单动作，
 // 桌面顶栏按钮与移动端底栏「更多」打开的都是它。九个面板在它内部再分一层 lazy，
 // 只有被选中那一个才会真的下载（tests/navigationCenterLazyGuard.test.ts 盯着）。
@@ -128,7 +129,7 @@ const NotesOverlay = lazy(() => import("./components/NotesOverlay"));
 import type { NavCenterPanelId } from "./components/navigationCenter/model";
 // 「设置」中心的入参对象在这里显式标注类型（见 return 上方那段 navCenterArgs）：
 // 只在类型位置上用到，编译后被擦掉，不会把中心那块代码拽回首屏包。
-import type { NavCenterDialogArgs } from "./components/navCenterDialogProps";
+import type { NavCenterDialogArgsForBundle } from "./components/navCenterDialogProps";
 // App ↔ 记事本之间的两座桥（站点侧 / 笔记侧）：整块在 components/app/notesBridges.ts
 import { createNotesBridge, createNotesSiteLinkApi } from "./components/app/notesBridges";
 // bootstrap 里「分组」之外的落地（配置 / 链接健康 / 星标标签合并）：整块在 components/app
@@ -1245,42 +1246,11 @@ function App() {
         [groups, jumpToSite, api]
     );
 
-    // 打开备份对话框（0=备份，1=恢复）
-    const {
-        backupTab,
-        importPreview,
-        cronError,
-        buildExportData,
-        handleDownloadLocal,
-        handleSaveWebdavConfig,
-        handleToggleAutoBackup,
-        handleToggleIncludeCredentials,
-        handleToggleLinkHealthSync,
-        handleTogglePrefSync,
-        requestImportPreview,
-        closeImportPreview,
-        handleImportBackup,
-    } = useBackupController({
-        api,
-        configs,
-        groups,
-        starred,
-        tags,
-        currentUser,
-        notify,
-        handleError,
-        handleMenuClose,
-        onOpenBackupPanel: () => {
-            setNavCenterOpen(true);
-        },
-        fetchData,
-        restoreLocalPrefs,
-        setConfigs,
-        setWebdavConfig,
-        setPrefSync,
-        lastHealthPushRef,
-        lastPrefPushRef,
-    });
+    // cron 失败留痕的「启动只提示一次」留在首屏（后台任务失败不能等用户打开设置）
+    useCronErrorNotice(configs, notify);
+    // 预览桥留在首屏：预览框套在 ChunkBoundary 里，块取不到时只坏这个弹窗。
+    const { importPreview, requestImportPreview, closeImportPreview } = useImportPreviewBridge();
+
 
     // 搜索与筛选的派生链：整段搬到 hooks/useSiteSearch.ts
     // （关键词 → 检索索引 → 高级语法 → 语义叠加 → 星标/标签/失效 → 渲染上限 → 常用置前）
@@ -1637,7 +1607,7 @@ function App() {
     // ⚠️ 刻意是**普通 const**，不许换成 useMemo、也不许提到模块级：
     //    它现在是每次渲染新建的对象，引用恒变。加上记忆化会改变 NavCenterDialogBundle
     //    的渲染时机（内部若有 React.memo，或依赖引用相等的 effect，就是行为变更）。
-    const navCenterArgs: NavCenterDialogArgs = {
+    const navCenterArgs: NavCenterDialogArgsForBundle = {
         api,
         groups,
         configs,
@@ -1676,18 +1646,29 @@ function App() {
         pinyinSearch,
         setPinyinSearch,
         prefSync,
-        handleTogglePrefSync,
-        handleToggleLinkHealthSync,
-        backupTab,
         webdavConfig,
-        handleSaveWebdavConfig,
-        handleToggleAutoBackup,
-        buildExportData,
-        handleDownloadLocal,
-        handleImportBackup,
         requestImportPreview,
-        handleToggleIncludeCredentials,
-        cronError,
+        // 备份控制器本体在懒块里挂载（见 NavCenterDialogBundle），这里只传依赖
+        backupDeps: {
+            api,
+            configs,
+            groups,
+            starred,
+            tags,
+            currentUser,
+            notify,
+            handleError,
+            handleMenuClose,
+            // 行为与原实现一致：只开中心，落哪一屏由 backupTab 决定（见 props builder）
+            onOpenBackupPanel: () => setNavCenterOpen(true),
+            fetchData,
+            restoreLocalPrefs,
+            setConfigs,
+            setWebdavConfig,
+            setPrefSync,
+            lastHealthPushRef,
+            lastPrefPushRef,
+        },
         aiConfigClient,
         ai,
         aiStatusText,
@@ -2161,15 +2142,16 @@ function App() {
                 {/* 导入预览：恢复前先给用户看差异，勾选后才会真的写库。
                     覆盖导入时预览要多列一份「将删除」清单并要求显式确认 */}
                 <ChunkBoundary when={importPreview !== null}>
-                <ImportPreviewDialog
-                    open={importPreview !== null}
-                    data={importPreview?.data ?? null}
-                    current={groups}
-                    overwrite={importPreview?.overwrite ?? false}
-                    onCancel={() => closeImportPreview(null)}
-                    onConfirm={data => closeImportPreview(data)}
-                />
+                    <ImportPreviewDialog
+                        open={importPreview !== null}
+                        data={importPreview?.data ?? null}
+                        current={groups}
+                        overwrite={importPreview?.overwrite ?? false}
+                        onCancel={() => closeImportPreview(null)}
+                        onConfirm={data => closeImportPreview(data)}
+                    />
                 </ChunkBoundary>
+
 
                 {/* 审计日志已收进「设置」统一中心 → NavigationCenterDialog audit 面板 */}
 
