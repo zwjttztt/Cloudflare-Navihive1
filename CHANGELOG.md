@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-02 · v39.6.1（compatibility_date 修正）
+
+v39.6.0 把 `compatibility_date` 填成 `2026-11-01`，CI 的 wrangler 4.149 / workerd 最高只支持
+`2026-10-13`，`npm run e2e` 起 workerd 直接报「This Worker requires compatibility date
+"2026-11-01", but the newest date supported by this server binary is "2026-10-13"」。
+
+改成 **`2026-10-01`**（仍在支持范围内、且比原来的 2025-04-05 前进 18 个月），本地
+`npm run build` + `npm run e2e` **20/20** 通过后重推。要再往前推到 11-01 需要先单独升级
+wrangler（本轮依赖升级批已因 MUI 9.6 的脚注回归回退，不夹带）。
+
 ## 2026-12-02 · v39.6.0（交互手感 + 运维观测 + 视觉基线归零）
 
 **要点**：把上一轮列出的 P1–P3 里**能安全落地**的都做了；依赖升级批试过但**主动回退**（原因见下）。
