@@ -74,7 +74,11 @@ export default function SortableGroupItem({
                     {...attributes}
                     {...listeners}
                     aria-label={`拖动调整分组「${group.name}」的顺序，也可以用右侧的上下箭头`}
-                    sx={{ cursor: isDragging ? "grabbing" : "grab" }}
+                    sx={{
+                        cursor: isDragging ? "grabbing" : "grab",
+                        // 审计 P3-7：分组拖拽把手同样要在触摸端独占手势
+                        touchAction: "none",
+                    }}
                 >
                     <DragIndicatorIcon sx={{ color: "primary.main", opacity: 0.8 }} />
                 </IconButton>

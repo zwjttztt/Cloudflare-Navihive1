@@ -863,6 +863,8 @@ const SiteCard = memo(function SiteCard({
                             height: "100%",
                             p: { xs: 1.5, sm: 2 },
                             cursor: "grab",
+                            // 审计 P3-7：触摸端拖排序时别让页面滚动抢走手势（只限编辑态卡片）
+                            touchAction: "none",
                             display: "flex",
                             flexDirection: "column",
                         }}

@@ -430,6 +430,12 @@ describe("升级器循环的静态接线（compose ↔ 脚本）", () => {
         assert.ok(scriptText.includes("NAVIHIVE_UPGRADER_ONCE"), "缺 ONCE 注入点，行为测试就没法让主循环只跑一轮");
     });
 
+    test("P2-11：脚本自报内容哈希，旧脚本能被应用侧识别", () => {
+        assert.ok(scriptText.includes("SCRIPT_HASH="), "脚本没算自己的内容哈希");
+        assert.ok(scriptText.includes("sha256sum"), "缺少 sha256sum（md5sum 只是兜底）");
+        assert.ok(scriptText.includes('"scriptHash"'), "状态 JSON 没带 scriptHash");
+    });
+
     test("脚本覆盖全部六个相位（UI 依赖这组枚举）", () => {
         for (const phase of ["pulling", "recreating", "done", "failed", "rolled_back", "rollback_failed"]) {
             assert.ok(scriptText.includes(phase), `脚本里缺相位 ${phase}`);

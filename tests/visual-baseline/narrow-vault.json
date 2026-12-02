@@ -206,7 +206,7 @@
           "color": "rgba(0, 0, 0, 0.66)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -222,7 +222,7 @@
           "color": "rgba(0, 0, 0, 0.66)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -238,7 +238,7 @@
           "color": "rgba(0, 0, 0, 0.66)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -257,7 +257,7 @@
           "color": "rgba(0, 0, 0, 0.54)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -273,7 +273,7 @@
           "color": "rgba(0, 0, 0, 0.54)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -289,7 +289,7 @@
           "color": "rgba(0, 0, 0, 0.54)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -306,7 +306,7 @@
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",
-          "background": "rgba(255, 255, 255, 0.94)",
+          "background": "rgb(255, 255, 255)",
           "fontSize": "16px",
           "radius": "22px",
           "display": "flex",
@@ -324,7 +324,7 @@
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",
-          "background": "rgba(255, 255, 255, 0.94)",
+          "background": "rgb(255, 255, 255)",
           "fontSize": "16px",
           "radius": "22px",
           "display": "flex",

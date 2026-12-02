@@ -678,8 +678,10 @@ test("回收站按账号隔离：看不到别人删的东西", async () => {
 // 两处存的都是「事后补救」性质的东西，超期就该自动清掉，不然一直挂在界面上还占行数。
 const DAY = 24 * 3600;
 
-test("保留期：审计日志超过 7 天的会被清掉，7 天内的保留", async () => {
+test("保留期：审计日志按 audit.retentionDays（默认 90）清，7 天不再一刀切", async () => {
     const db = new InMemoryD1();
+    // 显式把审计保留期调成 7 天，复现旧行为；默认值是 90（见下一条）
+    db.configs.set("audit.retentionDays", "7");
     const api = newApi(db);
     const now = Date.now();
     db.audit.push(
@@ -712,11 +714,15 @@ test("保留期：cleanupExpiredRows 同时清审计与回收站并各自计数"
     const db = new InMemoryD1();
     const api = newApi(db);
     const nowSec = Math.floor(Date.now() / 1000);
-    db.audit.push({ id: 1, action: "x", actor: "", ip: "", detail: "", created_at: new Date(nowSec * 1000 - 30 * DAY * 1000).toISOString() });
+    // 审计默认 90 天：30 天前那条要留着；100 天前那条才该清
+    db.audit.push(
+        { id: 1, action: "x", actor: "", ip: "", detail: "", created_at: new Date(nowSec * 1000 - 30 * DAY * 1000).toISOString() },
+        { id: 2, action: "x", actor: "", ip: "", detail: "", created_at: new Date(nowSec * 1000 - 100 * DAY * 1000).toISOString() },
+    );
     db.recycle.push({ id: 1, kind: "site", owner_user_id: null, data: "{}", deleted_at: nowSec - 30 * DAY });
 
     const counts = await api.cleanupExpiredRows();
-    assert.equal(counts.audit, 1, "审计清掉 1 条");
+    assert.equal(counts.audit, 1, "审计只清 100 天前那条（30 天前在 90 天保留期内）");
     assert.equal(counts.recycle, 1, "回收站清掉 1 条");
     // D-16：幂等键以前**没人清理**（purgeExpiredIdempotency 实现了却零调用点），
     // 这里钉住「周清会带上它」，否则那张表会随时间线性增长。计数值必须是数字而非 undefined，
@@ -818,4 +824,22 @@ test("改密提示：标志解除后谁都不再提示；查不到角色时维�
 
     db.configs.set("auth.mustChangePassword", "1");
     assert.equal(await api.mustChangePassword(null), true, "老式单管理员（没有角色上下文）维持原行为");
+});
+
+test("保留期拆分：retention.days 只管回收站，审计默认 90 天不受它影响", async () => {
+    const db = new InMemoryD1();
+    db.configs.set("retention.days", "7");
+    const api = newApi(db);
+    const now = Date.now();
+    db.audit.push({
+        id: 1,
+        action: "login.success",
+        actor: "a",
+        ip: "1",
+        detail: "",
+        created_at: new Date(now - 30 * DAY * 1000).toISOString(),
+    });
+
+    const log = await api.getAuditLog({ limit: 50, offset: 0 });
+    assert.equal(log.length, 1, "30 天前的审计记录不该被 7 天的回收站保留期清掉");
 });

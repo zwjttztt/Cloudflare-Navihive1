@@ -63,6 +63,8 @@ HEALTH_POLL_SECONDS="${NAVIHIVE_UPGRADER_HEALTH_POLL_SECONDS:-3}"
 ONCE="${NAVIHIVE_UPGRADER_ONCE:-}"
 ONCE_RAN=""
 
+# P2-11：自报脚本内容哈希。旧版脚本不会写这个字段 —— 应用侧据此能发现「宿主机跑着旧脚本」。
+SCRIPT_HASH=$( (sha256sum "$0" 2>/dev/null || md5sum "$0" 2>/dev/null || echo "unknown  -") | awk '{print $1}' )
 IMAGE="${NAVIHIVE_IMAGE}"
 echo "[upgrader] 就绪：轮询 $SPOOL_DIR/request（image=$IMAGE）"
 while true; do
@@ -72,17 +74,17 @@ while true; do
   rm -f "$SPOOL_DIR/request"
   ONCE_RAN=1
   started=$(date +%s)000
-  printf '{"phase":"pulling","image":"%s","error":"","startedAt":%s,"finishedAt":0}' "$IMAGE" "$started" > "$SPOOL_DIR/state.json"
+  printf '{"phase":"pulling","image":"%s","error":"","startedAt":%s,"finishedAt":0,"scriptHash":"%s"}' "$IMAGE" "$started" "$SCRIPT_HASH" > "$SPOOL_DIR/state.json"
   echo "[upgrader] 拉取 $IMAGE"
   if ! docker pull "$IMAGE"; then
-    printf '{"phase":"failed","image":"","error":"拉取镜像失败（详见 upgrader 容器日志）","startedAt":%s,"finishedAt":%s}' "$started" "$(date +%s)000" > "$SPOOL_DIR/state.json"
+    printf '{"phase":"failed","image":"","error":"拉取镜像失败（详见 upgrader 容器日志）","startedAt":%s,"finishedAt":%s,"scriptHash":"%s"}' "$started" "$(date +%s)000" "$SCRIPT_HASH" > "$SPOOL_DIR/state.json"
     continue
   fi
   docker tag "$IMAGE" navihive:latest 2>/dev/null || true
   # 升级前给当前（旧）镜像打回滚锚点：recreate 之后 latest 已是新镜像，旧镜像只剩这一份 ImageID
   PREV_ID=$(docker inspect --format='{{.Image}}' navihive 2>/dev/null || true)
   if [ -n "$PREV_ID" ]; then docker tag "$PREV_ID" navihive:previous 2>/dev/null || true; fi
-  printf '{"phase":"recreating","image":"","error":"","startedAt":%s,"finishedAt":0}' "$started" > "$SPOOL_DIR/state.json"
+  printf '{"phase":"recreating","image":"","error":"","startedAt":%s,"finishedAt":0,"scriptHash":"%s"}' "$started" "$SCRIPT_HASH" > "$SPOOL_DIR/state.json"
   echo "[upgrader] 重建 navihive"
   if docker compose -f docker-compose.yml -p navihive up -d --force-recreate --no-deps navihive; then
     # ---- 健康门禁：重建后新容器必须 healthy，否则回滚 previous ----
@@ -118,7 +120,7 @@ while true; do
         RB_MSG="回滚也失败，需人工介入：回滚 compose 退出码 $RB_CODE，回滚后二次探活最后状态 $RB_ST，请上服务器检查"
         ALERT_TEXT="[NavHive] 回滚失败，需人工介入：回滚 compose 退出码 $RB_CODE，二次探活最后状态 $RB_ST。站点可能仍在跑不健康的新版本，请立即上服务器检查。"
       fi
-      printf '{"phase":"%s","image":"","error":"%s","startedAt":%s,"finishedAt":%s}' "$RB_PHASE" "$RB_MSG" "$started" "$(date +%s)000" > "$SPOOL_DIR/state.json"
+      printf '{"phase":"%s","image":"","error":"%s","startedAt":%s,"finishedAt":%s,"scriptHash":"%s"}' "$RB_PHASE" "$RB_MSG" "$started" "$(date +%s)000" "$SCRIPT_HASH" > "$SPOOL_DIR/state.json"
       echo "[upgrader] 终态 $RB_PHASE： $RB_MSG"
       # 回滚通知（2026-11-01）：回滚是「升级失败且已自动兜底」的信号，运维必须知道
       # —— 置之不理的话，下一次升级可能还在同一个坑里再摔一遍。镜像里是 alpine 的
@@ -137,11 +139,11 @@ while true; do
     fi
     # 只有健康门禁通过（GUARD_OK 非空）才写 done；回滚分支已经在上面写了终态
     if [ -n "$GUARD_OK" ]; then
-      printf '{"phase":"done","image":"","error":"","startedAt":%s,"finishedAt":%s}' "$started" "$(date +%s)000" > "$SPOOL_DIR/state.json"
+      printf '{"phase":"done","image":"","error":"","startedAt":%s,"finishedAt":%s,"scriptHash":"%s"}' "$started" "$(date +%s)000" "$SCRIPT_HASH" > "$SPOOL_DIR/state.json"
       echo "[upgrader] 完成"
     fi
   else
-    printf '{"phase":"failed","image":"","error":"重建失败（详见 upgrader 容器日志）","startedAt":%s,"finishedAt":%s}' "$started" "$(date +%s)000" > "$SPOOL_DIR/state.json"
+    printf '{"phase":"failed","image":"","error":"重建失败（详见 upgrader 容器日志）","startedAt":%s,"finishedAt":%s,"scriptHash":"%s"}' "$started" "$(date +%s)000" "$SCRIPT_HASH" > "$SPOOL_DIR/state.json"
     echo "[upgrader] 失败"
   fi
 done

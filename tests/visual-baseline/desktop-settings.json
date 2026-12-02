@@ -11,7 +11,7 @@
         "rect": [
           0,
           0,
-          1430,
+          1440,
           950
         ],
         "style": {
@@ -45,8 +45,8 @@
     ".nav-group-panel": [
       {
         "rect": [
-          147,
-          149,
+          152,
+          150,
           1136,
           218
         ],
@@ -61,8 +61,8 @@
       },
       {
         "rect": [
-          147,
-          407,
+          152,
+          408,
           1136,
           218
         ],
@@ -79,8 +79,8 @@
     ".nav-group-accent-bar": [
       {
         "rect": [
-          172,
-          189,
+          177,
+          190,
           3,
           20
         ],
@@ -95,8 +95,8 @@
       },
       {
         "rect": [
-          172,
-          447,
+          177,
+          448,
           3,
           20
         ],
@@ -113,8 +113,8 @@
     ".nav-card-in": [
       {
         "rect": [
-          172,
-          244,
+          177,
+          245,
           260,
           98
         ],
@@ -129,8 +129,8 @@
       },
       {
         "rect": [
-          448,
-          244,
+          453,
+          245,
           260,
           98
         ],
@@ -145,8 +145,8 @@
       },
       {
         "rect": [
-          172,
-          502,
+          177,
+          503,
           260,
           98
         ],
@@ -163,8 +163,8 @@
     ".nav-card-icon": [
       {
         "rect": [
-          189,
-          261,
+          194,
+          262,
           36,
           36
         ],
@@ -179,8 +179,8 @@
       },
       {
         "rect": [
-          465,
-          261,
+          470,
+          262,
           36,
           36
         ],
@@ -195,8 +195,8 @@
       },
       {
         "rect": [
-          189,
-          519,
+          194,
+          520,
           36,
           36
         ],
@@ -214,7 +214,7 @@
     ".nav-star-btn": [
       {
         "rect": [
-          363,
+          368,
           254,
           25,
           25
@@ -223,14 +223,14 @@
           "color": "rgba(0, 0, 0, 0.66)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
       },
       {
         "rect": [
-          638,
+          643,
           254,
           25,
           25
@@ -239,14 +239,14 @@
           "color": "rgba(0, 0, 0, 0.66)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
       },
       {
         "rect": [
-          363,
+          368,
           512,
           25,
           25
@@ -255,7 +255,7 @@
           "color": "rgba(0, 0, 0, 0.66)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -265,8 +265,8 @@
     ".nav-settings-btn": [
       {
         "rect": [
-          396,
-          252,
+          401,
+          253,
           28,
           28
         ],
@@ -274,15 +274,15 @@
           "color": "rgba(0, 0, 0, 0.54)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
       },
       {
         "rect": [
-          671,
-          252,
+          676,
+          253,
           28,
           28
         ],
@@ -290,15 +290,15 @@
           "color": "rgba(0, 0, 0, 0.54)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
       },
       {
         "rect": [
-          396,
-          510,
+          401,
+          511,
           28,
           28
         ],
@@ -306,7 +306,7 @@
           "color": "rgba(0, 0, 0, 0.54)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -316,10 +316,10 @@
     ".nav-settings-dialog": [
       {
         "rect": [
-          415,
-          74,
+          420,
+          118,
           600,
-          802
+          713
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",

@@ -27,18 +27,33 @@ export interface SpoolState {
     error?: string;
     startedAt?: number;
     finishedAt?: number;
+    /** upgrade-loop.sh 自报的内容哈希；旧版脚本没有这个字段（P2-11） */
+    scriptHash?: string;
 }
 
 export function spoolEnabled(): boolean {
     return UPGRADE_SPOOL.length > 0;
 }
 
+/** 旧版脚本告警去重：同一进程只喊一次，别让每个轮询请求都刷一条 */
+let warnedMissingScriptHash = false;
+
 /** 读升级器写的状态；读不到/坏掉一律当 idle（前端会退化成「看版本号变没变」） */
 export function readSpoolState(): SpoolState {
     if (!spoolEnabled()) return {};
     try {
         const parsed = JSON.parse(readFileSync(`${UPGRADE_SPOOL}/state.json`, "utf8")) as SpoolState;
-        return parsed && typeof parsed === "object" ? parsed : {};
+        if (!parsed || typeof parsed !== "object") return {};
+        // P2-11：新版 upgrade-loop.sh 会自报 scriptHash；没有这个字段 = 宿主机还在跑旧脚本。
+        // 这是「为什么线上行为与仓库不一致」的经典来源，必须喊出来而不是静默继续。
+        if (parsed.phase && !parsed.scriptHash && !warnedMissingScriptHash) {
+            warnedMissingScriptHash = true;
+            logger.warn(
+                "升级器未上报脚本哈希：宿主机可能在跑旧版 upgrade-loop.sh，本次升级行为与仓库版本可能不一致",
+                { component: "upgrade" }
+            );
+        }
+        return parsed;
     } catch {
         return {};
     }

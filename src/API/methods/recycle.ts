@@ -7,7 +7,16 @@
 
 import { newUuid } from "../../utils/uuid";
 import type { NavigationAPI } from "../http";
-import { RETENTION_DAYS, RETENTION_DAYS_KEY, RETENTION_DAYS_MAX, RETENTION_DAYS_MIN } from "../configKeys";
+import {
+    AUDIT_RETENTION_DAYS,
+    AUDIT_RETENTION_DAYS_KEY,
+    AUDIT_RETENTION_DAYS_MAX,
+    AUDIT_RETENTION_DAYS_MIN,
+    RETENTION_DAYS,
+    RETENTION_DAYS_KEY,
+    RETENTION_DAYS_MAX,
+    RETENTION_DAYS_MIN,
+} from "../configKeys";
 import { D1PreparedStatement } from "../schema";
 import { RecycleBatchRestoreResult, Site } from "../types";
 import { GROUP_RESTORE_COLUMNS, SITE_RESTORE_COLUMNS } from "./internals";
@@ -92,6 +101,8 @@ export interface RecycleApi {
     /** 记事本：还原一条笔记（实现放在 methods/notes.ts，与 reinsertSite 同做法） */
     reinsertNote(note: Record<string, unknown>, tagIds?: number[]): Promise<void>;
     getRetentionDays(): Promise<number>;
+    /** 审计日志保留期（默认 90 天，与回收站的 7 天分开） */
+    getAuditRetentionDays(): Promise<number>;
     purgeExpiredRecycle(
         days: number, nowSec?: number): Promise<number>;
     cleanupExpiredRows(): Promise<{
@@ -642,6 +653,13 @@ export const recycleImpl: RecycleApi = {
         return Math.min(Math.max(raw, RETENTION_DAYS_MIN), RETENTION_DAYS_MAX);
     },
 
+    /** 审计日志保留期：默认 90 天；配置项是 audit.retentionDays（不跟回收站共用） */
+    getAuditRetentionDays: async function (this: NavigationAPI): Promise<number> {
+        const raw = parseInt((await this.getConfig(AUDIT_RETENTION_DAYS_KEY)) || "", 10);
+        if (!Number.isFinite(raw)) return AUDIT_RETENTION_DAYS;
+        return Math.min(Math.max(raw, AUDIT_RETENTION_DAYS_MIN), AUDIT_RETENTION_DAYS_MAX);
+    },
+
     /** 清掉超过保留期的回收站条目，返回清掉的行数（deleted_at 是 epoch 秒） */
     purgeExpiredRecycle: async function (
         this: NavigationAPI,
@@ -693,8 +711,9 @@ export const recycleImpl: RecycleApi = {
         const counts = { audit: 0, recycle: 0, blacklist: 0, invites: 0, recoveryJti: 0, sessions: 0, idempotency: 0 };
         const nowSec = Math.floor(Date.now() / 1000);
         const days = await this.getRetentionDays();
+        const auditDays = await this.getAuditRetentionDays();
 
-        counts.audit = await this.purgeExpiredAudit(days);
+        counts.audit = await this.purgeExpiredAudit(auditDays);
         // D-16：幂等键表（idempotency_keys）也有 expires_at，且 purgeExpiredIdempotency
         // 早就实现好了、也早就进了契约测试 —— 只是**生产环境一直没人调**，
         // 于是重启后残留的键会一直躺在表里（键里带着请求摘要，只增不减最占地方）。

@@ -1752,8 +1752,11 @@ function App() {
                     id='main-content'
                     tabIndex={-1}
                     aria-label='网站列表'
-                    maxWidth='lg'
+                    // 审计 P3-6：超宽屏不再恒宽 1200，随断点放宽；2xl 用媒体查询（MUI 默认没有 2xl）
+                    maxWidth={false}
                     sx={{
+                        maxWidth: { xs: '100%', md: 1200, xl: 1440 },
+                        '@media (min-width:1920px)': { maxWidth: 1680 },
                         py: 4,
                         px: { xs: 2, sm: 3, md: 4 },
                         // 手机端给底部导航条留出空间

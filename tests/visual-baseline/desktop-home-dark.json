@@ -46,7 +46,7 @@
       {
         "rect": [
           147,
-          149,
+          150,
           1136,
           218
         ],
@@ -62,7 +62,7 @@
       {
         "rect": [
           147,
-          407,
+          408,
           1136,
           218
         ],
@@ -80,7 +80,7 @@
       {
         "rect": [
           172,
-          189,
+          190,
           3,
           20
         ],
@@ -96,7 +96,7 @@
       {
         "rect": [
           172,
-          447,
+          448,
           3,
           20
         ],
@@ -114,7 +114,7 @@
       {
         "rect": [
           172,
-          244,
+          245,
           260,
           98
         ],
@@ -130,7 +130,7 @@
       {
         "rect": [
           448,
-          244,
+          245,
           260,
           98
         ],
@@ -146,7 +146,7 @@
       {
         "rect": [
           172,
-          502,
+          503,
           260,
           98
         ],
@@ -164,7 +164,7 @@
       {
         "rect": [
           189,
-          261,
+          262,
           36,
           36
         ],
@@ -180,7 +180,7 @@
       {
         "rect": [
           465,
-          261,
+          262,
           36,
           36
         ],
@@ -196,7 +196,7 @@
       {
         "rect": [
           189,
-          519,
+          520,
           36,
           36
         ],
@@ -223,7 +223,7 @@
           "color": "rgba(255, 255, 255, 0.76)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -239,7 +239,7 @@
           "color": "rgba(255, 255, 255, 0.76)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -255,7 +255,7 @@
           "color": "rgba(255, 255, 255, 0.76)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -266,7 +266,7 @@
       {
         "rect": [
           396,
-          252,
+          253,
           28,
           28
         ],
@@ -274,7 +274,7 @@
           "color": "rgb(255, 255, 255)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -282,7 +282,7 @@
       {
         "rect": [
           671,
-          252,
+          253,
           28,
           28
         ],
@@ -290,7 +290,7 @@
           "color": "rgb(255, 255, 255)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -298,7 +298,7 @@
       {
         "rect": [
           396,
-          510,
+          511,
           28,
           28
         ],
@@ -306,7 +306,7 @@
           "color": "rgb(255, 255, 255)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
           "visibility": "visible"
         }

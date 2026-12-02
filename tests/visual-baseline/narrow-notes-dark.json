@@ -20,7 +20,7 @@
           "fontSize": "16px",
           "radius": "0px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -39,7 +39,7 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -55,7 +55,7 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -73,7 +73,7 @@
           "fontSize": "16px",
           "radius": "6px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -89,7 +89,7 @@
           "fontSize": "16px",
           "radius": "6px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -107,7 +107,7 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -123,7 +123,7 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -139,7 +139,7 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -157,7 +157,7 @@
           "fontSize": "16px",
           "radius": "11px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -173,7 +173,7 @@
           "fontSize": "16px",
           "radius": "11px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -189,7 +189,7 @@
           "fontSize": "16px",
           "radius": "11px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -206,9 +206,9 @@
           "color": "rgba(255, 255, 255, 0.76)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -222,9 +222,9 @@
           "color": "rgba(255, 255, 255, 0.76)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -238,9 +238,9 @@
           "color": "rgba(255, 255, 255, 0.76)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -257,9 +257,9 @@
           "color": "rgb(255, 255, 255)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -273,9 +273,9 @@
           "color": "rgb(255, 255, 255)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
@@ -289,9 +289,9 @@
           "color": "rgb(255, 255, 255)",
           "background": "rgba(30, 35, 48, 0.72)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],

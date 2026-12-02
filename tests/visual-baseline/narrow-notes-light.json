@@ -1,6 +1,6 @@
 {
   "counts": {
-    "buttons": 73,
+    "buttons": 74,
     "groupPanels": 2,
     "cards": 3,
     "railDots": 0
@@ -20,7 +20,7 @@
           "fontSize": "16px",
           "radius": "0px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -29,7 +29,7 @@
       {
         "rect": [
           24,
-          194,
+          191,
           796,
           218
         ],
@@ -39,13 +39,13 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           24,
-          452,
+          449,
           796,
           218
         ],
@@ -55,7 +55,7 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -63,7 +63,7 @@
       {
         "rect": [
           49,
-          234,
+          231,
           3,
           20
         ],
@@ -73,13 +73,13 @@
           "fontSize": "16px",
           "radius": "6px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           49,
-          492,
+          489,
           3,
           20
         ],
@@ -89,7 +89,7 @@
           "fontSize": "16px",
           "radius": "6px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -97,7 +97,7 @@
       {
         "rect": [
           49,
-          289,
+          286,
           238,
           98
         ],
@@ -107,13 +107,13 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           303,
-          289,
+          286,
           238,
           98
         ],
@@ -123,13 +123,13 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           49,
-          547,
+          544,
           238,
           98
         ],
@@ -139,7 +139,7 @@
           "fontSize": "16px",
           "radius": "22px",
           "display": "block",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -147,7 +147,7 @@
       {
         "rect": [
           66,
-          306,
+          303,
           36,
           36
         ],
@@ -157,13 +157,13 @@
           "fontSize": "16px",
           "radius": "11px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           320,
-          306,
+          303,
           36,
           36
         ],
@@ -173,13 +173,13 @@
           "fontSize": "16px",
           "radius": "11px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           66,
-          564,
+          561,
           36,
           36
         ],
@@ -189,7 +189,7 @@
           "fontSize": "16px",
           "radius": "11px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -198,7 +198,7 @@
       {
         "rect": [
           218,
-          298,
+          295,
           25,
           25
         ],
@@ -206,15 +206,15 @@
           "color": "rgba(0, 0, 0, 0.66)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           472,
-          298,
+          295,
           25,
           25
         ],
@@ -222,15 +222,15 @@
           "color": "rgba(0, 0, 0, 0.66)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           218,
-          556,
+          553,
           25,
           25
         ],
@@ -238,9 +238,9 @@
           "color": "rgba(0, 0, 0, 0.66)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],
@@ -249,7 +249,7 @@
       {
         "rect": [
           251,
-          297,
+          294,
           28,
           28
         ],
@@ -257,15 +257,15 @@
           "color": "rgba(0, 0, 0, 0.54)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           505,
-          297,
+          294,
           28,
           28
         ],
@@ -273,15 +273,15 @@
           "color": "rgba(0, 0, 0, 0.54)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       },
       {
         "rect": [
           251,
-          555,
+          552,
           28,
           28
         ],
@@ -289,9 +289,9 @@
           "color": "rgba(0, 0, 0, 0.54)",
           "background": "rgba(255, 255, 255, 0.82)",
           "fontSize": "18px",
-          "radius": "50%",
+          "radius": "22px",
           "display": "flex",
-          "visibility": "visible"
+          "visibility": "hidden"
         }
       }
     ],

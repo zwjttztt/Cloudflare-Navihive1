@@ -70,6 +70,13 @@ export const RETENTION_DAYS_KEY = "retention.days";
 export const RETENTION_DAYS_MIN = 1;
 export const RETENTION_DAYS_MAX = 365;
 
+// 审计日志单独一套保留期（P3-5）：它是溯源证据，7 天太短；回收站才是「反悔窗口」。
+// 默认 90 天，可用 audit.retentionDays 覆盖（高级配置，未做进设置 UI）。
+export const AUDIT_RETENTION_DAYS = 90;
+export const AUDIT_RETENTION_DAYS_KEY = "audit.retentionDays";
+export const AUDIT_RETENTION_DAYS_MIN = 7;
+export const AUDIT_RETENTION_DAYS_MAX = 365;
+
 // 长期未登录账号治理：阈值（天）存进 configs，owner 可在后台改；读取带默认值。
 // disableDays：超过这么久没活跃 -> 置为 disabled（禁止登录，数据保留）。
 // deleteGraceDays：disabled 之后再过这么久 -> 硬删（释放 D1 行数）。owner 永不被治理。

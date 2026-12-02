@@ -123,7 +123,7 @@ export const auditImpl: AuditApi = {
         const now = Date.now();
         if (now - lastAuditPurgeAt > AUDIT_PURGE_THROTTLE_MS) {
             lastAuditPurgeAt = now;
-            await this.purgeExpiredAudit(await this.getRetentionDays());
+            await this.purgeExpiredAudit(await this.getAuditRetentionDays());
         }
         const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
         const offset = Math.max(opts.offset ?? 0, 0);

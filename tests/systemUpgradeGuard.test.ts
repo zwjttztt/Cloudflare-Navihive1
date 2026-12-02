@@ -327,7 +327,7 @@ function extractShellBlock(script: string, opener: string): string {
     test("spool：两个回滚终态都带人读 error 文案与 finishedAt", () => {
         assert.match(
             loopScript,
-            /"phase":"%s","image":"","error":"%s","startedAt":%s,"finishedAt":%s}/,
+            /"phase":"%s","image":"","error":"%s","startedAt":%s,"finishedAt":%s(?:,"scriptHash":"%s")?}/,
             "state.json 的终态写入要带 error 与 finishedAt",
         );
         assert.ok(loopScript.includes("已自动回滚到上一版本"));
