@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-02 · v39.6.2（无障碍审计等待条件加固）
+
+CI 在 `audit:a11y` 的「抽屉段：记事本入口找不到（no-entry）」处红了一次，本地连跑三次都通过。
+根因不是界面回归，而是审计脚本的等待判据太浅：重载后先 `waitRendered({ minButtons: 8 })`，
+按钮数可能由骨架/顶栏凑满，而笔记入口还没挂上 —— 尤其在 CI 的慢机器上。
+
+改成按 `aria-label="打开记事本"` **轮询最多 20 秒**再点；找不到仍返回 `no-entry` 并 fail-closed
+（不静默跳过）。这条审计以前就写着「一条会悄悄不跑的审计比没有审计更糟」，现在是让等待条件
+配得上这句话。
+
 ## 2026-12-02 · v39.6.1（compatibility_date 修正）
 
 v39.6.0 把 `compatibility_date` 填成 `2026-11-01`，CI 的 wrangler 4.149 / workerd 最高只支持

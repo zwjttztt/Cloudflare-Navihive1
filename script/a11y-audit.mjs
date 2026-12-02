@@ -561,13 +561,30 @@ console.log(`   关闭 ${closed ? "ok" : "MISS（Esc 关不掉）"}；焦点 ${r
 // 前置：审计桩（script/auditEnv.mjs）已实现笔记 / 文件夹 / 标签 / tag-links，
 // 且铺了 3 条笔记（覆盖置顶、收藏、入文件夹、带标签四种渲染形态）。
 // 桩缺接口时这里会停在骨架态 —— 所以下面先断言「真的打开了」，再谈判据。
-const notesOpened = await evaluate(`(() => {
-    const btn = [...document.querySelectorAll('button')]
-        .find(b => (b.getAttribute('aria-label') || '') === '打开记事本');
-    if (!btn) return 'no-entry';
-    btn.click();
-    return 'clicked';
-})()`);
+/**
+ * 等「打开记事本」入口出现再点。
+ *
+ * 为什么不能只 waitRendered(minButtons: 8)：重载后按钮数先由骨架/顶栏凑满，
+ * 笔记入口还没挂上，CI 上偶发「no-entry」把整段审计打成假红（2026-12-02 实测）。
+ * 这里按 aria-label 轮询，最多等 20 秒；找不到仍返回 no-entry，保持 fail-closed。
+ */
+async function clickNotesEntry(evaluate, timeoutMs = 20_000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const state = await evaluate(`(() => {
+            const btn = [...document.querySelectorAll('button')]
+                .find(b => (b.getAttribute('aria-label') || '') === '打开记事本');
+            if (!btn) return 'no-entry';
+            btn.click();
+            return 'clicked';
+        })()`);
+        if (state === 'clicked') return 'clicked';
+        await new Promise(r => setTimeout(r, 250));
+    }
+    return 'no-entry';
+}
+
+const notesOpened = await clickNotesEntry(evaluate);
 if (notesOpened !== "clicked") {
     console.error(
         `记事本入口找不到（${notesOpened}）—— 选择器漂了，这一节没测到，` +
@@ -717,13 +734,7 @@ for (const s of centerTouch.warnSamples) {
 await evaluate(`location.href = ${JSON.stringify(site.url)}`);
 await waitRendered(evaluate, { minButtons: 8, timeoutMs: 20_000 });
 
-const drawerNotesOpened = await evaluate(`(() => {
-    const btn = [...document.querySelectorAll('button')]
-        .find(b => (b.getAttribute('aria-label') || '') === '打开记事本');
-    if (!btn) return 'no-entry';
-    btn.click();
-    return 'clicked';
-})()`);
+const drawerNotesOpened = await clickNotesEntry(evaluate);
 if (drawerNotesOpened !== "clicked") {
     console.error(
         `抽屉段：记事本入口找不到（${drawerNotesOpened}）—— 这一节没测到，审计结果不可信`
