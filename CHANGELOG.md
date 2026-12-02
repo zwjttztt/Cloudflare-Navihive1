@@ -12,6 +12,55 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-02 · v39.5.0（静默数据丢失 + 迁移回滚安全）
+
+**要点**：把两类「平时看不见、出事就不可逆」的问题堵上。
+
+1. **解密失败不再静默覆盖原凭据**（审计 P2-5）：换了 `AUTH_SECRET` / `DATA_ENCRYPTION_KEY`
+   之后库里密文解不开，旧链路照旧回 `""`，界面显示空密码框，用户一保存就把原密码永久覆盖。
+   现在读取失败会记一条**只含键名、不含密文**的错误日志；写入侧加闸门 ——
+   库里密文还在、当前密钥环解不开时，拒绝空串覆盖 / 删除。
+2. **回滚到旧镜像会被拒绝服务**（审计 P2-12）：迁移收尾写 `schema.minReader`；
+   旧镜像读到比自己高的门槛直接 503，阻止它拿旧结构读新库、并把 `schema.version` 改回去。
+3. **半截迁移能自愈**（审计 P2-13）：缺列 / 缺表时 `withSchemaRetry` 不再被版本号骗过，
+   改为忽略「已完成步骤」清单、**强制全量重跑**幂等步骤。
+
+### 修复
+- `src/API/crypto.ts`：拆出 `decryptSecretDetailed` / `decryptSecretDeepDetailed`
+  （`ok` / `reason`），老接口 `decryptSecretDeep` 保持返回 `string`，API 形状不变。
+- `src/API/methods/secretRead.ts`（新）：服务端专用的读取告警与写入闸门；
+  不进 `crypto.ts` 是为了不让浏览器包背 logger 依赖。
+- `src/API/methods/config.ts`：`getConfigs` / `queryUserConfigs` / `getConfig` / bootstrap
+  的解密失败都记日志；`setConfig` / `setUserConfig` / `setConfigs` / `deleteConfig` /
+  `deleteUserConfig` 在空串写入与删除前过闸。
+- `src/API/methods/data.ts`：站点密码读取记日志；`updateSiteRow` 空串覆盖前过闸。
+- `src/API/methods/migration.ts`：新增 `schema.minReader` 读写与 `schemaVersionGreater`
+  比较；快路径补齐老库缺失的 minReader；`runMigrations(force)` 支持强制全量；
+  `withSchemaRetry` 改走 force 路径。
+- `worker/index.ts`：每次请求在 `migrate()` 之前比对 minReader，高于当前版本 → 503。
+
+### 工程
+- 新增 9 条回归测试：空串覆盖 / 批写 / 删除三条写路径都拒、正常清空照旧放行、
+  非敏感键不受影响、minReader 写入与补齐、版本比较边界、缺列强制全量迁移。
+- `migrationVersion.test.ts`：快路径读查询计数 3 → 4（多一条读 minReader），
+  写语句仍为 0。
+
+### 现状报告（不做代码变更）
+- **P0 部署门禁**：Cloudflare Workers Builds 是 Dashboard 配置，仓库里改不了；
+  `deploy.yml` 的 `ci_run_id` 门禁只覆盖手动应急通道。仍需你在 Dashboard 把构建命令改成
+  `npm ci && npm run typecheck && node script/unit-tests.mjs && npm run build`。
+- **37.3.0 warm-lazy 真机核对**：线上 manifest `1796044444447` / lazy 183 条 /
+  笔记相关 7 条，SW 有 `warm-lazy` 分支；登录态缓存命中浏览器自动化在本机沙箱被 SIGTERM，
+  **未逐块验证命中率**，不宣称已验。
+- **视觉基线**：`audit:visual` 27 个用例与基线不一致（观察期到 2026-12-31，未 `--update`）。
+- **依赖**：`npm outdated` 26 项落后，例外到期 2027-02-28，本轮未升级。
+
+### 门禁
+`tsc` / `lint`（0 error，26 存量 warning）/ 单测 **4407 pass + 1 skip**（`TZ=UTC` 同样）/
+`build` / `check:budget` 37/37 / `check:brand` / `check:strict-idx`（62）/
+`smoke` / `audit:a11y` 0 / `audit:contrast` 0 /
+`check:coverage` 第 1 层 100%（第 2 层本机沙箱 `rmSync ETIMEDOUT`，交 CI）。
+
 ## 2026-11-30 · v39.4.0（首屏结构性偿还：备份控制器整块下沉）
 
 **要点**：index **263.75 → 252.38 KB（−11.37 KB）**，预算 **278 → 272**，余量 **7.8%**。

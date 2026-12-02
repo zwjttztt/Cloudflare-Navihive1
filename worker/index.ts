@@ -26,6 +26,7 @@ import {
 } from "../shared/requestId";
 import { ATTACHMENT_MAX_BYTES } from "./attachments";
 import { NavigationAPI } from "../src/API/navigationApi";
+import { MIGRATION_VERSION, schemaVersionGreater } from "../src/API/methods/migration";
 import { runScheduledTasks } from "./cron";
 import {
     clientIp,
@@ -280,6 +281,16 @@ async function handleRequest(request: Request, env: Env, rid: string): Promise<R
         //    迁库本身也是维护动作，别让维护中的写请求先落到旧结构上。
         const maintaining = await enforceMaintenance(ctx);
         if (maintaining) return maintaining;
+
+        // 3.5) 回滚闸（审计 P2-12）：新镜像迁移时会写 schema.minReader。
+        //      旧镜像读到比自己高的门槛就 503 —— 旧结构读新库只会得到一片 500，
+        //      不如在入口把话说清楚，并阻止它把 schema.version 改回旧号。
+        const minReader = await api.readSchemaMinReader().catch(() => null);
+        if (schemaVersionGreater(minReader, MIGRATION_VERSION)) {
+            throw ApiError.serviceUnavailable(
+                `数据库需要更新的程序版本（当前 ${MIGRATION_VERSION}，库要求 ${minReader}），请先升级后再访问`
+            );
+        }
 
         // 4) 确保数据库结构是最新的（迁移结果缓存在模块作用域，同一 isolate 内只执行一次）
         await api.migrate();

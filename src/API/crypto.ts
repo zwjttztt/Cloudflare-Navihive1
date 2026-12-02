@@ -643,21 +643,81 @@ export async function decryptSecret(cipher: string, src: SecretSource): Promise<
  * 只解一层的话用户看到的仍是一串乱码，还得手动重填。这里循环解到不再是密文为止。
  * 正常值第一次循环就结束，多出来的开销只有一个字段几次 PBKDF2。
  */
+/**
+ * 详细解密结果：把「本来就是空串」和「解不开」分开（审计 P2-5）。
+ *
+ * 老接口 `decryptSecretDeep` 在两条路上都回 `""`，调用方无从区分 —— 换了 AUTH_SECRET
+ * 之后库里密文解不开，界面显示空密码，用户一保存就把原凭据永久覆盖。
+ * 新接口只给**服务端写入闸门**用：解密失败时 `ok: false`，并带一个不含密文的 reason。
+ * 界面链路继续用老接口（保持 API 形状不变），由写入闸门拦下那次危险的清空。
+ */
+export interface DecryptDetailed {
+    ok: boolean;
+    value: string;
+    reason: "empty" | "failed" | "ok";
+}
+
+export async function decryptSecretDetailed(
+    cipher: string,
+    src: SecretSource
+): Promise<DecryptDetailed> {
+    if (!cipher) return { ok: true, value: "", reason: "empty" };
+    if (!isEncrypted(cipher)) return { ok: true, value: cipher, reason: "ok" };
+    const parsed = parseEnc(cipher);
+    if (!parsed) return { ok: false, value: "", reason: "failed" };
+    const raw = b64urlDecode(parsed.payload);
+    const ring = resolveKeyring(src);
+    const head = isSaltedKeyId(parsed.keyId) ? SALT_LEN : 0;
+    if (raw.length <= head + 12) return { ok: false, value: "", reason: "failed" };
+    const salt = head ? raw.subarray(0, head) : undefined;
+    const iv = raw.subarray(head, head + 12);
+    const ct = raw.subarray(head + 12);
+    for (const id of [parsed.keyId, ...ring.ids.filter(x => x !== parsed.keyId)]) {
+        const keySalt = isSaltedKeyId(id) ? salt : undefined;
+        if (isSaltedKeyId(id) && !keySalt) continue;
+        const key = await ring.keyFor(id, keySalt);
+        if (!key) continue;
+        try {
+            return {
+                ok: true,
+                value: dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct)),
+                reason: "ok",
+            };
+        } catch {
+            // 这把钥匙不对，换下一把
+        }
+    }
+    return { ok: false, value: "", reason: "failed" };
+}
+
+/** 库里的密文在**当前密钥环**下还能不能解开。用于写前的「不许空串盖掉解不开的旧凭据」闸门。 */
+export async function isStoredSecretDecryptable(stored: string, src: SecretSource): Promise<boolean> {
+    if (!stored || !isEncrypted(stored)) return true; // 空值 / 历史明文：没有可丢失的密文
+    return (await decryptSecretDetailed(stored, src)).ok;
+}
+
+export async function decryptSecretDeepDetailed(
+    stored: string,
+    src: SecretSource,
+    maxDepth = 3
+): Promise<DecryptDetailed> {
+    let value = stored;
+    for (let i = 0; i < maxDepth && isEncrypted(value); i++) {
+        const next = await decryptSecretDetailed(value, src);
+        if (!next.ok) return next;
+        if (next.value === "") return { ok: true, value: "", reason: "empty" };
+        if (next.value === value) break;
+        value = next.value;
+    }
+    return { ok: true, value, reason: value ? "ok" : "empty" };
+}
+
 export async function decryptSecretDeep(
     stored: string,
     src: SecretSource,
     maxDepth = 3
 ): Promise<string> {
-    let value = stored;
-    for (let i = 0; i < maxDepth && isEncrypted(value); i++) {
-        const next = await decryptSecret(value, src);
-        // 解不开（换了密钥等）时 decryptSecret 返回 ""。这时必须回空而不是
-        // 回密文：密文回填进密码框再保存一次就会被加密第二层，越修越糟
-        if (!next) return "";
-        if (next === value) break;
-        value = next;
-    }
-    return value;
+    return (await decryptSecretDeepDetailed(stored, src, maxDepth)).value;
 }
 
 // PBKDF2 派生一次 5 万次迭代。首屏要把每个站点的密码都解一遍，逐个派生同一个密钥

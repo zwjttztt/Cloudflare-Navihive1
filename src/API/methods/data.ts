@@ -7,7 +7,8 @@
 
 import type { NavigationAPI } from "../http";
 import { isAuthConfigKey, isEncryptedConfigKey, isPrivateUserConfigKey } from "../configGuards";
-import { decryptSecretDeep, encryptSecret } from "../crypto";
+import { encryptSecret } from "../crypto";
+import { canClearStoredSecret, readSecretForDisplay } from "./secretRead";
 import { BootstrapData, Config, Group, Site, SiteBatchDeleteResult, SiteOrderUpdateResult } from "../types";
 import type { D1PreparedStatement } from "../schema";
 import { chunkByParamBudget } from "../d1Limits";
@@ -176,7 +177,7 @@ export const dataImpl: DataApi = {
             // 否则刷新后前端拿到的是 enc$... 密文，回填进密码框，用户再保存一次就变成
             // 「密文的密文」（测试连接也就永远认证失败，备份也永远解不开）
             configs[row.key] = isEncryptedConfigKey(row.key)
-                ? await decryptSecretDeep(row.value, this.keyring)
+                ? await readSecretForDisplay(row.value, this.keyring, `config:${row.key}`)
                 : row.value;
         }
 
@@ -352,7 +353,10 @@ export const dataImpl: DataApi = {
     decryptSitePassword: async function (this: NavigationAPI, site: Site): Promise<Site> {
         if (!site || !site.password) return site;
         // 用 Deep 版：已被套成多重加密的历史脏值也能解回明文（首屏拿到密文再保存就会套一层）
-        return { ...site, password: await decryptSecretDeep(site.password, this.keyring) };
+        return {
+            ...site,
+            password: await readSecretForDisplay(site.password, this.keyring, `site:${site.id}:password`),
+        };
     },
     decryptSitePasswords: async function (this: NavigationAPI, sites: Site[]): Promise<Site[]> {
         return Promise.all(sites.map(site => this.decryptSitePassword(site)));
@@ -465,6 +469,24 @@ export const dataImpl: DataApi = {
         }
 
         if (site.password !== undefined) {
+            // P2-5：空密码可能是「换了密钥解不开 → 界面显示空」的回传，不是用户真要清空。
+            // 旧密文还在且解不开时拒绝覆盖（日志只记 site id，不记密文）。
+            if (site.password === "") {
+                const existing = await this.db
+                    .prepare(`SELECT password FROM sites WHERE id = ?${this.scopeSql(true)}`)
+                    .bind(...this.scopeParams([id]))
+                    .first<{ password: string }>();
+                if (
+                    !(await canClearStoredSecret(
+                        existing?.password,
+                        this.keyring,
+                        `site:${id}:password`,
+                        "write"
+                    ))
+                ) {
+                    return null;
+                }
+            }
             updates.push("password = ?");
             // 站点登录凭据落库即加密（读出来时解密），D1 导出/备份泄露也解不出明文
             params.push(await encryptSecret(site.password, this.keyring));

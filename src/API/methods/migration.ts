@@ -124,6 +124,12 @@ import { migrationFailedEvent } from "../../../shared/failureEvents";
 export const SCHEMA_VERSION = "30";
 /** 版本号存在 configs 里的键名 */
 export const SCHEMA_VERSION_KEY = "schema.version";
+/**
+ * 「最低兼容读者」：迁移成功后由**当前代码**写入自己的 MIGRATION_VERSION。
+ * 回滚到旧镜像时，旧代码读到比自己高的 minReader → 503，而不是拿旧结构去读新库。
+ * 审计 P2-12（2026-12-02）。
+ */
+export const SCHEMA_MIN_READER_KEY = "schema.minReader";
 /** 「已执行过的迁移步骤」集合存在 configs 里的键名（值是 JSON 字符串数组） */
 export const MIGRATION_STEPS_KEY = "schema.steps";
 /**
@@ -478,6 +484,21 @@ const SCHEMA_DELTA =
 export const MIGRATION_VERSION = SCHEMA_DELTA > 0 ? `${SCHEMA_VERSION}+${SCHEMA_DELTA}` : SCHEMA_VERSION;
 
 /**
+ * 版本串大小比较（"30" / "30+2" 两种形态）。
+ * 只在回滚闸里用：库里 minReader 比我高 → 拒绝服务。
+ */
+export function schemaVersionGreater(left: string | null, right: string): boolean {
+    if (!left) return false;
+    const parse = (v: string): [number, number] => {
+        const m = /^(\d+)(?:\+(\d+))?$/.exec(v.trim());
+        return m ? [Number(m[1]), Number(m[2] || 0)] : [0, 0];
+    };
+    const [aMajor, aDelta] = parse(left);
+    const [bMajor, bDelta] = parse(right);
+    return aMajor > bMajor || (aMajor === bMajor && aDelta > bDelta);
+}
+
+/**
  * 一次探测里补多少行索引（补的是「notes 里有、索引里没有」的那批）。
  * 与 link_count 的回填同款：分批是为了不把整库正文一次读进 Worker 内存。
  */
@@ -687,11 +708,15 @@ export interface MigrationApi {
     migrateIfNeeded(): Promise<void>;
     readSchemaVersion(): Promise<string | null>;
     writeSchemaVersion(version: string): Promise<void>;
+    /** 结构最低读者版本（新代码写，旧代码读；不匹配由 worker 入口拒绝服务） */
+    readSchemaMinReader(): Promise<string | null>;
+    writeSchemaMinReader(version: string): Promise<void>;
     /** 读「已执行过的迁移步骤」集合；读不到 / 解析不出来一律当空集合 */
     readMigrationSteps(): Promise<string[]>;
     /** 写回「已执行过的迁移步骤」集合（整份覆盖） */
     writeMigrationSteps(ids: string[]): Promise<void>;
-    runMigrations(): Promise<void>;
+    /** force=true：忽略「已执行步骤」清单，强制把全部步骤再跑一遍（缺列自愈用） */
+    runMigrations(force?: boolean): Promise<void>;
     createIndexes(): Promise<void>;
     migrateAccountSecurityColumns(): Promise<void>;
     /** user_sessions 补 device_id 列（2026-10-22） */
@@ -920,6 +945,32 @@ export const migrationImpl: MigrationApi = {
         return migrationState.promise;
     },
 
+    readSchemaMinReader: async function (this: NavigationAPI): Promise<string | null> {
+        try {
+            const row = await this.db
+                .prepare("SELECT value FROM configs WHERE key = ?")
+                .bind(SCHEMA_MIN_READER_KEY)
+                .first<{ value: string }>();
+            return typeof row?.value === "string" && row.value ? row.value : null;
+        } catch {
+            return null;
+        }
+    },
+    writeSchemaMinReader: async function (this: NavigationAPI, version: string): Promise<void> {
+        try {
+            await this.db
+                .prepare(
+                    `INSERT INTO configs (key, value, updated_at)
+                     VALUES (?, ?, CURRENT_TIMESTAMP)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`
+                )
+                .bind(SCHEMA_MIN_READER_KEY, version)
+                .run();
+        } catch (error) {
+            logger.error("写入最低读者版本失败:", { err: error, component: "migration" })
+        }
+    },
+
     migrateIfNeeded: async function (this: NavigationAPI ): Promise<void> {
         // 版本串读不到（库是空的、configs 表还没建、D1 抖动）一律按「需要迁移」处理：
         // 宁可多跑一次全量建表，也不能因为一次读失败就让站点缺表。
@@ -931,12 +982,18 @@ export const migrationImpl: MigrationApi = {
             // `dbReadyOverride ?? migrationState.ready`。实例那一份只管本请求，
             // 决定「后续请求怎么判」的模块级 ready 必须一起置上 ——
             // 漏了它，冷启动后第二个请求起又退回「未就绪」，也就是这次要修的那个 bug。
+            // 老库里没有 minReader：补写上，否则回滚保护直到下次结构变化才生效
+            if ((await this.readSchemaMinReader()) === null) {
+                await this.writeSchemaMinReader(MIGRATION_VERSION);
+            }
             this.dbReady = true;
             migrationState.ready = true;
             return;
         }
         await this.runMigrations();
         await this.writeSchemaVersion(MIGRATION_VERSION);
+        // minReader 与 version 一起落库：回滚到旧镜像时旧代码看得见这道闸
+        await this.writeSchemaMinReader(MIGRATION_VERSION);
         // 全量迁移里那两个步骤也会点 ftsReady，但它们点的是「步骤跑成功了」，
         // 不是「索引现在是齐的」。这里统一再探一次，让两条路径的判据一致。
         await ensureNotesFtsReady(this);
@@ -1029,8 +1086,9 @@ export const migrationImpl: MigrationApi = {
      * 「这一步花了多久、为什么没过」—— 迁移失败时现场只有一行 logger.error，
      * 事后想知道是哪一步、卡多久、什么原因，只能翻日志平台。
      */
-    runMigrations: async function (this: NavigationAPI ): Promise<void> {
-        const done = new Set(await this.readMigrationSteps());
+    runMigrations: async function (this: NavigationAPI, force = false): Promise<void> {
+        // force 时**不读**已完成清单：那份清单本身可能就是错的（步骤记成已做，列却没补上）
+        const done = new Set(force ? [] : await this.readMigrationSteps());
         const failed: string[] = [];
         const log: MigrationLogEntry[] = [];
         for (const step of MIGRATION_STEPS) {
@@ -1861,9 +1919,17 @@ export const migrationImpl: MigrationApi = {
             if (!/no such (column|table)/i.test(message)) {
                 throw error;
             }
-            logger.warn("检测到数据库结构异常，重新执行迁移后重试:", { err: message, component: "migration" })
+            logger.warn("检测到数据库结构异常，强制全量重跑迁移后重试:", { err: message, component: "migration" })
+            // 审计 P2-13：迁移版本对得上时 migrate() 是快路径，不会重跑任何步骤 ——
+            // 「步骤记了已完成、列其实没补上」的半截迁移会永远卡在 500。
+            // 这里直接走**强制全量**：忽略步骤清单，所有 DDL 都是幂等的，代价只在出错时付一次。
             migrationState.promise = null;
-            await this.migrate();
+            await this.runMigrations(true);
+            await ensureNotesFtsReady(this);
+            // 补上可能缺失的 minReader，保持与 migrate() 全量路径一致的回滚保护
+            if ((await this.readSchemaMinReader()) === null) {
+                await this.writeSchemaMinReader(MIGRATION_VERSION);
+            }
             return await run();
         }
     },

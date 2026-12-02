@@ -7,7 +7,8 @@
 
 import type { NavigationAPI } from "../http";
 import { isAuthConfigKey, isEncryptedConfigKey, isPerUserAppearanceKey, isPrivateUserConfigKey, isUserScopedConfigKey } from "../configGuards";
-import { decryptSecretDeep, encryptSecret } from "../crypto";
+import { encryptSecret } from "../crypto";
+import { canClearStoredSecret, readSecretForDisplay } from "./secretRead";
 import { D1PreparedStatement } from "../schema";
 import { Config } from "../types";
 import { logger } from "../../../shared/logger";
@@ -53,6 +54,38 @@ export interface ConfigApi {
     pingDb(): Promise<boolean>;
 }
 
+/** 取库中**原始**（未解密）的敏感值，用于写前判断「这是不是一把解不开的旧密文」 */
+async function readStoredSecret(
+    api: NavigationAPI,
+    key: string,
+    uid: number | null
+): Promise<string | null> {
+    const row =
+        uid === null
+            ? await api.db.prepare("SELECT value FROM configs WHERE key = ?").bind(key).first<{ value: string }>()
+            : await api.db
+                  .prepare("SELECT value FROM user_configs WHERE user_id = ? AND key = ?")
+                  .bind(uid, key)
+                  .first<{ value: string }>();
+    return row?.value ?? null;
+}
+
+/** 空串写入 / 删除前的一道闸：库里那把密文解不开就不许覆盖 */
+async function guardSecretClear(
+    api: NavigationAPI,
+    key: string,
+    uid: number | null,
+    action: "write" | "delete"
+): Promise<boolean> {
+    if (!isEncryptedConfigKey(key)) return true;
+    return canClearStoredSecret(
+        await readStoredSecret(api, key, uid),
+        api.keyring,
+        `config:${key}`,
+        action
+    );
+}
+
 export const configImpl: ConfigApi = {
 
     // 配置相关API
@@ -74,7 +107,7 @@ export const configImpl: ConfigApi = {
         const decoded = await Promise.all(
             rows.map(async (config) => {
                 const value = isEncryptedConfigKey(config.key)
-                    ? await decryptSecretDeep(config.value, this.keyring)
+                    ? await readSecretForDisplay(config.value, this.keyring, `config:${config.key}`)
                     : config.value;
                 return [config.key, value] as [string, string];
             })
@@ -104,7 +137,7 @@ export const configImpl: ConfigApi = {
             const decoded = await Promise.all(
                 rows.map(async (row) => {
                     const value = isEncryptedConfigKey(row.key)
-                        ? await decryptSecretDeep(row.value, this.keyring)
+                        ? await readSecretForDisplay(row.value, this.keyring, `user_config:${userId}:${row.key}`)
                         : row.value;
                     return [row.key, value] as [string, string];
                 })
@@ -124,13 +157,14 @@ export const configImpl: ConfigApi = {
                 .first<{ value: string }>();
             if (!row) return null;
             return isEncryptedConfigKey(key)
-                ? await decryptSecretDeep(row.value, this.keyring)
+                ? await readSecretForDisplay(row.value, this.keyring, `user_config:${userId}:${key}`)
                 : row.value;
         } catch {
             return null;
         }
     },
     setUserConfig: async function (this: NavigationAPI, userId: number, key: string, value: string): Promise<boolean> {
+        if (value === "" && !(await guardSecretClear(this, key, userId, "write"))) return false;
         try {
             const stored = isEncryptedConfigKey(key)
                 ? await encryptSecret(value, this.keyring)
@@ -151,6 +185,7 @@ export const configImpl: ConfigApi = {
         }
     },
     deleteUserConfig: async function (this: NavigationAPI, userId: number, key: string): Promise<boolean> {
+        if (!(await guardSecretClear(this, key, userId, "delete"))) return false;
         try {
             const result = await this.db
                 .prepare("DELETE FROM user_configs WHERE user_id = ? AND key = ?")
@@ -195,7 +230,7 @@ export const configImpl: ConfigApi = {
         if (!result) return null;
         // webdav.password / webdav.backupPassword 落库前已加密，读取时解密还原
         if (isEncryptedConfigKey(key)) {
-            return await decryptSecretDeep(result.value, this.keyring);
+            return await readSecretForDisplay(result.value, this.keyring, `config:${key}`);
         }
         return result.value;
     },
@@ -224,6 +259,9 @@ export const configImpl: ConfigApi = {
             return false;
         }
         const uid = await this.scopeFor(key);
+        // P2-5：空串可能是「解密失败后界面回传的空密码框」，不是用户真的要清空。
+        // 库里的旧密文如果当前密钥环解不开，拒绝覆盖（日志只记键名）。
+        if (value === "" && !(await guardSecretClear(this, key, uid, "write"))) return false;
         if (uid !== null) return this.setUserConfig(uid, key, value);
 
         try {
@@ -348,6 +386,8 @@ export const configImpl: ConfigApi = {
             const shared: [string, string][] = [];
             for (const [key, value] of list) {
                 const uid = await this.scopeFor(key);
+                // P2-5：批写里的空串同样可能是「解不开 → 界面显示空」的回传
+                if (value === "" && !(await guardSecretClear(this, key, uid, "write"))) return false;
                 if (uid !== null) mine.push({ key, value, uid });
                 else shared.push([key, value]);
             }
@@ -402,6 +442,7 @@ export const configImpl: ConfigApi = {
         }
         const uid = await this.scopeFor(key);
         if (uid !== null) return this.deleteUserConfig(uid, key);
+        if (!(await guardSecretClear(this, key, null, "delete"))) return false;
 
         const result = await this.db.prepare("DELETE FROM configs WHERE key = ?").bind(key).run();
 

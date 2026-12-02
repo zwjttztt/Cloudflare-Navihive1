@@ -9,7 +9,12 @@ import assert from "node:assert/strict";
 
 import { NavigationAPI } from "../src/API/navigationApi";
 import { resetMigrationCacheForTests } from "../src/API/methods/internals";
-import { SCHEMA_VERSION, SCHEMA_VERSION_KEY } from "../src/API/methods/migration";
+import {
+    SCHEMA_VERSION,
+    SCHEMA_VERSION_KEY,
+    SCHEMA_MIN_READER_KEY,
+    schemaVersionGreater,
+} from "../src/API/methods/migration";
 
 /** 什么都放行、只数语句条数的替身：迁移里大量语句靠 try/catch 兜，不需要真的建出表 */
 class CountingD1 {
@@ -95,6 +100,8 @@ test("第二次冷启动（版本号对得上）：一条建表/补列语句都�
     resetMigrationCacheForTests();
     const db = new CountingD1();
     db.configs.set(SCHEMA_VERSION_KEY, SCHEMA_VERSION);
+    // 新代码全量迁移时会同时写 minReader；这条用例模拟「已经被新代码迁移过的库」
+    db.configs.set(SCHEMA_MIN_READER_KEY, SCHEMA_VERSION);
     const api = apiWith(db);
 
     await api.migrate();
@@ -114,8 +121,8 @@ test("第二次冷启动（版本号对得上）：一条建表/补列语句都�
         `版本对得上时不该再发建表/补列/建索引语句，实际发了：\n  ${writes.join("\n  ")}`
     );
     assert.ok(
-        db.statements.length <= 3,
-        `快路径只允许「读版本 + 探索引」这三条读查询，实际发了 ${db.statements.length} 条：\n  ${db.statements.join("\n  ")}`
+        db.statements.length <= 4,
+        `快路径只允许「读版本 + 读 minReader + 探索引」这四条读查询，实际发了 ${db.statements.length} 条：\n  ${db.statements.join("\n  ")}`
     );
     assert.match(db.statements[0], /SELECT value FROM configs/);
     assert.equal(api.dbReady, true, "跳过迁移也要把 dbReady 置上（否则鉴权会一直 fail-open）");
@@ -143,4 +150,60 @@ test("同一个 isolate 内多次调用只跑一次（并发请求共享同一�
 
     await api.migrate();
     assert.equal(db.statements.length, afterFirst, "第二次起不该再多发语句");
+});
+
+test("minReader：全量迁移收尾会写入当前版本（回滚闸的数据来源）", async () => {
+    resetMigrationCacheForTests();
+    const db = new CountingD1();
+    const api = apiWith(db);
+    await api.migrate();
+    assert.equal(
+        db.configs.get(SCHEMA_MIN_READER_KEY),
+        SCHEMA_VERSION,
+        "没有 minReader，旧镜像回滚时就无从发现自己读不了新库"
+    );
+});
+
+test("快路径会补齐老库缺失的 minReader（只一次）", async () => {
+    resetMigrationCacheForTests();
+    const db = new CountingD1();
+    db.configs.set(SCHEMA_VERSION_KEY, SCHEMA_VERSION);
+    await apiWith(db).migrate();
+    assert.equal(db.configs.get(SCHEMA_MIN_READER_KEY), SCHEMA_VERSION);
+
+    resetMigrationCacheForTests();
+    const before = db.statements.length;
+    await apiWith(db).migrate();
+    const writes = db.statements.slice(before).filter(s =>
+        /^(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|REPLACE)\b/i.test(s)
+    );
+    assert.deepEqual(writes, [], "补齐过之后快路径不该再有写语句");
+});
+
+test("schemaVersionGreater：只拦「库要求比我新」，同版本 / 老库都放行", () => {
+    assert.equal(schemaVersionGreater("31", "30"), true);
+    assert.equal(schemaVersionGreater("30+2", "30"), true);
+    assert.equal(schemaVersionGreater("30", "30"), false);
+    assert.equal(schemaVersionGreater("29", "30"), false);
+    assert.equal(schemaVersionGreater(null, "30"), false);
+    assert.equal(schemaVersionGreater("bad", "30"), false, "脏值不该把站点锁死");
+});
+
+test("P2-13：缺列时 withSchemaRetry 强制全量重跑，不再被版本号骗过去", async () => {
+    resetMigrationCacheForTests();
+    const db = new CountingD1();
+    const api = apiWith(db);
+    const forces: boolean[] = [];
+    api.runMigrations = async (force = false) => {
+        forces.push(force);
+    };
+    let calls = 0;
+    const value = await api.withSchemaRetry(async () => {
+        calls += 1;
+        if (calls === 1) throw new Error("no such column: schema_test");
+        return "ok";
+    });
+
+    assert.equal(value, "ok");
+    assert.deepEqual(forces, [true], "必须走 force=true，否则快路径会跳过补列");
 });
