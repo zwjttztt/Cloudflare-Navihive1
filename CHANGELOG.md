@@ -12,6 +12,39 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-03 · v39.7.0（依赖批 + 版本源收敛 + MUI 脚注回归）
+
+**要点**：把依赖维护批真正落地，同时修掉 MUI 9.6 暴露的脚注撤销回归；CI 的 Node 版本
+不再四处手写，统一以 `.nvmrc` 为源。
+
+### 依赖
+- **MUI 9.5 → 9.6**。升级后 `tests/notes.dom.test.tsx:248`「脚注引用再点一次全撤」失败：
+  菜单关闭时 MUI 会抢一次焦点，`insertFootnoteRef` 里的 `el.focus()` 又把 CodeMirror 拉回
+  「从 DOM 读选区」，刚写回的 caret 被冲掉，第二次点按被判成新插入。
+  修法：菜单项加 `onMouseDown preventDefault` 保住编辑器选区；`writeBack` 里不再抢焦点
+  （菜单关闭时 FocusTrap 本来就会还给锚点）。理由写在 `useEditorTools.ts` 注释里。
+- **lockfile 在 semver 范围内前进**：CodeMirror 全家桶、Vite 8.3.4、Wrangler、ESLint、
+  React 补丁等；`package.json` 范围多数未动，以 lock 为准。
+- **mermaid 钉 12.1.0**：12.4 的发布包丢了类型声明，`tsc` 直接 `TS7016`。
+- **rolldown 钉 1.2.13**（`overrides`）：1.2.19 会把 runtime 提成第 9 个首屏 JS 块，
+  预算用例红；钉回后首屏恢复 8 块，`check:budget` 37/37。
+- 剩余**大版本**不升：`@types/node` 26、`jsdom` 31、`markdown-it` 15、`typescript` 7；
+  `katex` / `undici` / `wrangler` 三个补丁项留到下一轮。
+
+### 工程 / CI
+- `.nvmrc` 22 → 22.22.2；`ci.yml`、`deploy.yml`、`prod-smoke.yml`、`visual-regression.yml`
+  的 `node-version: 22` 全部改 `node-version-file: .nvmrc`；`.gitattributes` 给 `.nvmrc` 钉 LF。
+- `tests/clientSurface.test.ts` 补 `vault` 域（之前漏登记，演示模式可能静默少方法）。
+- `tests/toolchainPin.test.ts` 支持 `node-version-file: .nvmrc`，并补「不一致要红」用例。
+- `README` Material UI 徽章 9.5 → 9.6。
+- Dockerfile 注释说明「Node 主版本以 .nvmrc/engines 为源，runtime 仍由 digest 钉死」。
+
+### 门禁
+`tsc` / `lint`（0 error，26 存量 warning）/ 单测 **4410 pass + 1 skip**（`TZ=UTC` 同样）/
+`build` / `check:budget` 37/37 / `brand` / `strict-idx` / `smoke` /
+`audit:a11y` 0 / `audit:contrast` 0 / `audit:visual` 27/27 /
+`check:coverage` 两层通过。
+
 ## 2026-12-02 · v39.6.2（无障碍审计等待条件加固）
 
 CI 在 `audit:a11y` 的「抽屉段：记事本入口找不到（no-entry）」处红了一次，本地连跑三次都通过。

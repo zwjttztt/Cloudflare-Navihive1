@@ -100,7 +100,7 @@ jobs:
       # 仍然晚于密钥扫描，所以「扫描范围 = 提交进来的文件」这条不变量没被破坏。
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'npm'
 
       # 仓库已提交 package-lock.json，用 ci 保证依赖树与锁定版本完全一致。
@@ -157,7 +157,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'npm'
 
       # 同 lint_and_types：ci 保依赖树与锁定版本一致；不加 --legacy-peer-deps（那会静默跳过
@@ -193,7 +193,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'npm'
 
       # 同 lint_and_types（ci 保依赖树一致 / 不加 --legacy-peer-deps）。
@@ -226,7 +226,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'npm'
 
       # 同 lint_and_types（ci 保依赖树一致 / 不加 --legacy-peer-deps）。

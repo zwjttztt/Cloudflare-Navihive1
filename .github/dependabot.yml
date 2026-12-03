@@ -7,7 +7,8 @@ updates:
     schedule:
       interval: "weekly"
     # 依赖树很大（MUI/Vite 全家桶），把噪音压一压：
-    # 只开安全相关的 PR + 最多同时 5 个，避免每天被一堆 minor 更新刷屏
+    # 没有 allow 过滤 —— 每周的常规版本更新（含 minor/patch）与安全更新都会开 PR，
+    # 但最多同时 5 个，避免每天被一堆更新刷屏
     open-pull-requests-limit: 5
     labels:
       - "dependencies"

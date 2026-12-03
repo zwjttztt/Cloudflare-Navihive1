@@ -327,7 +327,15 @@ export function useEditorTools(
         const writeBack = (next: string, caret: number, selEnd = caret) => {
             el.value = next;
             el.setSelectionRange(caret, selEnd);
-            el.focus();
+            // ⚠️ 这里**不能**再调 el.focus()（2026-11-09，MUI 9.6 升级后脚注「再点一次撤销」失效）：
+            // 这条链路是从「链接与引用」下拉里触发的，菜单此时还没关、焦点在菜单里；
+            // 强行把焦点抢回编辑器会让 CodeMirror 立刻按「重新获得焦点」走一遍
+            // 从 DOM 读选区 → 这时代码刚被改过（正文里那段换成了 [^n]、文末又加了定义），
+            // DOM 里记的还是**改动前**的 range，读回来就把刚写回的 caret 冲掉
+            // （jsdom 里 DOM 没有真实 range，直接归零）。caretAfter 一旦丢了，
+            // 用户第二次点「脚注」就被判成「一次新的插入」，于是在开头又插一条。
+            // 菜单关闭时 MUI 的 FocusTrap 会把焦点还给锚点按钮（见 Unstable_TrapFocus
+            // 的 nodeToRestore.focus()），所以这里本来也抢不过它 —— 只写回选区即可。
             setDraft(d => (d ? { ...d, content: next } : d));
         };
 

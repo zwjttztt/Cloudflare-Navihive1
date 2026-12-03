@@ -5,7 +5,7 @@
 ![NaviHive](https://img.shields.io/badge/NaviHive-导航站_+_记事本-blue)
 ![React](https://img.shields.io/badge/React-19.3-61dafb)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178c6)
-![Material UI](https://img.shields.io/badge/Material_UI-9.5-0081cb)
+![Material UI](https://img.shields.io/badge/Material_UI-9.6-0081cb)
 ![Cloudflare](https://img.shields.io/badge/Cloudflare-Workers_+_D1-f38020)
 ![Docker](https://img.shields.io/badge/Docker-selfhost-2496ed)
 

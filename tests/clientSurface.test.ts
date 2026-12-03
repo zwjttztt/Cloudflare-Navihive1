@@ -1,5 +1,5 @@
 // 前端 API 表面覆盖：src/API/client.ts 原本是一个 1530 行 / 90 个方法的类，
-// 现在拆成「传输核心 + ./clientMethods/*.ts 四个域」，由 client.ts 末尾的
+// 现在拆成「传输核心 + ./clientMethods/*.ts 五个域」，由 client.ts 末尾的
 // Object.assign 混回原型。
 //
 // 与 tests/apiSurface.test.ts（盯服务端 NavigationAPI）同形，但多钉一条：
@@ -24,6 +24,7 @@ import { authImpl } from "../src/API/clientMethods/auth";
 import { notesImpl } from "../src/API/clientMethods/notes";
 import { sitesImpl } from "../src/API/clientMethods/sites";
 import { systemImpl } from "../src/API/clientMethods/system";
+import { vaultImpl } from "../src/API/clientMethods/vault";
 import type { ClientThis } from "../src/API/transport";
 
 /** 域实现清单。新增域时**必须**在这里加一行，否则这个测试会漏掉它。 */
@@ -32,6 +33,7 @@ const IMPLS: Array<[string, object]> = [
     ["notes", notesImpl],
     ["sites", sitesImpl],
     ["system", systemImpl],
+    ["vault", vaultImpl],
 ];
 
 /** 留在 client.ts 类里的传输核心 */
@@ -45,7 +47,9 @@ const CORE_METHODS = [
 ];
 
 /** 拆分时搬走的方法数，用来兜底「整批没混进去」这种大面积回退 */
-const MOVED_METHOD_COUNT = 90;
+// 拆分当时是 90 个；此后各域陆续新增（vault 域 5 个），当前实测合计 109。
+// 这里是**下限**：只许跟着方法总数一起涨，跌下来就说明有方法在搬运/重构中丢了。
+const MOVED_METHOD_COUNT = 109;
 
 /** 原型上（含继承链）值为函数、且不是构造器的自有成员 */
 function methodNames(proto: object): string[] {

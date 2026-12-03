@@ -20,8 +20,14 @@
 # 手册：  deploy/selfhost.md 第四节 B
 
 # ---------- 构建阶段 ----------
-# ⚠️ node 版本与 .nvmrc / ci.yml 保持一致（均为 22），改一处需同步三处，
-# 否则 node:sqlite 等行为差异会在 CI 验不到、本地与镜像跑出不同结果。
+# ⚠️ 版本源分两层，别混为一谈：
+#    ① **Node 主版本以 .nvmrc / package.json 的 engines.node 为源** —— CI、deploy、
+#       prod-smoke、visual-regression 四个 workflow 的 setup-node 都读 .nvmrc，
+#       仓库里没有第二处字面量版本。升级 Node 大版本 = 改 .nvmrc + engines。
+#    ② **镜像侧的 Node 由下面的 digest 钉死**，tag（22-slim）只是给人读的标签。
+#       所以「升级 Node」不只是改 .nvmrc：还要同时换 digest、并验证 runtime 真的能跑
+#       （node:sqlite 这类行为差异只会在镜像里暴露，CI 那台 runner 验不到）。
+#       换 digest 后必须重跑 `npm run ci`，并核一遍 .nvmrc / engines 是否仍是同一档。
 # ⚠️ 基础镜像固定到 **digest**（2026-11-04，审查项 R18「供应链固定」）。
 #    tag 会被上游重新推送（同一个 `22-slim` 某天指向另一份内容），digest 是内容的哈希，
 #    改不了内容就换不掉 digest。所以两处 FROM 都写成「tag@sha256:…」：tag 留着给人读，
@@ -34,9 +40,9 @@
 #      ②③④ 都核对了 sha256(响应体) == 响应头 Docker-Content-Digest，内容自校验通过。
 #    ⚠️ 换 digest 的姿势：先 `docker buildx imagetools inspect node:22-slim` 或
 #      `docker pull node:22-slim` 从自己机器上解析（本机开发环境的出网策略会挡
-#      registry API，别照抄注释里的旧值），改完必须同步 .nvmrc / ci.yml 的 22 这一档，
-#      再跑一遍 `npm run ci`。tests/supplyChainPinning.test.ts 盯着「这里的 FROM 必须带
-#      @sha256:」，漏了直接红。
+#      registry API，别照抄注释里的旧值），解析出的实际 Node 小版本应与 .nvmrc 对得上，
+#      对不上就先决定以哪边为准（.nvmrc/engines 是版本源，镜像跟随它），再跑一遍 `npm run ci`。
+#      tests/supplyChainPinning.test.ts 盯着「这里的 FROM 必须带 @sha256:」，漏了直接红。
 FROM node:22-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da AS builder
 
 WORKDIR /app

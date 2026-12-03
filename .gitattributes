@@ -10,3 +10,9 @@ Dockerfile text eol=lf
 .dockerignore text eol=lf
 docker-compose.yml text eol=lf
 .env.example text eol=lf
+
+# .nvmrc 是**被程序读**的版本源：各 workflow 的 setup-node 用它决定 Node 版本，
+# 本机 nvm 也直接读它。CRLF 在这两处虽然都能被 trim 掉（setup-node 对内容 trim、
+# nvm 也会去尾部空白），但一行「版本号」文本没有任何理由带 CR —— 钉住 LF，
+# 免得以后有人换个解析方式（自己 grep/sed 取值）就被 \r 坑一次。
+.nvmrc text eol=lf

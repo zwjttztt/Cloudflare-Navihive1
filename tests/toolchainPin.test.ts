@@ -16,6 +16,13 @@
 //    ⚠️ 判据是「彼此一致」，不是「都等于 22」：把当前值写死，将来真升版本时这条守卫
 //    就从护栏变成绊脚石，而那时最省事的处理是把它删掉 —— 那才是最坏的结果。
 //
+//    2026-11-09 第三次收口：ci.yml 里已经**没有**字面量 `node-version` 了 ——
+//    四处 setup-node 统一改成 `node-version-file: .nvmrc`（版本源只剩 .nvmrc 一处）。
+//    于是这里也认 `node-version-file`，但只认 `.nvmrc`：值取 .nvmrc 的内容，
+//    与字面量走同一套比对。指向别的文件（package.json / .node-version / mise.toml…）
+//    一律按「不可解析」fail-closed —— 本文件没有那些格式的解析器，装作看得懂
+//    比直接红更危险（那样 CI 换了版本源，守卫还会绿）。
+//
 // 2. 装上的 typescript 必须落在 typescript-eslint 声明的 peer 区间内。
 //    现在这个区间是 `>=4.8.4 <6.1.0`，也就是说 **TypeScript 7 还进不来**：
 //      - typescript-eslint 8.71.0 **以及** canary 8.71.1-alpha.8 都还是 <6.1.0；
@@ -110,14 +117,32 @@ export interface NodeVersionPin {
 }
 
 /**
- * 取出 CI 配置里**全部** `node-version:` 的值（按出现顺序保留重复）。
+ * 取出 CI 配置里**全部** Node 版本声明（按出现顺序保留重复）。
+ *
+ * 认两种写法：
+ *   - `node-version: 22` —— 值按**原始字符串**留下（`22` / `22.x` / `lts/*` 都照抄），
+ *     主版本由调用方再解析：在这里就归一化会把「有个 job 写成了 lts/*」这种走偏洗成看不见。
+ *   - `node-version-file: .nvmrc` —— 值是**文件名**，版本得从文件内容里拿，所以
+ *     由调用方把 .nvmrc 的内容传进来（`nvmrc` 参数，原样传，这里自己 trim）。
+ *     传不进来就留空串：空串算不出主版本 → 走 fail-closed，不会绿。
+ *     指向别的文件名时把这个文件名本身留下（它不以数字开头，同样 fail-closed）——
+ *     本文件没有 package.json / .node-version / mise.toml 的解析器，
+ *     「看不懂就当没看见」会让守卫在换版本源之后继续绿，那比红更糟。
  *
  * 只认「冒号后面紧跟一个值」的写法：注释里提到 node-version 但后面没跟值的不算。
- * 值一律按**原始字符串**留下（`22` / `22.x` / `lts/*` 都照抄），主版本由调用方再解析 ——
- * 在这里就归一化会把「有个 job 写成了 lts/*」这种走偏洗成看不见。
  */
-export function nodeVersionsIn(ci: string): string[] {
-    return [...ci.matchAll(/node-version:\s*["']?([^\s"'#]+)/g)].map(m => m[1] ?? "");
+export function nodeVersionsIn(ci: string, nvmrc?: string): string[] {
+    const re = /(node-version-file|node-version):\s*["']?([^\s"'#]+)/g;
+    const versions: string[] = [];
+    for (const m of ci.matchAll(re)) {
+        const [, key, value = ""] = m;
+        if (key === "node-version-file") {
+            versions.push(value === ".nvmrc" ? (nvmrc ?? "").trim() : value);
+        } else {
+            versions.push(value);
+        }
+    }
+    return versions;
 }
 
 /**
@@ -135,8 +160,8 @@ export function nodeVersionsIn(ci: string): string[] {
  * 「全一致」与「有一处不一致」两个方向。判据本身若只被真 CI 文件验证过，那它跟
  * 「一句没人验证过的注释」没有区别。
  */
-export function checkNodeVersionPin(ci: string, expectedMajor: string): NodeVersionPin {
-    const versions = nodeVersionsIn(ci);
+export function checkNodeVersionPin(ci: string, expectedMajor: string, nvmrc?: string): NodeVersionPin {
+    const versions = nodeVersionsIn(ci, nvmrc);
     const distinct = [...new Set(versions)];
 
     // 失败信息统一带上「收全了哪些值」：只报「不一致」的话，人还得回去自己数一遍。
@@ -149,18 +174,22 @@ export function checkNodeVersionPin(ci: string, expectedMajor: string): NodeVers
         ok: false,
         message:
             `${reason}\n` +
-            `  CI 里收集到的 node-version：${versions.length > 0 ? versions.join(" / ") : "（一处都没有）"}` +
+            `  CI 里收集到的版本值（node-version 字面量 / .nvmrc 内容）：${versions.length > 0 ? versions.join(" / ") : "（一处都没有）"}` +
             `｜去重后：${distinct.length > 0 ? distinct.join(" / ") : "（无）"}\n` +
             `  @types/node 的主版本：${expectedMajor}`,
     });
 
     if (versions.length === 0) {
-        return fail("CI 里一处 node-version 都没有 —— 取不到就没得比，不能当成通过");
+        return fail("CI 里一处 node-version / node-version-file 都没有 —— 取不到就没得比，不能当成通过");
     }
 
     const unparsable = distinct.filter(v => !/^\d+/.test(v));
     if (unparsable.length > 0) {
-        return fail(`有 node-version 不是以数字开头（${unparsable.join(" / ")}），算不出主版本`);
+        const shown = unparsable.map(v => (v === "" ? "（空）" : v)).join(" / ");
+        return fail(
+            `有取到的版本值不是以数字开头（${shown}），算不出主版本 —— ` +
+                `node-version-file 只认 .nvmrc（且调用方要把它的内容读进来）`
+        );
     }
 
     const majorOf = (value: string): string => value.match(/^\d+/)?.[0] ?? "";
@@ -196,6 +225,20 @@ function ciWithVersions(...values: string[]): string {
         .join("");
 }
 
+/** 同上，但写成 `node-version-file: <文件名>`（现在真 ci.yml 就是这种形状） */
+function ciWithVersionFile(...files: string[]): string {
+    return files
+        .map(
+            (f, i) =>
+                `  job_${i}:\n` +
+                `    steps:\n` +
+                `      - uses: actions/setup-node@v4\n` +
+                `        with:\n` +
+                `          node-version-file: ${f}\n`
+        )
+        .join("");
+}
+
 test("判据本身：四处一致算通过，有一处不一致要红并指出是哪个值", () => {
     // 方向一：四个 job 全是 22（就是现在 ci.yml 的形状）→ 通过
     const allSame = checkNodeVersionPin(ciWithVersions("22", "22", "22", "22"), "22");
@@ -219,11 +262,47 @@ test("判据本身：四处一致算通过，有一处不一致要红并指出�
     assert.equal(checkNodeVersionPin(ciWithVersions("lts/*"), "22").ok, false, "算不出主版本的值必须红");
 });
 
+test("判据本身：node-version-file: .nvmrc 也要真解析出 .nvmrc 的内容", () => {
+    const ci = ciWithVersionFile(".nvmrc", ".nvmrc", ".nvmrc", ".nvmrc");
+
+    // 方向一：把 .nvmrc 内容传进来 → 与 @types/node 主版本一致，通过
+    const ok = checkNodeVersionPin(ci, "22", "22.22.2\n");
+    assert.equal(ok.ok, true, `四处都指向 .nvmrc 且主版本一致，应当通过，实际：${ok.message}`);
+    assert.deepEqual(
+        ok.versions,
+        ["22.22.2", "22.22.2", "22.22.2", "22.22.2"],
+        ".nvmrc 的内容要顶替文件名参与比对（拼错内容就会红，而不是拿文件名当版本号）"
+    );
+    assert.deepEqual(ok.majors, ["22"]);
+
+    // 方向二：.nvmrc 的主版本与 @types/node 对不上 → 红（这才是这条守卫真正要抓的）
+    const wrongMajor = checkNodeVersionPin(ci, "22", "20.11.0");
+    assert.equal(wrongMajor.ok, false, ".nvmrc 写 20 而 @types/node 是 22，必须红");
+    assert.match(wrongMajor.message, /20\.11\.0/, `失败信息要摊开取到的值，实际：${wrongMajor.message}`);
+
+    // 方向三：引用了 .nvmrc 却没把内容传进来 → 空值算不出主版本，必须红（fail-closed）
+    assert.equal(
+        checkNodeVersionPin(ci, "22").ok,
+        false,
+        "只给了文件名、没给 .nvmrc 内容时不能绿 —— 那等于「守卫看不见版本」"
+    );
+
+    // 方向四：指向别的文件名 → 这里没有那个格式的解析器，同样必须红
+    assert.equal(
+        checkNodeVersionPin(ciWithVersionFile("package.json"), "22", "22.22.2").ok,
+        false,
+        "node-version-file 指向 package.json 时本文件解析不了，不能装作通过"
+    );
+});
+
 test("@types/node 的主版本要跟 CI 上跑的 Node 主版本一致", () => {
     const ci = readProjectFile(".github/workflows/ci.yml");
-    const result = checkNodeVersionPin(ci, installedVersion("@types/node").split(".")[0]);
+    // ci.yml 走的是 node-version-file: .nvmrc —— 版本要去 .nvmrc 里拿，
+    // 不把内容传进去就取不到值（然后 fail-closed 红，而不是绿）。
+    const nvmrc = readProjectFile(".nvmrc").trim();
+    const result = checkNodeVersionPin(ci, installedVersion("@types/node").split(".")[0], nvmrc);
 
-    assert.ok(result.versions.length > 0, "CI 里应写明 node-version");
+    assert.ok(result.versions.length > 0, "CI 里应有 node-version 或 node-version-file: .nvmrc");
     assert.ok(
         result.ok,
         `${result.message}\n` +

@@ -929,9 +929,17 @@ export function MarkdownToolbar({
                 anchorEl={linkAnchor}
                 onClose={() => setLinkAnchor(null)}
             >
+                {/* ⚠️ 这几个 MenuItem 都要 `onMouseDown` 的 preventDefault（2026-11-09，对齐上面
+                    工具按钮那套约定）：菜单项默认会在 mousedown 时把焦点从编辑器拿走，
+                    MUI 9.6 的焦点时序下编辑器的选区会跟着丢。链接 / 双链 / 嵌入 / 块引用 /
+                    脚注全都要读「当前选区」来决定插在哪、插什么（脚注还要靠 caret 判断
+                    「是不是连点第二次要撤销」），少了这层保护就会插到正文开头去。
+                    ⚠️ 光有这一行不够：菜单关闭时 MUI 仍会把焦点还给锚点按钮，所以插入回调里
+                    也**不能**自己 el.focus() 去抢（理由见 useEditorTools.insertFootnoteRef）。 */}
                 <MenuItem
                     data-link-op='external'
                     sx={menuRowSx}
+                    onMouseDown={e => e.preventDefault()}
                     onClick={() => {
                         onInsert("[", "](https://)", "链接文字");
                         setLinkAnchor(null);
@@ -947,6 +955,7 @@ export function MarkdownToolbar({
                 <MenuItem
                     data-link-op='wikilink'
                     sx={menuRowSx}
+                    onMouseDown={e => e.preventDefault()}
                     onClick={() => {
                         onInsertWikiLink();
                         setLinkAnchor(null);
@@ -957,6 +966,7 @@ export function MarkdownToolbar({
                 <MenuItem
                     data-link-op='embed'
                     sx={menuRowSx}
+                    onMouseDown={e => e.preventDefault()}
                     onClick={() => {
                         onInsertEmbed();
                         setLinkAnchor(null);
@@ -967,6 +977,7 @@ export function MarkdownToolbar({
                 <MenuItem
                     data-link-op='blockref'
                     sx={menuRowSx}
+                    onMouseDown={e => e.preventDefault()}
                     onClick={() => {
                         onInsertBlockRef();
                         setLinkAnchor(null);
@@ -984,6 +995,7 @@ export function MarkdownToolbar({
                     data-link-op='footnote'
                     data-tool='footnote-ref'
                     sx={menuRowSx}
+                    onMouseDown={e => e.preventDefault()}
                     onClick={() => {
                         onFootnoteRef();
                         setLinkAnchor(null);
