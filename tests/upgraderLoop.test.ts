@@ -36,6 +36,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -166,6 +167,8 @@ interface LoopOptions {
     rollbackRc?: number;
     /** 用哪个 shell 跑脚本（默认 bash；生产入口是 /bin/sh） */
     runnerShell?: string;
+    /** 应用写进 spool/request 的 JSON（默认 `{}`；P2-11 哈希握手用） */
+    request?: string;
 }
 
 /** 一次推演的结果（state.json 解析后的内容 + 调用流水） */
@@ -264,7 +267,7 @@ function runLoop(options: LoopOptions): LoopResult {
     const callLog = join(dir, "calls.log");
     writeFileSync(callLog, "");
     // 应用容器写下的请求文件：脚本看到它才会开始干活（否则一直等）
-    writeFileSync(join(spoolDir, "request"), "{}");
+    writeFileSync(join(spoolDir, "request"), options.request ?? "{}");
     const fakeDocker = join(binDir, "docker");
     writeFileSync(fakeDocker, `${FAKE_DOCKER_SOURCE.join("\n")}\n`);
     chmodSync(fakeDocker, 0o755);
@@ -459,6 +462,9 @@ describe("场景 E：脚本文本本身（CRLF 会把 sh -c 毒死）", () => {
 });
 
 describe("升级器循环的行为（假 docker + 真脚本）", () => {
+    /** 仓库里那份脚本的 sha256（与脚本里的 sha256sum 同口径） */
+    const scriptSha = () => createHash("sha256").update(readFileSync(scriptPath)).digest("hex");
+
     test("A 成功升级：pull 成功、重建 rc=0、首轮探活 healthy → phase=done", t => {
         if (skipUnlessRunnable(t)) return;
         const result = runLoop({ pullRc: 0, healthBefore: "healthy", healthAfterRollback: "starting" });
@@ -662,6 +668,44 @@ describe("升级器循环的行为（假 docker + 真脚本）", () => {
                 "done",
                 `用 ${production.shell} 跑出来的结果与 bash 不一致（脚本里有 bash 专有语法？）：` +
                     `state.json=${result.stateRaw}\nstderr=${result.stderr}`,
+            );
+        } finally {
+            cleanup(result);
+        }
+    });
+
+    test("P2-11 握手一致：请求里带正确脚本哈希 → 正常升级", t => {
+        if (skipUnlessRunnable(t)) return;
+        const result = runLoop({
+            pullRc: 0,
+            healthBefore: "healthy",
+            healthAfterRollback: "starting",
+            request: JSON.stringify({ expectedScriptHash: scriptSha() }),
+        });
+        try {
+            assertCleanExit(result);
+            assert.equal(result.state?.phase, "done", `state.json=${result.stateRaw}`);
+        } finally {
+            cleanup(result);
+        }
+    });
+
+    test("P2-11 握手不一致：宿主机脚本过期 → 拒绝升级，且不 pull / 不重建", t => {
+        if (skipUnlessRunnable(t)) return;
+        const result = runLoop({
+            pullRc: 0,
+            healthBefore: "healthy",
+            healthAfterRollback: "starting",
+            request: JSON.stringify({ expectedScriptHash: "f".repeat(64) }),
+        });
+        try {
+            assertCleanExit(result);
+            assert.equal(result.state?.phase, "failed", `state.json=${result.stateRaw}`);
+            assert.match(result.state?.error ?? "", /哈希不匹配/, "失败文案要说清是脚本哈希问题");
+            assert.deepEqual(
+                result.calls.filter(call => call.startsWith("pull") || call.startsWith("compose")),
+                [],
+                `哈希不一致时绝不能 pull / 重建：${result.calls.join(" | ")}`,
             );
         } finally {
             cleanup(result);

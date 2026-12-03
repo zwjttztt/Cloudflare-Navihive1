@@ -95,6 +95,11 @@ test("Dockerfile 只带构建产物进 runtime，且 COPY 路径与真实产物�
     const rt = stripComments(runtimeStage(read("Dockerfile")));
     assert.match(rt, /COPY --from=builder \/app\/dist\/client \.\/dist\/client/, "没拷 dist/client（静态资源 + _headers）");
     assert.match(rt, /COPY --from=builder \/app\/dist-server\/entry\.mjs \.\/dist-server\/entry\.mjs/, "没拷 dist-server/entry.mjs（服务本体）");
+    assert.match(
+        rt,
+        /COPY --from=builder \/app\/deploy\/upgrader\/upgrade-loop\.sh \.\/dist-server\/upgrade-loop\.sh/,
+        "没拷升级器脚本：应用侧算不出期望哈希，P2-11 握手失效",
+    );
 
     // ---- 运行阶段的**唯一** node_modules 例外：undici（整行逐字，见文件头的「⚠️ 唯一的例外」）----
     //

@@ -74,6 +74,9 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=builder /app/dist/client ./dist/client
 COPY --from=builder /app/dist-server/entry.mjs ./dist-server/entry.mjs
+# 升级器脚本随镜像发布：应用侧算它的 sha256 写进 spool 请求，宿主机脚本自检不一致就拒绝升级。
+# 只有这一个文件（不是整个 deploy/ 目录），运行时镜像仍不带源码目录。
+COPY --from=builder /app/deploy/upgrader/upgrade-loop.sh ./dist-server/upgrade-loop.sh
 # 唯一的运行期依赖，理由见文件头那段「⚠️ 唯一的例外」。
 # 路径写死到包目录（不是整份 node_modules）：镜像里不带构建期依赖，也不带 devDependency。
 COPY --from=builder /app/node_modules/undici ./node_modules/undici

@@ -15,11 +15,46 @@
 // `upgrader.command` 只是 exec 它）。它是本文件这套 sock 路径的**另一份实现**，
 // 两份的锚点必须同步 —— 见 upgradeHealth.ts 文件头与 tests/systemUpgradeGuard.test.ts。
 
+import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { logger } from "../../shared/logger";
 import { rollbackTerminalEvent } from "../upgradeHealth";
 
 const UPGRADE_SPOOL = (process.env.NAVIHIVE_UPGRADE_SPOOL || "").trim();
+
+/** 与 `deploy/upgrader/upgrade-loop.sh` 里 `sha256sum "$0"` 同口径 */
+export function hashUpgraderScript(content: string | Uint8Array): string {
+    return createHash("sha256").update(content).digest("hex");
+}
+
+let cachedExpectedHash: string | null | undefined;
+
+/**
+ * 镜像内那份升级器脚本的 sha256。
+ *
+ * 为什么应用侧需要它：宿主机部署目录里的脚本可以与镜像不同步（R05 事故），
+ * 应用把这份期望值写进 spool 请求，由宿主机脚本自检；不一致就拒绝升级。
+ * 找不到文件时返回 null（本地 dev / 老镜像），请求里就不带这个字段，保持兼容。
+ */
+export function expectedUpgraderScriptHash(): string | null {
+    if (cachedExpectedHash !== undefined) return cachedExpectedHash;
+    const candidates = [
+        join(dirname(fileURLToPath(import.meta.url)), "upgrade-loop.sh"),
+        join(process.cwd(), "deploy/upgrader/upgrade-loop.sh"),
+    ];
+    for (const file of candidates) {
+        try {
+            cachedExpectedHash = hashUpgraderScript(readFileSync(file));
+            return cachedExpectedHash;
+        } catch {
+            // 换下一个候选
+        }
+    }
+    cachedExpectedHash = null;
+    return null;
+}
 
 export interface SpoolState {
     phase?: string;
@@ -37,6 +72,7 @@ export function spoolEnabled(): boolean {
 
 /** 旧版脚本告警去重：同一进程只喊一次，别让每个轮询请求都刷一条 */
 let warnedMissingScriptHash = false;
+let warnedScriptMismatch = false;
 
 /** 读升级器写的状态；读不到/坏掉一律当 idle（前端会退化成「看版本号变没变」） */
 export function readSpoolState(): SpoolState {
@@ -46,6 +82,14 @@ export function readSpoolState(): SpoolState {
         if (!parsed || typeof parsed !== "object") return {};
         // P2-11：新版 upgrade-loop.sh 会自报 scriptHash；没有这个字段 = 宿主机还在跑旧脚本。
         // 这是「为什么线上行为与仓库不一致」的经典来源，必须喊出来而不是静默继续。
+        const expected = expectedUpgraderScriptHash();
+        if (expected && parsed.scriptHash && parsed.scriptHash !== expected && !warnedScriptMismatch) {
+            warnedScriptMismatch = true;
+            logger.error(
+                "升级器脚本哈希与镜像内版本不一致：宿主机部署目录里的 upgrade-loop.sh 可能是旧脚本",
+                { component: "upgrade", expected, actual: parsed.scriptHash }
+            );
+        }
         if (parsed.phase && !parsed.scriptHash && !warnedMissingScriptHash) {
             warnedMissingScriptHash = true;
             logger.warn(
@@ -97,7 +141,25 @@ export function reportRollbackOnce(state: SpoolState): void {
  *    原子替换能保证它要么看到完整文件、要么看不到。
  */
 export function requestUpgradeViaSpool(by: string): void {
+    const expectedScriptHash = expectedUpgraderScriptHash();
+    // 已知状态先做一次应用侧拒绝：旧脚本（没有 scriptHash）或上一次已证明哈希不一致时，
+    // 连请求都不写 —— 否则用户只会看到「提交成功」然后升级器再失败/旧脚本照跑。
+    // 全新部署没有 state.json，无从判断，仍允许第一次升级（脚本侧还有握手兜底）。
+    const state = readSpoolState();
+    if (state.phase && !state.scriptHash) {
+        throw new Error(
+            "宿主机升级器脚本过旧（未上报 scriptHash），请先把 deploy/upgrader/upgrade-loop.sh 同步到部署目录"
+        );
+    }
+    if (expectedScriptHash && state.scriptHash && state.scriptHash !== expectedScriptHash) {
+        throw new Error("宿主机升级器脚本与当前镜像版本不一致，已拒绝升级；请同步 deploy/upgrader/upgrade-loop.sh");
+    }
+
     const tmp = `${UPGRADE_SPOOL}/request.tmp`;
-    writeFileSync(tmp, JSON.stringify({ at: Date.now(), by }), "utf8");
+    writeFileSync(
+        tmp,
+        JSON.stringify({ at: Date.now(), by, ...(expectedScriptHash ? { expectedScriptHash } : {}) }),
+        "utf8"
+    );
     renameSync(tmp, `${UPGRADE_SPOOL}/request`);
 }

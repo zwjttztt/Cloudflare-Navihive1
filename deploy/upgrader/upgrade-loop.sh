@@ -71,9 +71,18 @@ while true; do
   # 测试注入点：NAVIHIVE_UPGRADER_ONCE 非空时，第一轮处理完就退出（线上为空，永不触发）
   if [ -n "$ONCE" ] && [ -n "$ONCE_RAN" ]; then exit 0; fi
   if [ ! -f "$SPOOL_DIR/request" ]; then sleep "$POLL_SECONDS"; continue; fi
+  REQUEST_JSON=$(cat "$SPOOL_DIR/request" 2>/dev/null || true)
   rm -f "$SPOOL_DIR/request"
   ONCE_RAN=1
   started=$(date +%s)000
+  # P2-11：应用把「镜像里那份升级器脚本的 sha256」写进请求；宿主机脚本先自检。
+  # 不一致说明部署目录里还是旧脚本 —— 直接拒绝，别让它拿旧逻辑去重建。
+  EXPECTED_HASH=$(printf '%s' "$REQUEST_JSON" | sed -n 's/.*"expectedScriptHash":"\([^"]*\)".*/\1/p')
+  if [ -n "$EXPECTED_HASH" ] && [ "$EXPECTED_HASH" != "$SCRIPT_HASH" ]; then
+    printf '{"phase":"failed","image":"","error":"升级器脚本哈希不匹配（宿主机部署目录里的 upgrade-loop.sh 不是镜像内版本），已拒绝升级","startedAt":%s,"finishedAt":%s,"scriptHash":"%s"}' "$started" "$(date +%s)000" "$SCRIPT_HASH" > "$SPOOL_DIR/state.json"
+    echo "[upgrader] 拒绝升级：脚本哈希不匹配 expected=$EXPECTED_HASH actual=$SCRIPT_HASH"
+    continue
+  fi
   printf '{"phase":"pulling","image":"%s","error":"","startedAt":%s,"finishedAt":0,"scriptHash":"%s"}' "$IMAGE" "$started" "$SCRIPT_HASH" > "$SPOOL_DIR/state.json"
   echo "[upgrader] 拉取 $IMAGE"
   if ! docker pull "$IMAGE"; then

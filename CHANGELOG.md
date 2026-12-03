@@ -12,6 +12,31 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-03 · v39.8.0（升级器脚本哈希握手：不一致拒绝升级）
+
+**要点**：把「仓库改了、宿主机部署目录还跑旧升级脚本」从**事后告警**升级成**事前拒绝**。
+
+### 握手协议
+- `Dockerfile` runtime 阶段带上 `deploy/upgrader/upgrade-loop.sh`（只带这一个文件，
+  仍不带源码目录）。
+- 应用侧 `server/upgrade/spool.ts` 用 node:crypto 算镜像内脚本 sha256；
+  `requestUpgradeViaSpool` 把它写进 `spool/request` 的 `expectedScriptHash`。
+- 宿主机 `upgrade-loop.sh` 启动时先算自己的 sha256，与请求里的期望值比对：
+  **不一致直接写 `phase:failed` 并拒绝 pull / 重建**，日志打印 expected/actual。
+- 应用侧再加一道：已知上一次 state 没有 `scriptHash`（旧脚本）或与镜像不一致时，
+  连请求都不写，直接返回错误；全新部署没有 state 时仍允许第一次升级（脚本侧兜底）。
+
+### 测试
+- `tests/upgraderLoop.test.ts`：请求里带正确哈希 → 正常 `done`；带错误哈希 →
+  `failed` 且 `pull` / `compose` 一次都不发。
+- `tests/upgraderHash.test.ts`：应用侧算出的期望哈希与仓库脚本逐字节一致。
+- `tests/dockerDeploy.test.ts`：runtime 必须 COPY 升级器脚本。
+
+### 说明
+旧版脚本（v39.6 之前）本身不认 `expectedScriptHash`，所以第一次升级仍可能由旧脚本执行；
+它的 state 没有 `scriptHash`，之后应用会拒绝再提交升级，直到部署目录同步新脚本。
+这是在没有宿主机文件系统访问权限的前提下能做到的最强拒绝。
+
 ## 2026-12-03 · v39.7.0（依赖批 + 版本源收敛 + MUI 脚注回归）
 
 **要点**：把依赖维护批真正落地，同时修掉 MUI 9.6 暴露的脚注撤销回归；CI 的 Node 版本
