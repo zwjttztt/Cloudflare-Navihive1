@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-04 · v39.12.0（剩余依赖小版本批）
+
+- `@cloudflare/vite-plugin` 1.72.0、`@cloudflare/workers-types` 5.20261202.1、
+  `wrangler` 4.171.0、`katex` 0.19.1、`undici` 8.14.0；
+- `wrangler deploy --dry-run` 通过（Worker 945.32 KiB / gzip 300.09 KiB）；
+- `npm audit --audit-level=high --omit=dev` 0 vulnerabilities。
+
+仍保留 6 项不升：`@types/node` 26 / `jsdom` 31 / `markdown-it` 15 /
+`typescript` 7 是大版本；`mermaid` 12.4 丢类型、`vite` 8.4 会把首屏拆成第 9 块，
+继续钉住。
+
 ## 2026-12-04 · v39.11.0（导航页第二批：标题两行 / 顶栏收敛 / 分组菜单）
 
 ### 卡片标题
