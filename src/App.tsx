@@ -240,7 +240,7 @@ const KEYBOARD_SENSOR_OPTS = { coordinateGetter: sortableKeyboardCoordinates };
 function App() {
 
     // 方案 D：≥1920 才显示右侧辅助栏；<1920 完全保持原布局。
-    const wideAuxRail = useMediaQuery("(min-width:1880px)");
+    const wideAuxRail = useMediaQuery("(min-width:1480px)");
 
     // 只读数据层切片：分组 / 加载中 / 错误状态与 bootstrap 落地逻辑已抽到 useSites，
     // 配置落地 + 偏好 / 链接健康合并等需要其它 App 层状态的步骤交还给 onRemoteExtras。
@@ -1777,6 +1777,8 @@ function App() {
                     maxWidth={false}
                     sx={{
                         maxWidth: { xs: '100%', md: 1200, xl: 1440 },
+                        // 1480 起先把容器放到 1440，给右侧辅助栏腾出 256；1880 再放到 1680。
+                        '@media (min-width:1480px)': { maxWidth: 1440 },
                         '@media (min-width:1880px)': { maxWidth: 1680 },
                         py: 4,
                         px: { xs: 2, sm: 3, md: 4 },
@@ -1802,7 +1804,7 @@ function App() {
                             display: "flex",
                             gap: 3,
                             alignItems: "flex-start",
-                            "@media (min-width:1880px)": { pl: "96px" },
+                            "@media (min-width:1480px)": { pl: "96px" },
                         }}
                     >
                         <Box

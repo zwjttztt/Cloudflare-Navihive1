@@ -67,11 +67,15 @@ export default function NavAuxRail({
             data-testid='nav-aux-rail'
             sx={{
                 display: "none",
-                "@media (min-width:1880px)": { display: "block" },
-                flex: "0 0 280px",
-                width: 280,
+                "@media (min-width:1480px)": { display: "block" },
+                flex: "0 0 256px",
+                width: 256,
                 position: "sticky",
                 top: 24,
+                "@media (min-width:1880px)": {
+                    flexBasis: 280,
+                    width: 280,
+                },
             }}
         >
             <Box sx={railCardSx}>
