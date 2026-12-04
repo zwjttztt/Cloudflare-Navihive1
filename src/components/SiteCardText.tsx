@@ -83,8 +83,6 @@ export interface SiteCardDescriptionProps {
 export const SiteCardDescription = memo(function SiteCardDescription({
     description,
     highlight,
-    compact = false,
-    withThumb = false,
 }: SiteCardDescriptionProps) {
     return (
         <Typography
@@ -92,7 +90,10 @@ export const SiteCardDescription = memo(function SiteCardDescription({
             sx={{
                 color: 'text.secondary',
                 display: "-webkit-box",
-                WebkitLineClamp: compact ? 2 : withThumb ? 2 : 3,
+                // 正常卡片也固定两行：三行会让同一行的卡片高度不一致，
+                // 长描述看起来像「这张卡更重要」。两行 + minHeight 保持节奏。
+                WebkitLineClamp: 2,
+                minHeight: "2.5em",
                 WebkitBoxOrient: "vertical",
                 overflow: "hidden",
                 flexGrow: 1,

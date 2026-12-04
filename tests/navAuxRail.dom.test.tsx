@@ -100,7 +100,7 @@ test("没有标签 / 没有最近访问时显示空态", () => {
     props.recentSites = [];
     const el = render(props);
     try {
-        assert.match(el.textContent ?? "", /暂无标签/);
+        assert.doesNotMatch(el.textContent ?? "", /暂无标签/, "标签为空时整段不渲染，不留空占位");
         assert.match(el.textContent ?? "", /暂无访问记录/);
     } finally {
         cleanup();

@@ -1,14 +1,15 @@
 // src/components/NavAuxRail.tsx
-// 方案 D：超宽屏（≥1920）主内容右侧的辅助栏。
+// 方案 D：宽屏（≥1480）主内容右侧的辅助栏。
 //
 // 为什么需要它：主容器放宽到 1680 后，如果只把卡片拉宽，每张卡会变成 300px+ 的大空块。
 // 右栏用「概览 / 标签 / 最近访问」填掉这 280px，主内容维持 1200 的阅读宽度。
 //
-// 只在 ≥1920 挂载（App 里用 useMediaQuery 控制），并且是 lazy chunk：
+// 只在 ≥1480 挂载（App 里用 useMediaQuery 控制），并且是 lazy chunk：
 // 它不属于首屏必需内容，不能为首屏预算增加字节。
 import { Box, Chip, Divider, Typography } from "@mui/material";
 import type { Site } from "../API/types";
 import { useSiteIcon } from "../hooks/useSiteIcon";
+import { getDomainFromUrl } from "../utils/iconApi";
 
 export interface NavAuxRailProps {
     groupCount: number;
@@ -39,15 +40,32 @@ const railCardSx = {
 
 function Stat({ label, value, danger = false }: { label: string; value: number; danger?: boolean }) {
     return (
-        <Box sx={{ minWidth: 0 }}>
+        <Box
+            sx={{
+                minWidth: 0,
+                px: 1,
+                py: 0.75,
+                borderRadius: 1.25,
+                bgcolor: "action.hover",
+            }}
+        >
             <Typography
-                variant='h6'
                 component='div'
-                sx={{ lineHeight: 1.2, color: danger ? "error.main" : "text.primary" }}
+                sx={{
+                    fontSize: 20,
+                    lineHeight: 1.1,
+                    fontWeight: 600,
+                    fontVariantNumeric: "tabular-nums",
+                    color: danger ? "error.main" : "text.primary",
+                }}
             >
                 {value}
             </Typography>
-            <Typography variant='caption' color='text.secondary' noWrap>
+            <Typography
+                component='div'
+                noWrap
+                sx={{ mt: 0.25, fontSize: 11.5, lineHeight: 1.2, color: "text.secondary" }}
+            >
                 {label}
             </Typography>
         </Box>
@@ -70,6 +88,7 @@ function RecentSiteRow({
         useSiteIcon({ icon: site.icon, url: site.url, iconApi, privacy: iconPrivacy });
     const src = iconObjectUrl ?? currentIcon;
     const showIcon = Boolean(src) && !iconError;
+    const host = getDomainFromUrl(site.url);
 
     return (
         <Box
@@ -122,9 +141,35 @@ function RecentSiteRow({
                     site.name.slice(0, 1).toUpperCase()
                 )}
             </Box>
-            <Typography variant='body2' noWrap>
-                {site.name}
-            </Typography>
+            <Box sx={{ minWidth: 0, flex: "1 1 auto" }}>
+                <Typography variant='body2' noWrap sx={{ lineHeight: 1.25 }}>
+                    {site.name}
+                </Typography>
+                {host ? (
+                    <Typography
+                        component='div'
+                        noWrap
+                        sx={{ fontSize: 11, lineHeight: 1.2, color: "text.secondary" }}
+                    >
+                        {host}
+                    </Typography>
+                ) : null}
+            </Box>
+            <Box
+                component='span'
+                aria-hidden='true'
+                className='nav-aux-arrow'
+                sx={{
+                    flex: "0 0 auto",
+                    color: "text.secondary",
+                    fontSize: 13,
+                    opacity: 0,
+                    transition: "opacity .16s ease",
+                    "a:hover &": { opacity: 1 },
+                }}
+            >
+                ↗
+            </Box>
         </Box>
     );
 }
@@ -177,33 +222,30 @@ export default function NavAuxRail({
                     <Stat label='失效' value={deadCount} danger={deadCount > 0} />
                 </Box>
 
-                <Divider sx={{ my: 2 }} />
-
-                <Typography variant='subtitle2' component='h2'>
-                    标签
-                </Typography>
-                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 1 }}>
-                    {tags.length === 0 ? (
-                        <Typography variant='caption' color='text.secondary'>
-                            暂无标签
+                {tags.length > 0 && (
+                    <>
+                        <Divider sx={{ my: 2 }} />
+                        <Typography variant='subtitle2' component='h2'>
+                            标签
                         </Typography>
-                    ) : (
-                        tags.slice(0, 8).map(tag => {
-                            const active = activeTags.includes(tag);
-                            return (
-                                <Chip
-                                    key={tag}
-                                    size='small'
-                                    label={`${tag} ${tagCounts[tag] ?? 0}`}
-                                    color={active ? "primary" : "default"}
-                                    variant={active ? "filled" : "outlined"}
-                                    aria-pressed={active}
-                                    onClick={() => onToggleTag(tag)}
-                                />
-                            );
-                        })
-                    )}
-                </Box>
+                        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 1 }}>
+                            {tags.slice(0, 8).map(tag => {
+                                const active = activeTags.includes(tag);
+                                return (
+                                    <Chip
+                                        key={tag}
+                                        size='small'
+                                        label={`${tag} ${tagCounts[tag] ?? 0}`}
+                                        color={active ? "primary" : "default"}
+                                        variant={active ? "filled" : "outlined"}
+                                        aria-pressed={active}
+                                        onClick={() => onToggleTag(tag)}
+                                    />
+                                );
+                            })}
+                        </Box>
+                    </>
+                )}
 
                 <Divider sx={{ my: 2 }} />
 

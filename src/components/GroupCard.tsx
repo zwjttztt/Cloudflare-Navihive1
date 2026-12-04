@@ -711,9 +711,11 @@ const GroupCard: React.FC<GroupCardProps> = ({
                     px: 1,
                     mx: -1,
 
-                    // 与分组面板同色：这里只负责「卡片滑过时把背后糊掉」，
-                    // 不再额外垫一层比面板更白的底色
-                    bgcolor: "transparent",
+                    // 5% 分组强调色做底：卡片滑过时既能糊掉背后，又能看出「这是哪一组」；
+                    // 透明度压得很低，避免九个分组变成九块彩色补丁。
+                    bgcolor: "color-mix(in srgb, var(--group-accent) 4%, transparent)",
+                    border: "1px solid color-mix(in srgb, var(--group-accent) 9%, transparent)",
+                    borderRadius: "var(--radius-md, 10px)",
 
                     backdropFilter: "blur(var(--blur-sm))",
                     WebkitBackdropFilter: "blur(var(--blur-sm))"
@@ -794,15 +796,25 @@ const GroupCard: React.FC<GroupCardProps> = ({
                             </Typography>
                         ) : null}
                     </Typography>
-                    <Typography
-                        variant='body2'
+                    <Box
+                        component='span'
                         sx={{
-                            color: 'text.secondary',
-                            ml: 0.5,
-                            mb: { xs: 1, sm: 0 }
-                        }}>
-                        ({group.sites.length})
-                    </Typography>
+                            ml: 0.75,
+                            mb: { xs: 1, sm: 0 },
+                            px: 0.85,
+                            py: 0.15,
+                            borderRadius: "999px",
+                            border: "1px solid color-mix(in srgb, var(--group-accent) 16%, transparent)",
+                            bgcolor: "color-mix(in srgb, var(--group-accent) 9%, transparent)",
+                            color: "text.secondary",
+                            fontSize: 11.5,
+                            fontWeight: 500,
+                            lineHeight: 1.5,
+                            whiteSpace: "nowrap",
+                        }}
+                    >
+                        {group.sites.length} 个站点
+                    </Box>
                 </Box>
 
                 {globalSiteSort && (

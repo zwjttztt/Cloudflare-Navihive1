@@ -196,7 +196,7 @@ test.afterEach(cleanup);
 test("分组标题与站点数渲染出来，视口外的卡片先不建", async () => {
     renderCard();
     assert.match(document.body.textContent ?? "", /常用工具/);
-    assert.match(document.body.textContent ?? "", /\(3\)/);
+    assert.match(document.body.textContent ?? "", /3 个站点/);
     assert.ok(
         document.querySelector("[data-group-anchor='1']"),
         "缺少分组锚点（滚动定位靠它）"
@@ -380,7 +380,7 @@ test("条数 9→10→9 抖动：占位高度不变、IntersectionObserver 不�
 
 test("分组计数 N 时必须真的渲染 N 张卡（钉死「计数 vs 卡片」双路径）", async () => {
     renderCard({ group: makeGroup({ sites: makeSites(10) }) });
-    assert.match(document.body.textContent ?? "", /\(10\)/, "分组标题应显示计数 10");
+    assert.match(document.body.textContent ?? "", /10 个站点/, "分组标题应显示计数 10");
     await enterViewport();
     assert.equal(
         cardOrder().length,
@@ -390,7 +390,7 @@ test("分组计数 N 时必须真的渲染 N 张卡（钉死「计数 vs 卡片�
 
     // 上游刷新成 9 张：计数与卡片必须一起变，且仍一一对应
     rerenderWith(makeGroup({ sites: makeSites(9) }));
-    assert.match(document.body.textContent ?? "", /\(9\)/, "计数应跟着更新成 9");
+    assert.match(document.body.textContent ?? "", /9 个站点/, "计数应跟着更新成 9");
     assert.equal(cardOrder().length, 9, "卡片数必须跟上计数");
 });
 
