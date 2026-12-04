@@ -12,6 +12,30 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-04 · v39.9.0（超宽屏三栏：主内容 + 右侧辅助栏）
+
+**要点**：把 1680 的宽屏从「单纯拉宽卡片」改成「三栏信息布局」，主内容回到 1200，
+右栏用概览 / 标签 / 最近访问填掉剩余空间。
+
+### 布局
+- ≥1880px（覆盖 1920 屏实际 1894 内宽）启用：`pl: 96px` 给左侧 fixed 分组栏让位
+  + 主栏 1200–1216 + gap 24 + 右栏 280，总宽 1600，容器内容区 1616。
+- <1880px 完全保持原样：不 pl、不挂右栏，主栏自然占满 1200/1440。
+- 右栏 `position: sticky; top:24`，只在 `useMediaQuery("(min-width:1880px)")` 为真时
+  通过 `ChunkBoundary` 挂载，lazy chunk 不占首屏字节。
+
+### 右栏内容
+- **概览**：分组 / 站点 / 失效三个数字；失效 > 0 用 `error.main`。
+- **标签**：前 8 个标签 + 计数，点击复用 `toggleActiveTag`，选中态用 `aria-pressed`。
+- **最近访问**：`favoritesGroup` 前 5 条，点击 `recordVisit` 后新窗口打开；空态有文案。
+- 新增 `src/components/NavAuxRail.tsx`；`useSiteSearch` 暴露已有的 `favoritesGroup`。
+
+### 测试
+- `tests/navAuxRail.dom.test.tsx`：概览数字、标签点击、最近访问点击、两个空态。
+- 1920 视口实测：右栏 280、主栏 1216、左栏右缘 112（收起态）/ 196（展开态），
+  主栏起点 230，无重叠、无横向滚动。
+- `audit:visual` 27/27；`audit:a11y` / `audit:contrast` 0；`check:budget` 37/37。
+
 ## 2026-12-03 · v39.8.0（升级器脚本哈希握手：不一致拒绝升级）
 
 **要点**：把「仓库改了、宿主机部署目录还跑旧升级脚本」从**事后告警**升级成**事前拒绝**。

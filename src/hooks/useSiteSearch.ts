@@ -361,6 +361,7 @@ export function useSiteSearch({
         clearAllFilters,
         toggleActiveTag,
         deadCount,
+        favoritesGroup,
         matchedCount,
         searchTruncated,
         searchExpanded,

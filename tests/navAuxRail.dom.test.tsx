@@ -1,0 +1,88 @@
+// 方案 D 右栏：概览数字、标签筛选、最近访问点击。
+// 这里只测组件契约；「≥1920 才挂载」由 App 的 useMediaQuery 控制，视觉审计覆盖布局。
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import NavAuxRail, { type NavAuxRailProps } from "../src/components/NavAuxRail";
+
+let root: Root | null = null;
+let host: HTMLDivElement | null = null;
+
+function render(props: NavAuxRailProps): HTMLDivElement {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => root!.render(<NavAuxRail {...props} />));
+    return host;
+}
+
+function cleanup() {
+    if (root) act(() => root!.unmount());
+    host?.remove();
+    root = null;
+    host = null;
+}
+
+const baseProps = (): NavAuxRailProps => ({
+    groupCount: 3,
+    siteCount: 12,
+    deadCount: 2,
+    tags: ["工作", "资料"],
+    tagCounts: { 工作: 5, 资料: 7 },
+    activeTags: ["工作"],
+    onToggleTag: () => {},
+    recentSites: [{ id: 1, name: "示例站点", url: "https://example.com" }],
+    onOpenSite: () => {},
+});
+
+test("概览 / 标签 / 最近访问都渲染出来", () => {
+    const el = render(baseProps());
+    try {
+        const text = el.textContent ?? "";
+        assert.match(text, /概览/);
+        assert.match(text, /分组/);
+        assert.match(text, /12/);
+        assert.match(text, /失效/);
+        assert.match(text, /工作 5/);
+        assert.match(text, /资料 7/);
+        assert.match(text, /示例站点/);
+        assert.equal(el.querySelectorAll(".MuiChip-root").length, 2);
+        assert.ok(el.querySelector('a[href="https://example.com"]'));
+    } finally {
+        cleanup();
+    }
+});
+
+test("点标签走 onToggleTag，点最近访问走 onOpenSite", () => {
+    const toggled: string[] = [];
+    const opened: string[] = [];
+    const props = baseProps();
+    props.onToggleTag = tag => toggled.push(tag);
+    props.onOpenSite = site => opened.push(site.url);
+    const el = render(props);
+    try {
+        const chips = [...el.querySelectorAll<HTMLElement>(".MuiChip-root")];
+        act(() => chips[1]!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+        assert.deepEqual(toggled, ["资料"]);
+
+        const link = el.querySelector<HTMLAnchorElement>('a[href="https://example.com"]')!;
+        act(() => link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+        assert.deepEqual(opened, ["https://example.com"]);
+    } finally {
+        cleanup();
+    }
+});
+
+test("没有标签 / 没有最近访问时显示空态", () => {
+    const props = baseProps();
+    props.tags = [];
+    props.recentSites = [];
+    const el = render(props);
+    try {
+        assert.match(el.textContent ?? "", /暂无标签/);
+        assert.match(el.textContent ?? "", /暂无访问记录/);
+    } finally {
+        cleanup();
+    }
+});

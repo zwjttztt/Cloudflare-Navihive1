@@ -15,6 +15,7 @@ import { MockNavigationClient } from "./API/mock";
 import { UNAUTHORIZED_EVENT } from "./API/transport";
 import {
     BootstrapData,
+    type Site,
 } from "./API/http";
 import { GroupWithSites } from "./types";
 import { AppConfigProvider } from "./context/AppConfigContext";
@@ -158,6 +159,8 @@ import SiteListErrorState from "./components/SiteListErrorState";
 // 标签筛选栏只在「有用过的标签 / 检出失效链接 / 正在按星标筛」时才出现，
 // 首屏绝大多数时候渲染它也是白占体积 —— 走 lazy，块按需下载。
 const TagBar = lazy(() => import("./components/TagBar"));
+// 超宽屏右侧辅助栏：只在 ≥1920 挂载，懒块避免首屏预算被它吃掉。
+const NavAuxRail = lazy(() => import("./components/NavAuxRail"));
 // 加载态直接用 components/Spinner（自带样式，首屏已有），不再单独 lazy 一个骨架屏组件：
 // 那张「假卡片骨架」2026-11-06 按用户反馈退场了，见下面 loading 分支的注释。
 // 断网提示 / 维护横幅 / 提示条 / 限流条的懒加载与常驻决定，都跟着挂载点搬到了
@@ -177,7 +180,7 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 // Material UI 导入
-import { Container, Box, ThemeProvider, CssBaseline } from "@mui/material";
+import { Container, Box, ThemeProvider, CssBaseline, useMediaQuery } from "@mui/material";
 // 整页级转圈：全站只有一个实现（40px 内联 SVG 环，规格是 index.html 文档头那条
 // `.bs-spinner` —— 全站唯一一处定义，React 侧靠同一个类名复用它）。
 // 是 SVG 描边环、不是 CSS border 环：border 环不被 Chrome 算作内容绘制，会让首屏
@@ -236,6 +239,9 @@ const KEYBOARD_SENSOR_OPTS = { coordinateGetter: sortableKeyboardCoordinates };
 
 function App() {
 
+    // 方案 D：≥1920 才显示右侧辅助栏；<1920 完全保持原布局。
+    const wideAuxRail = useMediaQuery("(min-width:1880px)");
+
     // 只读数据层切片：分组 / 加载中 / 错误状态与 bootstrap 落地逻辑已抽到 useSites，
     // 配置落地 + 偏好 / 链接健康合并等需要其它 App 层状态的步骤交还给 onRemoteExtras。
     // 用解构保持原局部变量名不变，下面几十处引用无需改动。
@@ -257,6 +263,11 @@ function App() {
         // 但它是幂等的，重复进入只会命中第一行的 return。
         onAuthFail: handleAuthFailure,
     });
+
+    const siteCount = useMemo(
+        () => groups.reduce((n, group) => n + group.sites.length, 0),
+        [groups]
+    );
 
     /**
      * 错误面板上的「重试」：重新走一次 bootstrap。
@@ -1260,6 +1271,7 @@ function App() {
         clearAllFilters,
         toggleActiveTag,
         deadCount,
+        favoritesGroup,
         matchedCount,
         searchTruncated,
         searchExpanded,
@@ -1300,6 +1312,15 @@ function App() {
         favoritesEnabled,
         activeGroupId,
     });
+
+    // 右侧「最近访问」点击：与卡片打开走同一份访问统计，再新窗口打开。
+    const openRecentSite = useCallback(
+        (site: Pick<Site, "id" | "name" | "url">) => {
+            if (site.id) recordVisit(site.id);
+            window.open(site.url, "_blank", "noopener,noreferrer");
+        },
+        [recordVisit]
+    );
 
     // 分组面板渐显 / 锚点跳转 / 分组强调色 / 失效巡检：抽到 hooks/useNavSceneEffects.ts
     // （#85 继续拆：这四个都是「输入输出明确的小单元」，与渲染树无关）
@@ -1756,7 +1777,7 @@ function App() {
                     maxWidth={false}
                     sx={{
                         maxWidth: { xs: '100%', md: 1200, xl: 1440 },
-                        '@media (min-width:1920px)': { maxWidth: 1680 },
+                        '@media (min-width:1880px)': { maxWidth: 1680 },
                         py: 4,
                         px: { xs: 2, sm: 3, md: 4 },
                         // 手机端给底部导航条留出空间
@@ -1775,6 +1796,23 @@ function App() {
                             onToggleCollapseAll={toggleCollapseAll}
                         />
                     )}
+                    <Box
+                        className='nav-main-row'
+                        sx={{
+                            display: "flex",
+                            gap: 3,
+                            alignItems: "flex-start",
+                            "@media (min-width:1880px)": { pl: "96px" },
+                        }}
+                    >
+                        <Box
+                            className='nav-main-col'
+                            sx={{
+                                flex: "1 1 auto",
+                                minWidth: 0,
+                                maxWidth: { "@media (min-width:1880px)": 1200 },
+                            }}
+                        >
                     <SiteListHeader
                         siteName={configs["site.name"]}
                         headerCompact={headerCompact}
@@ -1974,6 +2012,22 @@ function App() {
                             />
                         </RenderBoundary>
                     )}
+                        </Box>
+
+                        <ChunkBoundary when={wideAuxRail && !loading && !error}>
+                            <NavAuxRail
+                                groupCount={groups.length}
+                                siteCount={siteCount}
+                                deadCount={deadCount}
+                                tags={allTags}
+                                tagCounts={tagCounts}
+                                activeTags={activeTags}
+                                onToggleTag={toggleActiveTag}
+                                recentSites={favoritesGroup.sites.slice(0, 5)}
+                                onOpenSite={openRecentSite}
+                            />
+                        </ChunkBoundary>
+                    </Box>
 
                     {/* 新增分组 / 新增站点：两个 lazy 弹窗各挂各的 ChunkBoundary。
                         ⚠️ 原来挤在同一个 `when={openAddGroup || openAddSite}` / 同一个 Suspense 下：
