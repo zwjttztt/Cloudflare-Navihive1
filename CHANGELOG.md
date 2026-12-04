@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-04 · v39.9.2（DOMPurify 安全公告修复）
+
+v39.9.1 的 CI 静态检查失败在 **DOMPurify 新公告**，不是布局代码：
+
+- `dompurify ≤3.4.18` 有 high 级 `SAFE_FOR_TEMPLATES` 绕过（GHSA-qm7q-q8h9-jg8q /
+  GHSA-hrxw-jjj6-2g2j），`npm audit --audit-level=high --omit=dev` 直接 exit 1；
+- 把 `overrides.dompurify` 从 `^3.4.17` 升到 **^3.5.1**，lock 实际装 3.5.1；
+- `npm audit --audit-level=high --omit=dev` → `found 0 vulnerabilities`。
+
+布局沿用 v39.9.1 的 1480 断点，未再改动。
+
 ## 2026-12-04 · v39.9.1（三栏断点下移到 1480，覆盖 1920 屏 125% 缩放）
 
 v39.9.0 的 1880 断点在「1920 屏 + 125% 缩放」上永远不触发：CSS 视口只有 1536，

@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "39.9.1",
+  "version": "39.9.2",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -81,7 +81,7 @@
     "mermaid": {
       "katex": "0.19.0"
     },
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "zod": "^4.6.7",
     "miniflare": {
       "undici": "^7.30.1"
