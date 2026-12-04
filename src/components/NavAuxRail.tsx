@@ -8,6 +8,7 @@
 // 它不属于首屏必需内容，不能为首屏预算增加字节。
 import { Box, Chip, Divider, Typography } from "@mui/material";
 import type { Site } from "../API/types";
+import { useSiteIcon } from "../hooks/useSiteIcon";
 
 export interface NavAuxRailProps {
     groupCount: number;
@@ -20,8 +21,12 @@ export interface NavAuxRailProps {
     activeTags: string[];
     onToggleTag: (tag: string) => void;
     /** 最近访问前几条（App 传 favoritesGroup.sites.slice(0, 5)） */
-    recentSites: Array<Pick<Site, "id" | "name" | "url">>;
+    recentSites: Array<Pick<Site, "id" | "name" | "url" | "icon">>;
     onOpenSite: (site: Pick<Site, "id" | "name" | "url">) => void;
+    /** 图标 API 模板（与卡片同一份配置） */
+    iconApi: string;
+    /** 隐私模式：不请求任何图标源，直接首字母 */
+    iconPrivacy: boolean;
 }
 
 const railCardSx = {
@@ -49,6 +54,81 @@ function Stat({ label, value, danger = false }: { label: string; value: number; 
     );
 }
 
+function RecentSiteRow({
+    site,
+    iconApi,
+    iconPrivacy,
+    onOpenSite,
+}: {
+    site: Pick<Site, "id" | "name" | "url" | "icon">;
+    iconApi: string;
+    iconPrivacy: boolean;
+    onOpenSite: (site: Pick<Site, "id" | "name" | "url">) => void;
+}) {
+    // 与站点卡片同一套候选源 / 失败缓存 / 隐私开关；这里只负责 24px 的展示位。
+    const { currentIcon, iconError, iconObjectUrl, iconWaiting, handleIconError, handleImageLoad } =
+        useSiteIcon({ icon: site.icon, url: site.url, iconApi, privacy: iconPrivacy });
+    const src = iconObjectUrl ?? currentIcon;
+    const showIcon = Boolean(src) && !iconError;
+
+    return (
+        <Box
+            component='a'
+            href={site.url}
+            target='_blank'
+            rel='noopener noreferrer'
+            onClick={event => {
+                event.preventDefault();
+                onOpenSite(site);
+            }}
+            sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 1,
+                py: 0.75,
+                px: 0.5,
+                mx: -0.5,
+                borderRadius: 1,
+                color: "text.primary",
+                textDecoration: "none",
+                "&:hover": { bgcolor: "action.hover" },
+            }}
+        >
+            <Box
+                aria-hidden={showIcon ? undefined : "true"}
+                sx={{
+                    width: 24,
+                    height: 24,
+                    flex: "0 0 24px",
+                    borderRadius: 1,
+                    bgcolor: "action.hover",
+                    display: "grid",
+                    placeItems: "center",
+                    fontSize: 12,
+                    fontWeight: 500,
+                    overflow: "hidden",
+                }}
+            >
+                {showIcon ? (
+                    <Box
+                        component='img'
+                        src={iconWaiting ? "" : src}
+                        alt=''
+                        onError={handleIconError}
+                        onLoad={handleImageLoad}
+                        sx={{ width: 18, height: 18, objectFit: "contain" }}
+                    />
+                ) : (
+                    site.name.slice(0, 1).toUpperCase()
+                )}
+            </Box>
+            <Typography variant='body2' noWrap>
+                {site.name}
+            </Typography>
+        </Box>
+    );
+}
+
 export default function NavAuxRail({
     groupCount,
     siteCount,
@@ -59,6 +139,8 @@ export default function NavAuxRail({
     onToggleTag,
     recentSites,
     onOpenSite,
+    iconApi,
+    iconPrivacy,
 }: NavAuxRailProps) {
     return (
         <Box
@@ -135,49 +217,13 @@ export default function NavAuxRail({
                         </Typography>
                     ) : (
                         recentSites.map(site => (
-                            <Box
+                            <RecentSiteRow
                                 key={`${site.id ?? site.url}`}
-                                component='a'
-                                href={site.url}
-                                target='_blank'
-                                rel='noopener noreferrer'
-                                onClick={event => {
-                                    event.preventDefault();
-                                    onOpenSite(site);
-                                }}
-                                sx={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 1,
-                                    py: 0.75,
-                                    px: 0.5,
-                                    mx: -0.5,
-                                    borderRadius: 1,
-                                    color: "text.primary",
-                                    textDecoration: "none",
-                                    "&:hover": { bgcolor: "action.hover" },
-                                }}
-                            >
-                                <Box
-                                    aria-hidden='true'
-                                    sx={{
-                                        width: 24,
-                                        height: 24,
-                                        flex: "0 0 24px",
-                                        borderRadius: 1,
-                                        bgcolor: "action.hover",
-                                        display: "grid",
-                                        placeItems: "center",
-                                        fontSize: 12,
-                                        fontWeight: 500,
-                                    }}
-                                >
-                                    {site.name.slice(0, 1).toUpperCase()}
-                                </Box>
-                                <Typography variant='body2' noWrap>
-                                    {site.name}
-                                </Typography>
-                            </Box>
+                                site={site}
+                                iconApi={iconApi}
+                                iconPrivacy={iconPrivacy}
+                                onOpenSite={onOpenSite}
+                            />
                         ))
                     )}
                 </Box>

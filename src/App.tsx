@@ -2027,6 +2027,8 @@ function App() {
                                 onToggleTag={toggleActiveTag}
                                 recentSites={favoritesGroup.sites.slice(0, 5)}
                                 onOpenSite={openRecentSite}
+                                iconApi={configs["site.iconApi"] || ""}
+                                iconPrivacy={iconPrivacy}
                             />
                         </ChunkBoundary>
                     </Box>

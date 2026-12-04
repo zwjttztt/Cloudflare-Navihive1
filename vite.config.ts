@@ -411,6 +411,9 @@ export default defineConfig({
         manualChunks(id: string, { getModuleInfo }: { getModuleInfo: (id: string) => ModuleInfoLike | null }) {
           // 钉住共享的懒块错误边界，避免被提成第 9 个首屏 JS 块（多一次往返）
           if (/src[\\/]components[\\/]ChunkBoundary\.tsx$/.test(id)) return "react";
+          // 右栏「最近访问」复用卡片图标状态机后，rolldown 会把 iconApi 抽成第 9 个首屏块；
+          // 它很小，并回 vendor，避免多一次往返（预算用例按块数卡 8）。
+          if (/src[\\/]utils[\\/]iconApi\.ts$/.test(id)) return "vendor";
           if (!id.includes("node_modules")) return;
 
           /**

@@ -32,7 +32,9 @@ const baseProps = (): NavAuxRailProps => ({
     tagCounts: { 工作: 5, 资料: 7 },
     activeTags: ["工作"],
     onToggleTag: () => {},
-    recentSites: [{ id: 1, name: "示例站点", url: "https://example.com" }],
+    recentSites: [{ id: 1, name: "示例站点", url: "https://example.com", icon: "" }],
+    iconApi: "",
+    iconPrivacy: false,
     onOpenSite: () => {},
 });
 
@@ -69,6 +71,24 @@ test("点标签走 onToggleTag，点最近访问走 onOpenSite", () => {
         const link = el.querySelector<HTMLAnchorElement>('a[href="https://example.com"]')!;
         act(() => link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
         assert.deepEqual(opened, ["https://example.com"]);
+    } finally {
+        cleanup();
+    }
+});
+
+test("最近访问带 icon 时渲染图片而不是首字母块", async () => {
+    const props = baseProps();
+    props.recentSites = [
+        { id: 2, name: "带图标站点", url: "https://icon.example.com", icon: "https://icon.example.com/favicon.ico" },
+    ];
+    const el = render(props);
+    try {
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 20));
+        });
+        const img = el.querySelector("img");
+        assert.ok(img, "有 icon 时应渲染 <img>");
+        assert.match(img?.getAttribute("src") ?? "", /icon\.example\.com/);
     } finally {
         cleanup();
     }

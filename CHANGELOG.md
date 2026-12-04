@@ -12,6 +12,19 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-04 · v39.9.3（右栏最近访问接入真实站点图标）
+
+v39.9.0 的右栏「最近访问」只画了名称首字，和左侧卡片不一致。本次复用卡片同一套
+`useSiteIcon` 状态机：自带图标 → 图标 API → 根目录 favicon → 公共图标服务，
+全部失败才退回首字母；隐私模式下不请求任何图标源。
+
+- `NavAuxRail` 新增 `iconApi` / `iconPrivacy` props，由 App 传 `configs["site.iconApi"]`
+  与 `iconPrivacy`；
+- 最近访问行拆成 `RecentSiteRow`，24px 展示位 + `<img>`，加载失败走首字母；
+- 接上图标后 rolldown 把 `src/utils/iconApi.ts` 抽成第 9 个首屏块；在 `vite.config.ts`
+  把它并回 `vendor`，首屏恢复 8 块，预算 37/37；
+- `tests/navAuxRail.dom.test.tsx` 加「带 icon 时渲染 `<img>`」用例。
+
 ## 2026-12-04 · v39.9.2（DOMPurify 安全公告修复）
 
 v39.9.1 的 CI 静态检查失败在 **DOMPurify 新公告**，不是布局代码：
