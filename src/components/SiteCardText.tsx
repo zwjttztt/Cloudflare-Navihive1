@@ -43,10 +43,18 @@ export const SiteCardTitle = memo(function SiteCardTitle({
             <Typography
                 className='nav-card-title'
                 variant={compactTitle ? "caption" : "subtitle1"}
-                noWrap
                 title={name}
                 sx={{
                     fontWeight: 'medium',
+                    // 5 列布局下标题区只有 ~120px，noWrap 会把「Cloudflare 控制台」这类
+                    // 名字直接切掉。允许两行、最多两行；标题本身仍带原生 title 提示。
+                    display: "-webkit-box",
+                    WebkitLineClamp: compactTitle ? 1 : 2,
+                    WebkitBoxOrient: "vertical",
+                    overflow: "hidden",
+                    whiteSpace: compactTitle ? "nowrap" : "normal",
+                    overflowWrap: "anywhere",
+                    lineHeight: 1.3,
                     // rem 只认根字号，不吃 .nav-root 上那条 font-size: 94% / 107%，
                     // 所以这里显式乘上字号档位变量（与笔记页的 --notes-font-scale 同一档值）。
                     // 兜底 1：卡片被单独渲染（单测 / 脱离 .nav-root 的场景）时不至于算成 0。

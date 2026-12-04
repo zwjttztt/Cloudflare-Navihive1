@@ -10,7 +10,7 @@
 // 不在顶栏占位 —— 理由见下面 sortMode 分支里的注释。
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Box, Button, ButtonGroup, Menu, MenuItem } from "@mui/material";
+import { Box, Button, ButtonGroup, IconButton, Menu, MenuItem, Tooltip } from "@mui/material";
 import { prefetchChunk } from "../utils/lazyPrefetch";
 import { dialogChunks } from "../utils/dialogChunks";
 import SaveIcon from "@mui/icons-material/Save";
@@ -236,59 +236,84 @@ export default function HeaderActions({
                         </MenuItem>
                     </Menu>
 
-                    {/* 记事本：高频入口，给独立按钮而不是塞进「设置」 */}
-                    <Button
-                        variant='outlined'
-                        color='primary'
-                        startIcon={<StickyNote2Icon />}
-                        onClick={onOpenNotes}
-                        // 鼠标移上来（或键盘聚焦到它）就把那块代码先下下来。
-                        //
-                        // 为什么是 hover 而不是「页面空闲就预取」：记事本那块近 1.2 MB
-                        // （编辑器 + 预览 + 视图），后台偷偷下完对**不打开记事本**的人
-                        // 是纯浪费。hover 到入口上是很明确的意图信号 ——
-                        // 从悬停到点下去通常有几百毫秒，够把第一个块拉回来了；
-                        // 在这条每请求 1~3 秒的链路上，这一步能把「点了要干等」变成「点了就开」。
-                        // 键盘用户走 onFocus，语义不变（只是提前下载，不改变行为）。
-                        onMouseEnter={prefetchNotes}
-                        onFocus={prefetchNotes}
-                        aria-label='打开记事本'
-                        size="small"
-                        sx={{ ...headerControlSx }}
-                    >
-                        记事本
-                        {notesCount > 0 ? `（${notesCount}）` : ""}
-                    </Button>
+                    {/* 记事本：高频入口，但改成图标 + 角标，把顶栏宽度留给搜索框。
+                        预取逻辑不变：hover / focus 就先下入口块。 */}
+                    <Tooltip title={notesCount > 0 ? `记事本（${notesCount}）` : "记事本"}>
+                        <IconButton
+                            color='primary'
+                            onClick={onOpenNotes}
+                            onMouseEnter={prefetchNotes}
+                            onFocus={prefetchNotes}
+                            aria-label={notesCount > 0 ? `打开记事本（${notesCount} 条）` : "打开记事本"}
+                            size="small"
+                            sx={{
+                                ...headerControlSx,
+                                // 移动端是主入口，热区必须 ≥44×44；桌面保持 36 的紧凑宽度
+                                width: { xs: 44, sm: HEADER_CONTROL_H },
+                                minWidth: { xs: 44, sm: HEADER_CONTROL_H },
+                                border: "1px solid",
+                                borderColor: "primary.main",
+                                flexShrink: 0,
+                            }}
+                        >
+                            <Box sx={{ position: "relative", display: "inline-flex" }}>
+                                <StickyNote2Icon fontSize='small' />
+                                {notesCount > 0 && (
+                                    <Box
+                                        component='span'
+                                        sx={{
+                                            position: "absolute",
+                                            top: -7,
+                                            right: -9,
+                                            minWidth: 15,
+                                            height: 15,
+                                            px: 0.4,
+                                            borderRadius: "8px",
+                                            bgcolor: "primary.main",
+                                            color: "primary.contrastText",
+                                            fontSize: 9,
+                                            lineHeight: "15px",
+                                            textAlign: "center",
+                                            fontWeight: 600,
+                                        }}
+                                    >
+                                        {notesCount > 99 ? "99+" : notesCount}
+                                    </Box>
+                                )}
+                            </Box>
+                        </IconButton>
+                    </Tooltip>
 
-                    <Button
-                        variant='outlined'
-                        color='primary'
-                        startIcon={<MenuIcon />}
-                        onClick={onMenuOpen}
-                        // 悬停预取（2026-10-17 首开延迟排查）：中心弹窗块在点下去之前
-                        // 就开始下载；中心挂载后再预取九个目标弹窗的块
-                        // （见 NavigationCenterDialog 的 mount effect）
-                        onPointerEnter={() =>
-                            prefetchChunk("navigationCenter", dialogChunks.navigationCenter)
-                        }
-                        onFocus={() =>
-                            prefetchChunk("navigationCenter", dialogChunks.navigationCenter)
-                        }
-                        // 打开的是一个对话框（role=dialog），不是菜单：
-                        // aria-haspopup 用 dialog，别再写 menu（读屏会念成「菜单」）
-                        id='navigation-button'
-                        aria-haspopup='dialog'
-                        aria-expanded={menuOpen ? "true" : undefined}
-                        size="small"
-                        sx={{
-                            ...headerControlSx,
-                            // 与「新增」同一个门槛：底部导航栏已经有一个「更多」，600~899px 别再重复
-                            display: { xs: "none", md: "inline-flex" },
-                            flexShrink: 0,
-                        }}
-                    >
-                        设置
-                    </Button>
+                    <Tooltip title='设置'>
+                        <IconButton
+                            color='primary'
+                            onClick={onMenuOpen}
+                            onPointerEnter={() =>
+                                prefetchChunk("navigationCenter", dialogChunks.navigationCenter)
+                            }
+                            onFocus={() =>
+                                prefetchChunk("navigationCenter", dialogChunks.navigationCenter)
+                            }
+                            // 打开的是一个对话框（role=dialog），不是菜单：
+                            // aria-haspopup 用 dialog，别再写 menu（读屏会念成「菜单」）
+                            id='navigation-button'
+                            aria-haspopup='dialog'
+                            aria-expanded={menuOpen ? "true" : undefined}
+                            aria-label='设置'
+                            size="small"
+                            sx={{
+                                ...headerControlSx,
+                                width: HEADER_CONTROL_H,
+                                border: "1px solid",
+                                borderColor: "primary.main",
+                                // 与「新增」同一个门槛：底部导航栏已经有一个「更多」，600~899px 别再重复
+                                display: { xs: "none", md: "inline-flex" },
+                                flexShrink: 0,
+                            }}
+                        >
+                            <MenuIcon fontSize='small' />
+                        </IconButton>
+                    </Tooltip>
                     {menu}
                 </>
             )}

@@ -208,6 +208,16 @@ test("分组标题与站点数渲染出来，视口外的卡片先不建", async
     assert.equal(cardOrder().length, 3, "进入视口后应该补齐 3 张卡片");
 });
 
+test("更多分组操作菜单收纳排序 / 编辑分组", async () => {
+    renderCard();
+    await enterViewport();
+    const more = byLabel("更多分组操作");
+    assert.ok(more, "分组头应有「更多分组操作」入口");
+    act(() => more!.click());
+    assert.match(document.body.textContent ?? "", /排序/);
+    assert.match(document.body.textContent ?? "", /编辑分组/);
+});
+
 test("加了星标的卡片排到分组最前面", async () => {
     renderCard({ prefs: { [STARRED_KEY]: JSON.stringify([2]) } });
     await enterViewport();

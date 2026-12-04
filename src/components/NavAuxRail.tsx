@@ -6,7 +6,7 @@
 //
 // 只在 ≥1480 挂载（App 里用 useMediaQuery 控制），并且是 lazy chunk：
 // 它不属于首屏必需内容，不能为首屏预算增加字节。
-import { Box, Chip, Divider, Typography } from "@mui/material";
+import { Box, Button, Chip, Divider, Typography } from "@mui/material";
 import type { Site } from "../API/types";
 import { useSiteIcon } from "../hooks/useSiteIcon";
 import { getDomainFromUrl } from "../utils/iconApi";
@@ -21,6 +21,8 @@ export interface NavAuxRailProps {
     tagCounts: Record<string, number>;
     activeTags: string[];
     onToggleTag: (tag: string) => void;
+    /** 打开标签管理（与 TagBar 的入口同一个回调） */
+    onManageTags?: () => void;
     /** 最近访问前几条（App 传 favoritesGroup.sites.slice(0, 5)） */
     recentSites: Array<Pick<Site, "id" | "name" | "url" | "icon">>;
     onOpenSite: (site: Pick<Site, "id" | "name" | "url">) => void;
@@ -182,6 +184,7 @@ export default function NavAuxRail({
     tagCounts,
     activeTags,
     onToggleTag,
+    onManageTags,
     recentSites,
     onOpenSite,
     iconApi,
@@ -225,9 +228,20 @@ export default function NavAuxRail({
                 {tags.length > 0 && (
                     <>
                         <Divider sx={{ my: 2 }} />
-                        <Typography variant='subtitle2' component='h2'>
-                            标签
-                        </Typography>
+                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                            <Typography variant='subtitle2' component='h2'>
+                                标签
+                            </Typography>
+                            {onManageTags && (
+                                <Button
+                                    size='small'
+                                    onClick={onManageTags}
+                                    sx={{ minWidth: 0, px: 0.5, py: 0, fontSize: 11.5 }}
+                                >
+                                    管理
+                                </Button>
+                            )}
+                        </Box>
                         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 1 }}>
                             {tags.slice(0, 8).map(tag => {
                                 const active = activeTags.includes(tag);

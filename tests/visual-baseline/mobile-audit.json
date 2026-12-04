@@ -1,6 +1,6 @@
 {
   "counts": {
-    "buttons": 39,
+    "buttons": 35,
     "groupPanels": 2,
     "cards": 3,
     "railDots": 0
@@ -370,7 +370,7 @@
     ".MuiButton-root": [
       {
         "rect": [
-          90,
+          111,
           122,
           66,
           44

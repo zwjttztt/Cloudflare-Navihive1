@@ -27,11 +27,12 @@ import {
     horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
 // 引入Material UI组件
-import { Paper, Typography, Button, Box, IconButton, Tooltip, Collapse } from "@mui/material";
+import { Paper, Typography, Button, Box, IconButton, Menu, MenuItem, Tooltip, Collapse } from "@mui/material";
 import SortIcon from "@mui/icons-material/Sort";
 import SaveIcon from "@mui/icons-material/Save";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
+import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -217,6 +218,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
     const [sites, setSites] = useState<Site[]>(group.sites);
     // 添加编辑弹窗的状态
     const [editDialogOpen, setEditDialogOpen] = useState(false);
+    const [toolsAnchor, setToolsAnchor] = useState<HTMLElement | null>(null);
     // 分组是否收起（记录在 localStorage）
     const [collapsed, setCollapsed] = useState(() =>
         readCollapsedGroupIds().includes(String(group.id))
@@ -941,47 +943,56 @@ const GroupCard: React.FC<GroupCardProps> = ({
                                         添加卡片
                                     </Button>
                                 )}
-                                <Button
-                                    variant='outlined'
+                                <IconButton
                                     color='primary'
                                     size='small'
-                                    startIcon={<SortIcon />}
-                                    onClick={() => onStartSiteSort(group.id!)}
-                                    sx={{ 
-                                        minWidth: 'auto',
-                                        fontSize: { xs: '0.75rem', sm: '0.875rem' }
-                                    }}
+                                    aria-label='更多分组操作'
+                                    aria-haspopup='menu'
+                                    aria-expanded={Boolean(toolsAnchor)}
+                                    onClick={event => setToolsAnchor(event.currentTarget)}
+                                    sx={{ alignSelf: 'center' }}
                                 >
-                                    排序
-                                </Button>
-                                
-                                {onUpdateGroup && onDeleteGroup && (
-                                    <Tooltip title="编辑分组">
-                                        <IconButton 
-                                            color="primary" 
-                                            onClick={handleEditClick}
-                                            size="small"
-                                            aria-label="编辑分组"
-                                            sx={{ alignSelf: 'center' }}
+                                    <MoreHorizIcon fontSize='small' />
+                                </IconButton>
+                                <Menu
+                                    anchorEl={toolsAnchor}
+                                    open={Boolean(toolsAnchor)}
+                                    onClose={() => setToolsAnchor(null)}
+                                    slotProps={{ list: { "aria-label": `${group.name} 更多操作`, dense: true } }}
+                                >
+                                    <MenuItem
+                                        onClick={() => {
+                                            setToolsAnchor(null);
+                                            onStartSiteSort(group.id!);
+                                        }}
+                                    >
+                                        <SortIcon fontSize='small' sx={{ mr: 1 }} />
+                                        排序
+                                    </MenuItem>
+                                    {onUpdateGroup && onDeleteGroup && (
+                                        <MenuItem
+                                            onClick={() => {
+                                                setToolsAnchor(null);
+                                                handleEditClick();
+                                            }}
                                         >
-                                            <EditIcon />
-                                        </IconButton>
-                                    </Tooltip>
-                                )}
-                                {onShareGroup && (
-                                    <Tooltip title="分享分组">
-                                        <IconButton
-                                            color="primary"
-                                            onClick={() => onShareGroup(group.id!)}
-                                            size="small"
-                                            aria-label="分享分组"
+                                            <EditIcon fontSize='small' sx={{ mr: 1 }} />
+                                            编辑分组
+                                        </MenuItem>
+                                    )}
+                                    {onShareGroup && (
+                                        <MenuItem
                                             data-group-share-entry='1'
-                                            sx={{ alignSelf: 'center' }}
+                                            onClick={() => {
+                                                setToolsAnchor(null);
+                                                onShareGroup(group.id!);
+                                            }}
                                         >
-                                            <ShareIcon fontSize='small' />
-                                        </IconButton>
-                                    </Tooltip>
-                                )}
+                                            <ShareIcon fontSize='small' sx={{ mr: 1 }} />
+                                            分享分组
+                                        </MenuItem>
+                                    )}
+                                </Menu>
                             </>
                         )
                     )}

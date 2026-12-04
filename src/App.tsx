@@ -2025,6 +2025,7 @@ function App() {
                                 tagCounts={tagCounts}
                                 activeTags={activeTags}
                                 onToggleTag={toggleActiveTag}
+                                onManageTags={() => setTagManagerOpen(true)}
                                 recentSites={favoritesGroup.sites.slice(0, 5)}
                                 onOpenSite={openRecentSite}
                                 iconApi={configs["site.iconApi"] || ""}
