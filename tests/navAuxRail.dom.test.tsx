@@ -35,6 +35,8 @@ const baseProps = (): NavAuxRailProps => ({
     recentSites: [{ id: 1, name: "示例站点", url: "https://example.com", icon: "" }],
     iconApi: "",
     iconPrivacy: false,
+    notesCount: 0,
+    onOpenNotes: () => {},
     onOpenSite: () => {},
 });
 

@@ -8,6 +8,7 @@
 // 它不属于首屏必需内容，不能为首屏预算增加字节。
 import { Box, Button, Chip, Divider, Typography } from "@mui/material";
 import { useState } from "react";
+import StickyNote2Icon from "@mui/icons-material/StickyNote2";
 import type { Site } from "../API/types";
 import { useSiteIcon } from "../hooks/useSiteIcon";
 import { getDomainFromUrl } from "../utils/iconApi";
@@ -31,6 +32,10 @@ export interface NavAuxRailProps {
     iconApi: string;
     /** 隐私模式：不请求任何图标源，直接首字母 */
     iconPrivacy: boolean;
+    /** 笔记总条数（0 时仍保留打开入口） */
+    notesCount: number;
+    /** 打开记事本 */
+    onOpenNotes: () => void;
 }
 
 const railCardSx = {
@@ -190,6 +195,8 @@ export default function NavAuxRail({
     onOpenSite,
     iconApi,
     iconPrivacy,
+    notesCount,
+    onOpenNotes,
 }: NavAuxRailProps) {
     const [showAllRecent, setShowAllRecent] = useState(false);
     const visibleRecent = showAllRecent ? recentSites : recentSites.slice(0, 5);
@@ -227,6 +234,22 @@ export default function NavAuxRail({
                     <Stat label='站点' value={siteCount} />
                     <Stat label='失效' value={deadCount} danger={deadCount > 0} />
                 </Box>
+
+                <Button
+                    fullWidth
+                    variant='text'
+                    startIcon={<StickyNote2Icon fontSize='small' />}
+                    onClick={onOpenNotes}
+                    sx={{
+                        mt: 1,
+                        justifyContent: "flex-start",
+                        px: 1,
+                        py: 0.75,
+                        fontSize: 12.5,
+                    }}
+                >
+                    记事本{notesCount > 0 ? ` · ${notesCount} 条笔记` : ""}
+                </Button>
 
                 {tags.length > 0 && (
                     <>

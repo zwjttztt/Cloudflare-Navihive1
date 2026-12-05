@@ -2031,6 +2031,8 @@ function App() {
                                 onOpenSite={openRecentSite}
                                 iconApi={configs["site.iconApi"] || ""}
                                 iconPrivacy={iconPrivacy}
+                                notesCount={notesCount}
+                                onOpenNotes={() => setNotesOpen(true)}
                             />
                         </ChunkBoundary>
                     </Box>

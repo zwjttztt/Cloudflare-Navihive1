@@ -51,7 +51,14 @@ import { enqueueMountTask } from "../utils/mountQueue";
 
 /** 卡片视图的列宽：普通渲染 / 单组编辑 / 跨组排序三种分支必须用同一个值，
  *  否则一点「编辑排序」列数就变了（900px 段 3→2 列、1536px 段 5→4 列），整屏卡片会跳一下。 */
-const CARD_VIEW_WIDTH = { xs: "50%", sm: "33.33%", md: "25%", lg: "25%", xl: "20%" } as const;
+const CARD_VIEW_WIDTH = {
+    xs: "50%",
+    sm: "33.33%",
+    md: "25%",
+    // 1480–1879 保持 4 列：主栏 1000 时 5 列只有 ~187px，标题和 3 行描述都挤；
+    // 到 1880（主栏 1216）再回到 5 列，单卡仍有 ~236px。
+    "@media (min-width:1880px)": "20%",
+} as const;
 
 // 虚拟「最近访问」分组的 id（本地统计出来，不存在于数据库）
 const RECENT_GROUP_ID = -1;
