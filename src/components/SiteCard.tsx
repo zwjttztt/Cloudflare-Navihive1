@@ -13,7 +13,6 @@ import ChunkBoundary from "./ChunkBoundary";
 import SiteCardAvatar from "./SiteCardAvatar";
 import { toneForName } from "../utils/siteAvatar";
 import { densityMetrics } from "../utils/densityMetrics";
-import { getDomainFromUrl } from "../utils/iconApi";
 import { copyToClipboard as copyText } from "../utils/clipboard";
 import { SiteCardTitle, SiteCardDescription } from "./SiteCardText";
 import Highlighted from "./Highlighted";
@@ -339,34 +338,6 @@ const SiteCard = memo(function SiteCard({
             compact={metrics.compactDescription}
         />
     );
-
-    // 卡片底部域名：绝对定位在 padding 里，不增加卡片高度；
-    // 列表/墙视图/编辑态没有位置，直接不渲染。
-    const renderHost = () => {
-        const host = getDomainFromUrl(site.url || "");
-        if (!host || isList || isWall || isEditMode) return null;
-        return (
-            <Typography
-                component='div'
-                title={site.url}
-                sx={{
-                    position: "absolute",
-                    left: 12,
-                    bottom: 4,
-                    maxWidth: "calc(100% - 56px)",
-                    fontSize: 10,
-                    lineHeight: 1.2,
-                    color: "text.secondary",
-                    pointerEvents: "none",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                }}
-            >
-                {host}
-            </Typography>
-        );
-    };
 
     // 键盘可达：卡片聚焦后回车/空格打开链接（方向键由 App 统一处理）
     const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -1023,7 +994,6 @@ const SiteCard = memo(function SiteCard({
                             {renderDescription()}
                             {/* 标签 */}
                             {renderTagChips()}
-                            {renderHost()}
                         </CardContent>
                     </CardActionArea>
                 )}

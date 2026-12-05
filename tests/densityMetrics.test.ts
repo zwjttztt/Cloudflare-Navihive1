@@ -29,12 +29,12 @@ test("紧凑档的数值 = 加第三档之前的历史值（老用户视觉零�
     assert.equal(m.groupCardHeight, 120);
 });
 
-test("舒适档的数值 = 历史值", () => {
+test("舒适档的数值（2026-12-05 起内边距收紧到 1.5 / 1.25）", () => {
     const m = densityMetrics("comfortable");
     assert.equal(m.listAvatar, 36);
     assert.equal(m.listPaddingY, 1);
     assert.equal(m.showListDescription, true);
-    assert.deepEqual(m.cardContentPadding, { xs: 1.5, sm: 2 });
+    assert.deepEqual(m.cardContentPadding, { xs: 1.25, sm: 1.5 });
     assert.equal(m.wallAvatar, 48);
     assert.equal(m.gridGap, -1);
     assert.equal(m.groupCardHeight, 150);
