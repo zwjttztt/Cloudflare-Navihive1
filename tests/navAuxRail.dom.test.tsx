@@ -94,6 +94,33 @@ test("最近访问带 icon 时渲染图片而不是首字母块", async () => {
     }
 });
 
+test("最近访问超过 5 条时可以展开全部 / 收起", () => {
+    const props = baseProps();
+    props.recentSites = Array.from({ length: 7 }, (_, i) => ({
+        id: i + 1,
+        name: `站点${i + 1}`,
+        url: `https://site${i + 1}.example.com`,
+        icon: "",
+    }));
+    const el = render(props);
+    try {
+        const rows = () => el.querySelectorAll('a[target="_blank"]').length;
+        assert.equal(rows(), 5, "默认只显示 5 条");
+        const all = [...el.querySelectorAll<HTMLElement>("button")].find(
+            b => (b.textContent || "").trim() === "全部"
+        );
+        assert.ok(all, "超过 5 条时应有「全部」");
+        act(() => all!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+        assert.equal(rows(), 7, "展开后应显示全部");
+        const collapse = [...el.querySelectorAll<HTMLElement>("button")].find(
+            b => (b.textContent || "").trim() === "收起"
+        );
+        assert.ok(collapse, "展开后应有「收起」");
+    } finally {
+        cleanup();
+    }
+});
+
 test("没有标签 / 没有最近访问时显示空态", () => {
     const props = baseProps();
     props.tags = [];

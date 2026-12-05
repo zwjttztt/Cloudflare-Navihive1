@@ -1014,19 +1014,21 @@ mark.nav-hl {
    工具条是 `.nav-group-panel` 的**后代**，焦点落进工具条 ⇒ 焦点必然也在 panel 里，
    `:focus-within` 那条已经命中了 —— 那条 `:has()` 从来没有独立起过作用，
    留着只会让基线里多一个需要 `@supports` 保护的特性。 */
-.nav-group-tools {
+/* 「添加卡片」常驻；排序/编辑/分享收在 ⋯ 里，hover / focus 才出现。
+   ⚠️ 不能整条 opacity:0：会把「添加卡片」一起藏掉，桌面新用户找不到入口。 */
+.nav-group-more {
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--dur-base) ease;
 }
-.nav-group-panel:hover .nav-group-tools,
-.nav-group-panel:focus-within .nav-group-tools,
-.nav-group-tools-active {
+.nav-group-panel:hover .nav-group-more,
+.nav-group-panel:focus-within .nav-group-more,
+.nav-group-tools-active .nav-group-more {
     opacity: 1;
     pointer-events: auto;
 }
 /* 触屏没有悬停，藏起来就等于永远点不到 */
-html.nav-touch .nav-group-tools {
+html.nav-touch .nav-group-more {
     opacity: 1;
     pointer-events: auto;
 }

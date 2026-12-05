@@ -51,6 +51,7 @@ function props(overrides: Partial<Parameters<typeof SearchStatusLine>[0]> = {}) 
         searchExpanded: false,
         onExpand: () => { },
         onCollapse: () => { },
+        onClearFilters: () => { },
         hint: "",
         semanticEnabled: true,
         semanticNote: "",
@@ -89,6 +90,29 @@ test("已建索引 / 没开语义：不出现建索引提示", t => {
 
     mount(<SearchStatusLine {...props({ semanticEnabled: false })} />);
     assert.ok(!(document.body.textContent ?? "").includes(HINT), "没开语义搜索不该出现这句");
+});
+
+test("没有结果时给出「清除搜索和筛选」入口", t => {
+    t.after(cleanup);
+    let cleared = 0;
+    mount(
+        <SearchStatusLine
+            {...props({
+                filtering: true,
+                matchedCount: 0,
+                onClearFilters: () => { cleared += 1; },
+            })}
+        />
+    );
+    assert.match(document.body.textContent ?? "", /没有找到匹配的网站/);
+    const btn = [...document.querySelectorAll<HTMLElement>("button")].find(
+        b => (b.textContent || "").trim() === "清除搜索和筛选"
+    );
+    assert.ok(btn, "空态应给清除入口");
+    act(() => {
+        btn!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(cleared, 1);
 });
 
 // ---- 源码守卫：这句文案只许有一个出处 ----

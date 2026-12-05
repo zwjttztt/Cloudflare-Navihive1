@@ -7,6 +7,7 @@
 // 只在 ≥1480 挂载（App 里用 useMediaQuery 控制），并且是 lazy chunk：
 // 它不属于首屏必需内容，不能为首屏预算增加字节。
 import { Box, Button, Chip, Divider, Typography } from "@mui/material";
+import { useState } from "react";
 import type { Site } from "../API/types";
 import { useSiteIcon } from "../hooks/useSiteIcon";
 import { getDomainFromUrl } from "../utils/iconApi";
@@ -190,6 +191,8 @@ export default function NavAuxRail({
     iconApi,
     iconPrivacy,
 }: NavAuxRailProps) {
+    const [showAllRecent, setShowAllRecent] = useState(false);
+    const visibleRecent = showAllRecent ? recentSites : recentSites.slice(0, 5);
     return (
         <Box
             component='aside'
@@ -263,16 +266,27 @@ export default function NavAuxRail({
 
                 <Divider sx={{ my: 2 }} />
 
-                <Typography variant='subtitle2' component='h2'>
-                    最近访问
-                </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <Typography variant='subtitle2' component='h2'>
+                        最近访问
+                    </Typography>
+                    {recentSites.length > 5 && (
+                        <Button
+                            size='small'
+                            onClick={() => setShowAllRecent(prev => !prev)}
+                            sx={{ minWidth: 0, px: 0.5, py: 0, fontSize: 11.5 }}
+                        >
+                            {showAllRecent ? "收起" : "全部"}
+                        </Button>
+                    )}
+                </Box>
                 <Box sx={{ mt: 0.5 }}>
                     {recentSites.length === 0 ? (
                         <Typography variant='caption' color='text.secondary'>
                             暂无访问记录
                         </Typography>
                     ) : (
-                        recentSites.map(site => (
+                        visibleRecent.map(site => (
                             <RecentSiteRow
                                 key={`${site.id ?? site.url}`}
                                 site={site}

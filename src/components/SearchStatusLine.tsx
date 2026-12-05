@@ -23,6 +23,8 @@ export interface SearchStatusLineProps {
     searchExpanded: boolean;
     onExpand: () => void;
     onCollapse: () => void;
+    /** 搜索/筛选无结果时的一键清除 */
+    onClearFilters: () => void;
     /** 语法写错时的点名文案；没有就传空串 */
     hint: string;
     // ---- 语义搜索那两句话 ----
@@ -44,6 +46,7 @@ export default function SearchStatusLine({
     searchExpanded,
     onExpand,
     onCollapse,
+    onClearFilters,
     hint,
     semanticEnabled,
     semanticNote,
@@ -77,9 +80,15 @@ export default function SearchStatusLine({
                             color: 'text.secondary',
                             display: "block"
                         }}>
-                        找到 {matchedCount} 个匹配的网站
-                        {searchTruncated ? `，先显示前 ${renderedCount} 个` : ""}
+                        {matchedCount === 0
+                            ? "没有找到匹配的网站"
+                            : `找到 ${matchedCount} 个匹配的网站${searchTruncated ? `，先显示前 ${renderedCount} 个` : ""}`}
                     </Typography>
+                    {matchedCount === 0 && (
+                        <Button size='small' onClick={onClearFilters}>
+                            清除搜索和筛选
+                        </Button>
+                    )}
                     {/* 渲染有上限，但用户有权一次看全：给个明确的出口，
                         而不是让他继续输入去猜该怎么写关键词 */}
                     {searchTruncated && (

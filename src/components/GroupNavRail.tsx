@@ -167,7 +167,7 @@ export default function GroupNavRail({
                     const active = group.id === activeId;
                     const tone = groupAccent(group.id, mode);
                     return (
-                        <Tooltip key={group.id} title={group.name} placement='right'>
+                        <Tooltip key={group.id} title={`${group.name}（${group.count}）`} placement='right'>
                             <Box
                                 component='button'
                                 type='button'
@@ -260,7 +260,7 @@ export default function GroupNavRail({
                     // 每个分组一个稳定的颜色，扫一眼就能分清自己在哪一组
                     const tone = groupAccent(group.id, mode);
                     return (
-                        <Tooltip key={group.id} title={group.name} placement='right'>
+                        <Tooltip key={group.id} title={`${group.name}（${group.count}）`} placement='right'>
                             <Box
                                 component='button'
                                 type='button'
@@ -290,10 +290,24 @@ export default function GroupNavRail({
                                 <Typography
                                     variant='caption'
                                     noWrap
-                                    sx={{ fontSize: 12, lineHeight: 1.4 }}
+                                    sx={{ flex: "1 1 auto", minWidth: 0, fontSize: 12, lineHeight: 1.4 }}
                                 >
                                     {group.name}
                                 </Typography>
+                                <Box
+                                    component='span'
+                                    aria-hidden='true'
+                                    sx={{
+                                        flex: "0 0 auto",
+                                        ml: 0.5,
+                                        fontSize: 10,
+                                        lineHeight: 1,
+                                        color: "text.secondary",
+                                        fontVariantNumeric: "tabular-nums",
+                                    }}
+                                >
+                                    {group.count}
+                                </Box>
                             </Box>
                         </Tooltip>
                     );

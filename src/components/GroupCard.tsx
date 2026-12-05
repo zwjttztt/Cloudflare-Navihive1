@@ -930,20 +930,24 @@ const GroupCard: React.FC<GroupCardProps> = ({
                             <>
                                 {onAddSite && (
                                     <Button
-                                        variant='contained'
+                                        variant='text'
                                         color='primary'
                                         size='small'
                                         onClick={() => onAddSite(group.id!)}
                                         startIcon={<AddIcon />}
                                         sx={{ 
                                             minWidth: 'auto',
-                                            fontSize: { xs: '0.75rem', sm: '0.875rem' }
+                                            fontSize: { xs: '0.75rem', sm: '0.875rem' },
+                                            // 分组头有 4% 强调色淡底，primary.main 只有 4.38:1；
+                                            // 用项目里那枚「淡底上的强调文字」token。
+                                            color: "var(--accent-on-wash)",
                                         }}
                                     >
                                         添加卡片
                                     </Button>
                                 )}
                                 <IconButton
+                                    className='nav-group-more'
                                     color='primary'
                                     size='small'
                                     aria-label='更多分组操作'

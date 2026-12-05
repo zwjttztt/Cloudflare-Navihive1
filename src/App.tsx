@@ -1933,6 +1933,7 @@ function App() {
                         searchExpanded={searchExpanded}
                         onExpand={expandAllResults}
                         onCollapse={collapseAllResults}
+                        onClearFilters={clearAllFilters}
                         hint={sortMode === SortMode.None ? advancedHint(advancedQuery) : ""}
                         semanticEnabled={sortMode === SortMode.None && semanticSearch}
                         semanticNote={semanticNote}
@@ -2026,7 +2027,7 @@ function App() {
                                 activeTags={activeTags}
                                 onToggleTag={toggleActiveTag}
                                 onManageTags={() => setTagManagerOpen(true)}
-                                recentSites={favoritesGroup.sites.slice(0, 5)}
+                                recentSites={favoritesGroup.sites}
                                 onOpenSite={openRecentSite}
                                 iconApi={configs["site.iconApi"] || ""}
                                 iconPrivacy={iconPrivacy}
