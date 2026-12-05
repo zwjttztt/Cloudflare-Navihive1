@@ -13,6 +13,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { memo } from "react";
 import Highlighted from "./Highlighted";
+import { summarizeDescription } from "../utils/description";
 
 export interface SiteCardTitleProps {
     name: string;
@@ -92,14 +93,20 @@ export const SiteCardDescription = memo(function SiteCardDescription({
     description,
     highlight,
 }: SiteCardDescriptionProps) {
-    return (
+    const full = (description || "").trim() || "暂无描述";
+    // 展示层只放一句完整意思；完整原文留给 title / Tooltip。
+    // 不动 description 本身，设置页、搜索和备份都仍是原文。
+    const excerpt = summarizeDescription(full);
+    const truncated = excerpt !== full;
+
+    const body = (
         <Typography
             variant='body2'
+            title={truncated ? full : undefined}
             sx={{
                 color: 'text.secondary',
                 display: "-webkit-box",
-                // 正常卡片也固定两行：三行会让同一行的卡片高度不一致，
-                // 长描述看起来像「这张卡更重要」。两行 + minHeight 保持节奏。
+                // 两行 + minHeight 保持同排卡片高度一致；摘要本身已尽量控制在两行内。
                 WebkitLineClamp: 2,
                 minHeight: "2.5em",
                 WebkitBoxOrient: "vertical",
@@ -107,7 +114,14 @@ export const SiteCardDescription = memo(function SiteCardDescription({
                 flexGrow: 1,
                 fontSize: { xs: "0.75rem", sm: "0.875rem" }
             }}>
-            <Highlighted text={description || "暂无描述"} query={highlight} />
+            <Highlighted text={excerpt} query={highlight} />
         </Typography>
+    );
+
+    if (!truncated) return body;
+    return (
+        <Tooltip title={full} placement='bottom-start' enterDelay={500} disableInteractive>
+            {body}
+        </Tooltip>
     );
 });

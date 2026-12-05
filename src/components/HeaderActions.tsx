@@ -167,6 +167,10 @@ export default function HeaderActions({
                         sx={{
                             display: { xs: "none", md: "inline-flex" },
                             flexShrink: 0,
+                            // 外框和两个外侧按钮共用同一个半径；否则右侧 22px 的按钮
+                            // 会缩在 14px 的外框里，右下角露出一条白边。
+                            borderRadius: HEADER_RADIUS,
+                            overflow: "hidden",
                         }}
                     >
                         <Button
@@ -186,7 +190,10 @@ export default function HeaderActions({
                                     ? `新增网站到「${addTargetName}」`
                                     : "还没有分组，点这里先建一个"
                             }
-                            sx={headerControlSx}
+                            sx={{
+                                ...headerControlSx,
+                                borderRadius: `${HEADER_RADIUS} 0 0 ${HEADER_RADIUS}`,
+                            }}
                         >
                             新增
                         </Button>
@@ -202,6 +209,7 @@ export default function HeaderActions({
                                 width: 36,
                                 height: HEADER_CONTROL_H,
                                 p: 0,
+                                borderRadius: `0 ${HEADER_RADIUS} ${HEADER_RADIUS} 0`,
                             }}
                         >
                             <ArrowDropDownIcon fontSize='small' />

@@ -12,6 +12,23 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-05 · v39.12.1（描述短摘要 + 悬浮全文；新增按钮白边）
+
+### 描述展示（A + C）
+- 卡片描述不再硬切长句：展示层 `summarizeDescription` 优先取第一句，
+  超长才退到逗号/顿号，仍超长才按字数截断；英文尽量不切在单词中间。
+- 完整描述挂在 `title` + MUI Tooltip（hover / 键盘 focus，500ms 延迟），
+  卡片宽度、列数、高度都不变。
+- 新增 `src/utils/description.ts` 与 7 条纯函数用例；数据层与备份原文不变。
+
+### 新增按钮白边
+- 「新增」分段按钮右侧圆角是 22px、ButtonGroup 外框是 14px，蓝色按钮缩在外框里，
+  右下角露出一条白边。现在外框、首按钮左圆角、末按钮右圆角统一用 `HEADER_RADIUS`，
+  外框 `overflow:hidden`。
+
+### 基线
+`audit:visual -- --update` 重录 27 个用例；a11y / contrast 0。
+
 ## 2026-12-04 · v39.12.0（剩余依赖小版本批）
 
 - `@cloudflare/vite-plugin` 1.72.0、`@cloudflare/workers-types` 5.20261202.1、
