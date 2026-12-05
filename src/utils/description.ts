@@ -2,17 +2,19 @@
 //
 // 卡片描述只放得下两行，长描述直接从半句话里切掉会显得像坏了。
 // 这里不改数据、不改卡片高度，只把**展示用**的文字收成一句短摘要：
-//   1. 优先取第一个完整句（。！？!?）；
-//   2. 句子仍超长 → 退到最近的逗号/顿号/分号；
-//   3. 没有标点 → 按字数截断，英文尽量不切在单词中间。
+//   1. 取第一个完整句；
+//   2. 句子仍长 → 取第一个分句（逗号/顿号/分号）；
+//   3. 只有连分句都超长时，才按字数截断并加省略号。
 //
-// 完整描述仍由卡片 title / Tooltip 提供，设置页和备份里也始终是原文。
+// 分句摘要默认**不加省略号**：它是「一句简介」而不是「被切掉的全文」；
+// 完整描述由卡片 title / Tooltip 提供，设置页和备份里也始终是原文。
 
-const SENTENCE_END = /[。！？!?]/;
 const CLAUSE_END = /[，,、；;]/;
 
-/** 默认两行大约能放下的汉字数（14px / 156px 宽，约 11 字一行） */
+/** 两行大约能放下的汉字数（14px / 约 156px 宽） */
 export const DESCRIPTION_EXCERPT_MAX = 24;
+/** 允许「完整分句」比目标多出的字数：宁可多几个字，也不要把分句切半 */
+const CLAUSE_GRACE = 8;
 
 function cutAtWord(text: string, maxChars: number): string {
     const slice = text.slice(0, maxChars);
@@ -28,20 +30,17 @@ export function summarizeDescription(text: string, maxChars = DESCRIPTION_EXCERP
     const clean = (text || "").replace(/\s+/g, " ").trim();
     if (!clean) return "暂无描述";
 
-    // 第一个完整句（保留句末标点）；没有句末标点时整段参与后续裁剪
-    const firstSentence = clean.split(/(?<=[。！？!?])\s*/)[0] ?? clean;
-    if (firstSentence.length <= maxChars) return firstSentence;
+    // 第一个完整句（不保留句末标点）；没有句末标点时整段参与后续裁剪
+    const firstSentence = (clean.split(/(?<=[。！？!?])\s*/)[0] ?? clean)
+        .replace(/[。！？!?]+$/, "")
+        .trim();
+    // 第一个完整分句；「一个直播平台，提供多种类型的直播内容」只取「一个直播平台」，
+    // 宁可短，也不要把后半句硬切在「包…」这种位置。
+    const firstClause = (firstSentence.split(CLAUSE_END)[0] ?? firstSentence).trim() || firstSentence;
 
-    const window = firstSentence.slice(0, maxChars + 1);
-    const clause = window.match(/^.*[，,、；;]/)?.[0];
-    const candidate =
-        clause && clause.replace(CLAUSE_END, "").trim().length >= 8
-            ? clause.replace(CLAUSE_END, "").trim()
-            : cutAtWord(firstSentence, maxChars);
+    // 完整分句优先：即使比目标多几个字，也不把半句放上卡片；最多容忍 CLAUSE_GRACE 个字。
+    if (firstClause.length <= maxChars + CLAUSE_GRACE) return firstClause;
 
-    const trimmed = candidate.trim();
-    if (trimmed.length < clean.length && !SENTENCE_END.test(trimmed) && !trimmed.endsWith("…")) {
-        return `${trimmed}…`;
-    }
-    return trimmed;
+    // 连第一个分句都太长（通常是无标点的长串）：按字数截断，英文不切词。
+    return `${cutAtWord(firstClause, maxChars)}…`;
 }
