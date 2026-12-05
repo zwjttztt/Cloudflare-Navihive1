@@ -141,7 +141,7 @@ export default function CommandPalette({ open, onClose, commands }: CommandPalet
                     value={keyword}
                     onChange={e => setKeyword(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder='搜索站点或执行命令…'
+                    placeholder='搜索站点、笔记或命令…'
                     fullWidth
                     size='small'
                     variant='outlined'

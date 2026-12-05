@@ -33,6 +33,7 @@ import GroupNavRail from "./components/GroupNavRail";
 // 搬的时候一个节点都没动。九个组件的懒加载声明也跟着挂载点走了，别在这里找。
 import AppOverlays from "./components/app/AppOverlays";
 import { useOfflineBannerVisible } from "./hooks/useOfflineBannerVisible";
+import type { CommandItem } from "./components/CommandPalette";
 // 二次确认走按需入口：它只在用户点了删除之后才出现，不该占首屏
 import ConfirmDialog from "./components/ConfirmDialogGate";
 // 浮层挂载点：纯渲染的 JSX，从 App 的渲染树里抽出来
@@ -1210,6 +1211,8 @@ function App() {
     const [notesFocusId, setNotesFocusId] = useState<number | null>(null);
     /** 顶栏菜单上那个「记事本（N）」的 N。进面板时由 NotesOverlay 回报。 */
     const [notesCount, setNotesCount] = useState(0);
+    /** 命令面板里的笔记条目：只在面板打开时拉一次，不拖首屏 */
+    const [paletteNotes, setPaletteNotes] = useState<Array<{ id: number; title: string }>>([]);
 
     // 记事本打开期间给 <html> 打标记，交给 index.css 把背景主页面整块停绘。
     //
@@ -1368,6 +1371,32 @@ function App() {
     } = useCollapseController(groups);
     resetCollapsedRef.current = resetCollapsed;
 
+    // 命令面板打开时才拉最近笔记；站点命令已在 useAppCommands 里。
+    // 关掉不清理：再次打开直接用缓存，避免每次 Ctrl+K 都发一次请求。
+    useEffect(() => {
+        if (!commandOpen) return;
+        let cancelled = false;
+        void api
+            .listNotes({ summary: true, limit: 50 })
+            .then(rows => {
+                if (cancelled) return;
+                setPaletteNotes(
+                    rows
+                        .filter(
+                            (note): note is typeof note & { id: number } =>
+                                typeof note.id === "number"
+                        )
+                        .map(note => ({ id: note.id, title: note.title || "无标题笔记" }))
+                );
+            })
+            .catch(() => {
+                if (!cancelled) setPaletteNotes([]);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [commandOpen]);
+
     // 四份本机偏好的上传（失效检测 / 星标标签 / 访问统计 / 折叠态）统一在这里接上，
     // 具体实现见 hooks/usePrefSync.ts
     usePrefSync({
@@ -1421,6 +1450,27 @@ function App() {
         setRailCollapsed,
         clearVisits,
     });
+
+    const commandsWithNotes = useMemo<CommandItem[]>(
+        () => [
+            // 笔记放前面：默认 9 行、最多 18 行，站点+动作很容易把「笔记」挤出首屏；
+            // 按标题搜时 rankCommands 会重排，不影响命中。
+            ...paletteNotes.map(note => ({
+                id: `note-${note.id}`,
+                label: note.title,
+                hint: "笔记",
+                section: "笔记",
+                keywords: "note 笔记",
+                run: () => {
+                    setCommandOpen(false);
+                    setNotesFocusId(note.id);
+                    setNotesOpen(true);
+                },
+            })),
+            ...commands,
+        ],
+        [commands, paletteNotes, setCommandOpen]
+    );
 
     // 顶栏 / 底栏的「新增」主按钮：默认开「新增网站」。
     // 落到哪个分组按「当前正在看的那个」算 —— 以前固定挂到第一个分组，
@@ -2291,7 +2341,7 @@ function App() {
                     commandPalette={{
                         open: commandOpen,
                         onClose: () => setCommandOpen(false),
-                        commands: commands,
+                        commands: commandsWithNotes,
                     }}
                     bookmarkImport={{
                         open: bookmarkOpen,

@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-05 · v39.13.3（命令面板补笔记）
+
+- 不新增第二个命令面板：扩展现有 `OverlayHost` 里的 Ctrl/Cmd+K 面板：
+  - 站点/动作保持原样；
+  - 打开面板时拉最近 50 条笔记（`listNotes({summary:true,limit:50})`），
+    追加为「笔记」分组，回车打开记事本并跳到该笔记；
+- 笔记命令排在最前，避免默认 18 行被站点/动作挤出首屏；
+- `CommandPalette` 占位文案改为「搜索站点、笔记或命令…」。
+- 踩坑：一开始另建了 `GlobalSearchPalette`，Ctrl+K 同时打开两个 dialog，
+  a11y 审计焦点陷阱/Esc 直接红；已删除重复面板，只保留一套。
+
 ## 2026-12-05 · v39.13.2（P0 回归 + P1 首屏密度/记事本入口）
 
 ### P0 回归（不改代码）
