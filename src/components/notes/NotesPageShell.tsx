@@ -12,7 +12,7 @@ import IconButton from "@mui/material/IconButton";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Typography from "@mui/material/Typography";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { AttachmentPreviewProvider } from "../../utils/attachmentPreview";
 import AttachmentManager from "../AttachmentManager";
 import AttachmentPreviewDialog from "../AttachmentPreviewDialog";
@@ -717,6 +717,26 @@ export default function NotesPageShell({
         setZenMode,
     ]);
 
+    // 移动端「左边缘右滑返回列表」：只有编辑屏、起手在左边缘 20px 内才接管，
+    // 避免和编辑器正文的横向滚动/选字冲突。桌面和 tablet 不注册。
+    const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+    const handleEdgeTouchStart = (event: React.TouchEvent) => {
+        if (bp !== "mobile" || !mobileDetail) return;
+        const touch = event.touches[0];
+        if (!touch || touch.clientX > 20) return;
+        swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+    };
+    const handleEdgeTouchEnd = (event: React.TouchEvent) => {
+        const start = swipeStartRef.current;
+        swipeStartRef.current = null;
+        if (!start || bp !== "mobile" || !mobileDetail) return;
+        const touch = event.changedTouches[0];
+        if (!touch) return;
+        if (touch.clientX - start.x >= 64 && Math.abs(touch.clientY - start.y) <= 40) {
+            setMobileDetail(false);
+        }
+    };
+
     const navInner = useMemo(() => <NotesNavPanel accountName={paneBase.accountName} activeFolder={paneBase.activeFolder} activeId={paneBase.activeId} activeTag={paneBase.activeTag} askName={paneBase.askName} attManagerOpen={paneBase.attManagerOpen} exitMultiSelect={paneBase.exitMultiSelect} folderCounts={paneBase.folderCounts} folderTags={paneBase.folderTags} folders={paneBase.folders} jumpToNote={paneBase.jumpToNote} keyword={paneBase.keyword} listCollapsed={paneBase.listCollapsed} narrowLayout={paneBase.narrowLayout} noteTags={paneBase.noteTags} notes={paneBase.notes} notesInFolder={paneBase.notesInFolder} onClose={paneBase.onClose} onCreate={paneBase.onCreate} onUpdate={paneBase.onUpdate} openTemplatePicker={paneBase.openTemplatePicker} renderSearchField={paneBase.renderSearchField} searchRef={paneBase.searchRef} setActiveFolder={paneBase.setActiveFolder} setActiveTag={paneBase.setActiveTag} setAppearanceFolderId={paneBase.setAppearanceFolderId} setAttManagerOpen={paneBase.setAttManagerOpen} setListCollapsed={paneBase.setListCollapsed} setMiddleHidden={paneBase.setMiddleHidden} setNavDrawerOpen={paneBase.setNavDrawerOpen} setRemoveTarget={paneBase.setRemoveTarget} setRowMenu={paneBase.setRowMenu} setSettingsOpen={paneBase.setSettingsOpen} setTagColorId={paneBase.setTagColorId} setView={paneBase.setView} startCreateInFolder={paneBase.startCreateInFolder} tagCounts={paneBase.tagCounts} tags={paneBase.tags} uploadApi={paneBase.uploadApi} view={paneBase.view} viewCounts={paneBase.viewCounts} />, [paneBase]);
 
     const paneCtx: NotesPageCtx = useMemo(() => ({ ...paneBase, navInner }), [paneBase, navInner]);
@@ -728,6 +748,8 @@ export default function NotesPageShell({
             <Box
                 ref={pageRef}
                 data-notes-root=''
+                onTouchStart={handleEdgeTouchStart}
+                onTouchEnd={handleEdgeTouchEnd}
                 sx={{
                     position: "fixed",
                     inset: 0,

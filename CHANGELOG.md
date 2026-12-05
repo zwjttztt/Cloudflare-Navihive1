@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-05 · v39.13.4（移动端笔记左边缘右滑返回）
+
+- 记事本根节点在 **mobile + 编辑屏** 注册左边缘手势：起手 ≤20px、向右 ≥64px、
+  纵向偏移 ≤40px 才回到列表；桌面/tablet 与列表屏不接管，避免和正文横向滚动/选字冲突。
+- P2 另外两项结论：
+  - 1180–1279 断点不改：`usePanelBreakpoint` 的 1180/768 是 inkstone 合同，
+    `mediaBreakpoints` / notes 用例明确守护，硬改会破坏既有验收；
+  - 工具栏溢出已经存在：`markdownToolbar` 窄屏把低频动作收进「插入」菜单，
+    390px 实测控制在 ≤2 行，无需再加一套。
+
 ## 2026-12-05 · v39.13.3（命令面板补笔记）
 
 - 不新增第二个命令面板：扩展现有 `OverlayHost` 里的 Ctrl/Cmd+K 面板：
