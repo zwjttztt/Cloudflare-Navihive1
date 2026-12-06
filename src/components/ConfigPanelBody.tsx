@@ -86,6 +86,9 @@ interface SettingsDialogProps {
     /** 图标隐私模式（本机偏好）：打开后不再为取图标请求任何第三方 */
     iconPrivacy: boolean;
     onIconPrivacyChange: (enabled: boolean) => void;
+    /** 宽屏右侧辅助栏开关（本机偏好） */
+    auxRailEnabled?: boolean;
+    onAuxRailEnabledChange?: (enabled: boolean) => void;
     /** 正在保存：按钮禁用 + 文案变化，避免连点重复提交 */
     saving?: boolean;
     /** 拼音搜索（本机偏好，打开即生效，不需要点保存） */
@@ -177,6 +180,8 @@ export function ConfigPanel({
     onOfflineFullChange,
     iconPrivacy,
     onIconPrivacyChange,
+    auxRailEnabled = true,
+    onAuxRailEnabledChange,
     liteMode,
     onLiteModeChange,
     saving = false,
@@ -413,6 +418,16 @@ export function ConfigPanel({
                                 </Box>
                             </TwoCol>
                         </Section>
+
+                        {onAuxRailEnabledChange && (
+                            <SwitchRow
+                                checked={auxRailEnabled}
+                                onChange={onAuxRailEnabledChange}
+                                label='显示右侧辅助栏（宽屏）'
+                                ariaLabel='显示右侧辅助栏'
+                                caption='1480px 以上显示概览、标签与最近访问；关掉后中间卡片区更宽。'
+                            />
+                        )}
 
                         {/* 3. 背景与毛玻璃：都属于「背后的画面」，合成一组。
                             毛玻璃总开关原本在「设置」菜单里，菜单变短后移到这里和强度滑块作伴。 */}

@@ -2173,3 +2173,12 @@ html.dark [data-notes-caret='violet'] .cm-editor .cm-content {
 @media (min-width: 1592px) {
     .nav-aux-rail { margin-right: -96px; }
 }
+
+
+/* 关掉右侧辅助栏时，主行占满右侧空间；左侧仍按分组栏收起/展开留槽。 */
+@media (min-width: 1480px) {
+    .nav-main-row.nav-main-row--no-aux { width: calc(100% - 120px); }
+}
+@media (min-width: 1592px) {
+    .nav-main-row.nav-main-row--no-aux { width: calc(100% - 408px); }
+}

@@ -17,6 +17,7 @@ import {
     FONT_SCALE_KEY,
     GLASS_KEY,
     ICON_PRIVACY_KEY,
+    AUX_RAIL_KEY,
     LITE_KEY,
     OFFLINE_FULL_KEY,
     PINYIN_KEY,
@@ -119,6 +120,10 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
     // 图标隐私模式默认关：默认行为不变（图标照常取），想要「不为图标访问外站」的人自己开
     const [iconPrivacy, setIconPrivacyState] = useState<boolean>(
         () => readString(ICON_PRIVACY_KEY, "0") === "1"
+    );
+    // 右侧辅助栏默认显示；关掉后宽屏中间列会占满，适合只要卡片的人
+    const [auxRailEnabled, setAuxRailState] = useState<boolean>(
+        () => readString(AUX_RAIL_KEY, "1") !== "0"
     );
     const [visits, setVisits, visitsRef] = useSyncedState<Record<string, VisitStat>>(readVisits);
     const [radius, setRadiusState] = useState<RadiusStyle>(() => {
@@ -274,6 +279,11 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
     const setIconPrivacy = useCallback((enabled: boolean) => {
         setIconPrivacyState(enabled);
         write(ICON_PRIVACY_KEY, enabled ? "1" : "0");
+    }, []);
+
+    const setAuxRailEnabled = useCallback((enabled: boolean) => {
+        setAuxRailState(enabled);
+        write(AUX_RAIL_KEY, enabled ? "1" : "0");
     }, []);
 
     // F3：通知 SW 预下载懒块的唯一出口。以前只写在 setter 里，
@@ -577,6 +587,8 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
             setOfflineFull,
             iconPrivacy,
             setIconPrivacy,
+            auxRailEnabled,
+            setAuxRailEnabled,
             radius,
             setRadius,
             fontScale,
@@ -621,6 +633,8 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
             setOfflineFull,
             iconPrivacy,
             setIconPrivacy,
+            auxRailEnabled,
+            setAuxRailEnabled,
             radius,
             setRadius,
             fontScale,

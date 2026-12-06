@@ -105,6 +105,8 @@ export interface NavCenterDialogArgs {
     setOfflineFull: UiPrefs["setOfflineFull"];
     iconPrivacy: UiPrefs["iconPrivacy"];
     setIconPrivacy: UiPrefs["setIconPrivacy"];
+    auxRailEnabled: UiPrefs["auxRailEnabled"];
+    setAuxRailEnabled: UiPrefs["setAuxRailEnabled"];
     liteMode: UiPrefs["liteMode"];
     setLiteMode: UiPrefs["setLiteMode"];
     savingConfig: ConfigController["savingConfig"];
@@ -195,6 +197,8 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
         setOfflineFull,
         iconPrivacy,
         setIconPrivacy,
+        auxRailEnabled,
+        setAuxRailEnabled,
         liteMode,
         setLiteMode,
         savingConfig,
@@ -325,6 +329,8 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             onOfflineFullChange: setOfflineFull,
             iconPrivacy,
             onIconPrivacyChange: setIconPrivacy,
+            auxRailEnabled,
+            onAuxRailEnabledChange: setAuxRailEnabled,
             liteMode,
             onLiteModeChange: setLiteMode,
             saving: savingConfig,

@@ -23,7 +23,7 @@ import { urlKey } from "../utils/duplicate";
 import DialogCloseButton from "./DialogCloseButton";
 import { dialogContentSx, dialogPaperSx, dialogTitleSx } from "./dialogShell";
 
-export type HygieneTab = "dead" | "duplicates";
+export type HygieneTab = "dead" | "duplicates" | "suggestions";
 
 interface SiteHygieneDialogProps {
     open: boolean;
@@ -32,6 +32,7 @@ interface SiteHygieneDialogProps {
     deadLinks: Record<string, number>;
     tags: Record<string, string[]>;
     starred: number[];
+    visits: Record<string, { count: number; last: number }>;
     onClose: () => void;
     onOpenSite: (site: Site) => void;
     onSetDeadLinks: (next: Record<string, number>) => void;
@@ -116,6 +117,7 @@ export default function SiteHygieneDialog({
     deadLinks,
     tags,
     starred,
+    visits,
     onClose,
     onOpenSite,
     onSetDeadLinks,
@@ -146,6 +148,21 @@ export default function SiteHygieneDialog({
         }
         return [...map.entries()].filter(([, list]) => list.length > 1);
     }, [all]);
+
+    const suggestions = useMemo(
+        () =>
+            all
+                .map(({ site, groupName }) => {
+                    const reasons: string[] = [];
+                    if (!site.description?.trim()) reasons.push("缺描述");
+                    if (!site.icon?.trim()) reasons.push("缺图标");
+                    if (site.id == null || !visits[String(site.id)]) reasons.push("从未访问");
+                    return { site, groupName, reasons };
+                })
+                .filter(item => item.reasons.length > 0)
+                .slice(0, 200),
+        [all, visits]
+    );
 
     const recheck = async (site: Site) => {
         if (!site.url) return;
@@ -186,6 +203,11 @@ export default function SiteHygieneDialog({
                     <Tab
                         value='duplicates'
                         label={`重复站点（${duplicateGroups.length}）`}
+                        sx={{ minHeight: 36 }}
+                    />
+                    <Tab
+                        value='suggestions'
+                        label={`整理建议（${suggestions.length}）`}
                         sx={{ minHeight: 36 }}
                     />
                 </Tabs>
@@ -284,6 +306,42 @@ export default function SiteHygieneDialog({
                                     </Box>
                                 );
                             })
+                        )}
+                    </>
+                )}
+
+                {tab === "suggestions" && (
+                    <>
+                        <Typography variant='caption' color='text.secondary' sx={{ display: "block", mb: 1 }}>
+                            规则版整理建议：缺描述、缺图标、从未访问。不自动改动，点条目可打开站点后手动整理。
+                        </Typography>
+                        {suggestions.length === 0 ? (
+                            <Typography variant='body2' color='text.secondary' sx={{ py: 4, textAlign: "center" }}>
+                                没有需要整理的站点
+                            </Typography>
+                        ) : (
+                            suggestions.map(({ site, groupName, reasons }) => (
+                                <Box
+                                    key={`${site.id}-${site.url}`}
+                                    sx={{
+                                        display: "flex",
+                                        gap: 1,
+                                        alignItems: "center",
+                                        py: 1,
+                                        borderBottom: "1px solid var(--neutral-border)",
+                                    }}
+                                >
+                                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                                        <Typography variant='body2' noWrap sx={{ fontWeight: 600 }}>
+                                            {site.name || site.url}
+                                        </Typography>
+                                        <Typography variant='caption' color='text.secondary' noWrap sx={{ display: "block" }}>
+                                            {groupName} · {reasons.join(" / ")}
+                                        </Typography>
+                                    </Box>
+                                    <Button size='small' onClick={() => onOpenSite(site)}>打开</Button>
+                                </Box>
+                            ))
                         )}
                     </>
                 )}

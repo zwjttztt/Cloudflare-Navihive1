@@ -242,7 +242,7 @@ const KEYBOARD_SENSOR_OPTS = { coordinateGetter: sortableKeyboardCoordinates };
 function App() {
 
     // 方案 D：≥1920 才显示右侧辅助栏；<1920 完全保持原布局。
-    const wideAuxRail = useMediaQuery("(min-width:1480px)");
+    const wideViewport = useMediaQuery("(min-width:1480px)");
 
     // 只读数据层切片：分组 / 加载中 / 错误状态与 bootstrap 落地逻辑已抽到 useSites，
     // 配置落地 + 偏好 / 链接健康合并等需要其它 App 层状态的步骤交还给 onRemoteExtras。
@@ -482,7 +482,7 @@ function App() {
     // 密码保险库（T03 迁进中心之前仍是一级弹窗）
     const [vaultOpen, setVaultOpen] = useState(false);
     const [hygieneOpen, setHygieneOpen] = useState(false);
-    const [hygieneTab, setHygieneTab] = useState<"dead" | "duplicates">("dead");
+    const [hygieneTab, setHygieneTab] = useState<"dead" | "duplicates" | "suggestions">("dead");
     /**
      * 「设置」中心的**打开意图**：`null` = 普通打开（点顶栏 / 底栏入口），
      * 有值 = 命令面板指名直达那一屏（R09）。
@@ -548,6 +548,8 @@ function App() {
     setOfflineFull,
     iconPrivacy,
     setIconPrivacy,
+    auxRailEnabled,
+    setAuxRailEnabled,
     visits,
     recordVisit,
         clearVisits,
@@ -1787,6 +1789,8 @@ function App() {
         setOfflineFull,
         iconPrivacy,
         setIconPrivacy,
+        auxRailEnabled,
+        setAuxRailEnabled,
         liteMode,
         setLiteMode,
         savingConfig,
@@ -1925,7 +1929,7 @@ function App() {
                         />
                     )}
                     <Box
-                        className='nav-main-row'
+                        className={`nav-main-row${auxRailEnabled ? "" : " nav-main-row--no-aux"}`}
                         sx={{
                             display: "flex",
                             gap: 3,
@@ -2159,7 +2163,7 @@ function App() {
                     )}
                         </Box>
 
-                        <ChunkBoundary when={wideAuxRail && !loading && !error}>
+                        <ChunkBoundary when={wideViewport && auxRailEnabled && !loading && !error}>
                             <NavAuxRail
                                 groupCount={groups.length}
                                 siteCount={siteCount}
@@ -2210,6 +2214,7 @@ function App() {
                             deadLinks={deadLinks}
                             tags={tags}
                             starred={starred}
+                            visits={visits}
                             onClose={() => setHygieneOpen(false)}
                             onOpenSite={site => {
                                 setHygieneOpen(false);

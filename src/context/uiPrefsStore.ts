@@ -301,6 +301,9 @@ export interface UIPrefsStableValue {
      */
     iconPrivacy: boolean;
     setIconPrivacy: (enabled: boolean) => void;
+    /** 宽屏右侧辅助栏是否显示（本机偏好） */
+    auxRailEnabled: boolean;
+    setAuxRailEnabled: (enabled: boolean) => void;
     radius: RadiusStyle;
     setRadius: (radius: RadiusStyle) => void;
     fontScale: FontScale;
@@ -410,6 +413,8 @@ export const PREF_SYNC_KEY = "navihive:prefSync";
 export const OFFLINE_FULL_KEY = "navihive:offlineFull";
 /** 图标隐私模式：开启后不再为取图标而请求任何第三方 */
 export const ICON_PRIVACY_KEY = "navihive:iconPrivacy";
+/** 宽屏右侧辅助栏显示开关 */
+export const AUX_RAIL_KEY = "navihive:auxRailEnabled";
 /** 搜索历史最多留几条，够用又不至于把面板撑长 */
 export const SEARCH_HISTORY_MAX = 8;
 
@@ -532,6 +537,8 @@ export const defaultValue: UIPrefsValue = {
     setOfflineFull: () => {},
     iconPrivacy: false,
     setIconPrivacy: () => {},
+    auxRailEnabled: true,
+    setAuxRailEnabled: () => {},
     setFavoritesEnabled: () => {},
     visits: {},
     recordVisit: () => {},

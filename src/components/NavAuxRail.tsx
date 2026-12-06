@@ -40,7 +40,7 @@ export interface NavAuxRailProps {
     /** 清空最近访问（本机记录） */
     onClearRecent?: () => void;
     /** 打开站点整理台：失效链接 / 重复站点 */
-    onOpenHygiene?: (tab: "dead" | "duplicates") => void;
+    onOpenHygiene?: (tab: "dead" | "duplicates" | "suggestions") => void;
 }
 
 const railCardSx = {
@@ -294,12 +294,15 @@ export default function NavAuxRail({
                 )}
 
                 {onOpenHygiene && (
-                    <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
-                        <Button size='small' onClick={() => onOpenHygiene("dead")} sx={{ minWidth: 0, px: 0.8, flex: 1 }}>
-                            失效整理
+                    <Box sx={{ display: "flex", gap: 0.5, mt: 1.5 }}>
+                        <Button size='small' onClick={() => onOpenHygiene("dead")} sx={{ minWidth: 0, px: 0.5, flex: 1, fontSize: 11.5 }}>
+                            失效
                         </Button>
-                        <Button size='small' onClick={() => onOpenHygiene("duplicates")} sx={{ minWidth: 0, px: 0.8, flex: 1 }}>
-                            重复站点
+                        <Button size='small' onClick={() => onOpenHygiene("duplicates")} sx={{ minWidth: 0, px: 0.5, flex: 1, fontSize: 11.5 }}>
+                            重复
+                        </Button>
+                        <Button size='small' onClick={() => onOpenHygiene("suggestions")} sx={{ minWidth: 0, px: 0.5, flex: 1, fontSize: 11.5 }}>
+                            整理建议
                         </Button>
                     </Box>
                 )}
