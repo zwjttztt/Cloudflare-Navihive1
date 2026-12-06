@@ -1859,10 +1859,16 @@ function App() {
                             "@media (min-width:1480px)": {
                                 width: "calc(100% - 120px)",
                                 mx: "auto",
+                                // 容器有滚动条槽/像素取整，auto 会左右差 ~10px；
+                                // 用相对位移补 5px，不能改 margin-left（会破坏 auto 居中）。
+                                position: "relative",
+                                left: "5px",
                             },
                             // 左栏展开宽约 186，侧槽要够 196；右侧同宽，保证左右留白相等。
                             "@media (min-width:1592px)": {
                                 width: "calc(100% - 408px)",
+                                position: "relative",
+                                left: "5px",
                             },
                         }}
                     >
