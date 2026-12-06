@@ -1827,9 +1827,9 @@ function App() {
                     maxWidth={false}
                     sx={{
                         maxWidth: { xs: '100%', md: 1200, xl: 1440 },
-                        // 1480 起先把容器放到 1440，给右侧辅助栏腾出 256；1880 再放到 1680。
-                        '@media (min-width:1480px)': { maxWidth: 1440 },
-                        '@media (min-width:1880px)': { maxWidth: 1680 },
+                        // 1480 起容器不再恒宽：左右对称侧槽，中间吃剩余宽度。
+                        // 侧槽 56（左栏收起）/196（左栏展开）；右侧栏固定在槽内。
+                        '@media (min-width:1480px)': { maxWidth: "none", px: 0 },
                         py: 4,
                         px: { xs: 2, sm: 3, md: 4 },
                         // 手机端给底部导航条留出空间
@@ -1854,7 +1854,16 @@ function App() {
                             display: "flex",
                             gap: 3,
                             alignItems: "flex-start",
-                            "@media (min-width:1480px)": { pl: "96px" },
+                            // 左右对称：主行宽度 = 100% - 2×侧槽；margin auto 让它居中。
+                            // 右侧栏在行内，右侧留白 = 56 + gap 24 + 栏 208；左侧同样 56 槽。
+                            "@media (min-width:1480px)": {
+                                width: "calc(100% - 120px)",
+                                mx: "auto",
+                            },
+                            // 左栏展开宽约 186，侧槽要够 196；右侧同宽，保证左右留白相等。
+                            "@media (min-width:1592px)": {
+                                width: "calc(100% - 408px)",
+                            },
                         }}
                     >
                         <Box
