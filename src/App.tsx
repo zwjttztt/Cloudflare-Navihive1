@@ -1857,7 +1857,7 @@ function App() {
                             // 左右对称：主行宽度 = 100% - 2×侧槽；margin auto 让它居中。
                             // 右侧栏在行内，右侧留白 = 56 + gap 24 + 栏 208；左侧同样 56 槽。
                             "@media (min-width:1480px)": {
-                                width: "calc(100% - 120px)",
+                                width: "calc(100% - 200px)",
                                 mx: "auto",
                                 // 容器有滚动条槽/像素取整，auto 会左右差 ~10px；
                                 // 用相对位移补 5px，不能改 margin-left（会破坏 auto 居中）。
@@ -1866,7 +1866,7 @@ function App() {
                             },
                             // 左栏展开宽约 186，侧槽要够 196；右侧同宽，保证左右留白相等。
                             "@media (min-width:1592px)": {
-                                width: "calc(100% - 364px)",
+                                width: "calc(100% - 444px)",
                                 position: "relative",
                                 // 左栏展开后至少占 196；右侧留白比左侧少 16，收掉红框那一截
                                 left: "13px",
