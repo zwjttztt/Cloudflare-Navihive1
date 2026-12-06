@@ -177,6 +177,9 @@ jobs:
       - name: 单元测试（含组件）
         env:
           NAVIHIVE_STRICT_D1: "1"
+          # CI runner 4 vCPU / 16GB；默认并发 4 已吃满核，提到 6 让 jsdom 的异步等待
+          # 与 CPU 段交错，实测可压掉一轮覆盖率长尾。本机仍用 2 保内存（见 CLAUDE 规则）。
+          NAVIHIVE_TEST_CONCURRENCY: "6"
         run: npm run test
 
   # 为什么单独一组：278s 是整条流水线最长的一步，拆分后它就是**关键路径** ——
@@ -211,6 +214,7 @@ jobs:
       - name: 覆盖率分层门禁
         env:
           NAVIHIVE_STRICT_D1: "1"
+          NAVIHIVE_TEST_CONCURRENCY: "6"
         run: npm run check:coverage
 
   # 为什么这些步骤归到一组：它们**都依赖构建产物**（dist/ 或 dist-server/），

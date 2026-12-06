@@ -208,8 +208,8 @@ export default function NavAuxRail({
             sx={{
                 display: "none",
                 "@media (min-width:1480px)": { display: "block" },
-                flex: "0 0 208px",
-                width: 208,
+                flex: "0 0 184px",
+                width: 184,
                 position: "sticky",
                 top: 24,
             }}

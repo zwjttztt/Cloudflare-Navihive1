@@ -1866,7 +1866,7 @@ function App() {
                             },
                             // 左栏展开宽约 186，侧槽要够 196；右侧同宽，保证左右留白相等。
                             "@media (min-width:1592px)": {
-                                width: "calc(100% - 408px)",
+                                width: "calc(100% - 380px)",
                                 position: "relative",
                                 left: "5px",
                             },
