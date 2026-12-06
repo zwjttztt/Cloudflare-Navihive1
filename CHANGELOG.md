@@ -12,6 +12,12 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-06 · v39.13.13（修正过渡时长 token，恢复 CI 绿）
+
+- v39.13.12 的 `transition: ... .18s` 违反 `motionTokenGuard`：index.css 不允许硬编码时长。
+- 改为 `var(--dur-base)`（220ms），减弱动效仍由全局 `prefers-reduced-motion` 统一压掉。
+- 右栏最小留白仍为 24（1480/1510/1591 实测一致）。
+
 ## 2026-12-06 · v39.13.12（审计修复：右栏最小留白 24 + 断点过渡）
 
 - 审计 P2：1480–1591 右栏贴边仅 17px；`margin-right` 从 -48 调到 **-41**，
