@@ -2179,6 +2179,8 @@ function App() {
                                 iconPrivacy={iconPrivacy}
                                 notesCount={notesCount}
                                 onOpenNotes={() => setNotesOpen(true)}
+                                groups={groups}
+                                visits={visits}
                                 onClearRecent={clearVisits}
                                 onOpenHygiene={tab => {
                                     setHygieneTab(tab);
