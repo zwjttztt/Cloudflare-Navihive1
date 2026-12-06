@@ -56,10 +56,9 @@ on:
         description: "必填：要发布的 CI 运行 ID（必须 conclusion=success 且分支为 main）"
         type: string
         required: true
-  workflow_run:
-    # 这里必须是 CI workflow 的 **name**（ci.yml 顶上的 `name: CI`），不是文件名
-    workflows: ["CI"]
-    types: [completed]
+  push:
+    # 和 CI 同一个 push 触发：镜像构建先并行跑，merge 发布前再等 CI 结论。
+    # 这样总时长从「CI 5m + 镜像 4m」压到 max(CI, 镜像) + manifest。
     branches: [main]
 
 # ============================================================================
@@ -108,6 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.gate.outputs.sha }}
+      wait_ci: ${{ steps.gate.outputs.wait_ci }}
     steps:
       # 门禁独立成一步，红的时候 Actions 页面上一眼能看到「是门禁拦下的」
       - name: 门禁：确认 CI 结论为 success，并取到要发布的 commit
@@ -124,7 +124,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -n "$RUN_CONCLUSION" ]; then
+          wait_ci=false
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            echo "触发方式：push $GITHUB_SHA —— 镜像先并行构建，发布前由 merge 等 CI 结论"
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::push 不是 main（$GITHUB_REF）—— 不发布镜像"
+              exit 1
+            fi
+            sha="$GITHUB_SHA"
+            wait_ci=true
+          elif [ -n "$RUN_CONCLUSION" ]; then
             echo "触发方式：CI 运行 $RUN_ID 完成，结论 $RUN_CONCLUSION"
             if [ "$RUN_BRANCH" != "main" ]; then
               echo "::error::CI 跑的分支是 $RUN_BRANCH，不是 main —— 不发布镜像"
@@ -162,7 +171,8 @@ jobs:
           fi
 
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "::notice::允许发布镜像 $sha（CI 已通过）"
+          echo "wait_ci=$wait_ci" >> "$GITHUB_OUTPUT"
+          echo "::notice::允许构建镜像 $sha（latest 发布前会再等 CI）"
 
   # 每个平台各自原生构建，只按 digest 推送（不打 tag —— 单平台的 tag 会被另一个覆盖）
   build:
@@ -233,12 +243,45 @@ jobs:
       contents: write
       packages: write
       id-token: write
+      actions: read
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # 与 build 同理：必须 checkout 门禁吐出的那个 commit，读的才是被发布代码的版本号
           ref: ${{ needs.gate.outputs.sha }}
+
+      # push 触发时 build 与 CI 并行；latest 是生产入口，必须等同一 commit 的 CI 绿了再合并 manifest。
+      # gate 已经为 manual 路径校验过 ci_run_id；这条只处理 push 的并行场景。
+      - name: 等待同一 commit 的 CI 通过
+        if: needs.gate.outputs.wait_ci == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 900))
+          echo "等待 CI 通过：$SHA（最多 15 分钟）"
+          while :; do
+            runs=$(gh run list --repo "$REPO" --workflow CI --commit "$SHA" --limit 20 --json conclusion,status,headSha)
+            completed=$(echo "$runs" | jq -r --arg sha "$SHA" \
+              '[.[] | select(.headSha == $sha and .status == "completed")][0] // empty')
+            if [ -n "$completed" ]; then
+              conclusion=$(echo "$completed" | jq -r .conclusion)
+              if [ "$conclusion" = "success" ]; then
+                echo "::notice::CI 已通过：$SHA"
+                exit 0
+              fi
+              echo "::error::CI 结论是 $conclusion —— 不合并 latest"
+              exit 1
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::等待 CI 超时（15 分钟）—— 不合并 latest"
+              exit 1
+            fi
+            sleep 15
+          done
 
       # 从 package.json 读语义版本（bump-version.mjs 每次推送都会维护它），
       # 给镜像追加 :${version} tag（如 :25.1.0），供「按版本号回滚」用。
