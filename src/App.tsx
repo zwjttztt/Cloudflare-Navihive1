@@ -999,7 +999,7 @@ function App() {
                 bulkMaintenanceRef.current = false;
             }
         },
-        [selectedIds, groupsRef, api, setGroups, setDeadLinks, notify, handleError]
+        [selectedIds, groupsRef, setGroups, setDeadLinks, notify, handleError]
     );
 
     // ---- 标签重命名 / 合并 ----

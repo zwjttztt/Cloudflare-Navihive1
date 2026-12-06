@@ -12,6 +12,11 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-06 · v39.14.1（修 lint 警告：批量维护 useCallback 依赖）
+
+- v39.14.0 CI 红在 `react-hooks/exhaustive-deps` 警告预算：`api` 是模块常量，
+  从 `runBulkMaintenance` 的 useCallback 依赖里去掉；功能不变。
+
 ## 2026-12-06 · v39.14.0（第一批提效：全域跳转 / 分享收藏 / 批量维护）
 
 - **命令面板全域跳转**：在现有 Ctrl+K 面板补「跳转分组」「标签筛选」「只看失效」，
