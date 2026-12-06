@@ -2162,8 +2162,16 @@ html.dark [data-notes-caret='violet'] .cm-editor .cm-content {
 /* 右栏 + 右侧留白当整体：尺寸不变，用负右外边距贴向视口边缘，
    省出的宽度归中间列。⚠️ 必须写在 CSS，不能写成 sx 的响应式 mr 对象
    —— MUI 会把同块的 display 媒体查询一起吞掉，右栏直接消失。 */
+/* 断点变化用过渡，避免拖动窗口跨 1592 时右栏硬跳 60+px。
+   reduced-motion 下关闭，不让前庭敏感用户看动画。 */
+.nav-main-row { transition: width .18s ease; }
+.nav-aux-rail { transition: margin-right .18s ease; }
+@media (prefers-reduced-motion: reduce) {
+    .nav-main-row, .nav-aux-rail { transition: none; }
+}
 @media (min-width: 1480px) {
-    .nav-aux-rail { margin-right: -48px; }
+    /* 右留白下限 24px；原 -48 只有 17，贴边过紧 */
+    .nav-aux-rail { margin-right: -41px; }
 }
 @media (min-width: 1592px) {
     .nav-aux-rail { margin-right: -96px; }
