@@ -6,9 +6,10 @@
 //
 // 只在 ≥1480 挂载（App 里用 useMediaQuery 控制），并且是 lazy chunk：
 // 它不属于首屏必需内容，不能为首屏预算增加字节。
-import { Box, Button, Chip, Divider, Typography } from "@mui/material";
+import { Box, Button, Chip, Divider, IconButton, Tooltip, Typography } from "@mui/material";
 import { useState } from "react";
 import StickyNote2Icon from "@mui/icons-material/StickyNote2";
+import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import type { Site } from "../API/types";
 import { useSiteIcon } from "../hooks/useSiteIcon";
 import { getDomainFromUrl } from "../utils/iconApi";
@@ -36,6 +37,10 @@ export interface NavAuxRailProps {
     notesCount: number;
     /** 打开记事本 */
     onOpenNotes: () => void;
+    /** 清空最近访问（本机记录） */
+    onClearRecent?: () => void;
+    /** 打开站点整理台：失效链接 / 重复站点 */
+    onOpenHygiene?: (tab: "dead" | "duplicates") => void;
 }
 
 const railCardSx = {
@@ -197,6 +202,8 @@ export default function NavAuxRail({
     iconPrivacy,
     notesCount,
     onOpenNotes,
+    onClearRecent,
+    onOpenHygiene,
 }: NavAuxRailProps) {
     const [showAllRecent, setShowAllRecent] = useState(false);
     const visibleRecent = showAllRecent ? recentSites : recentSites.slice(0, 5);
@@ -286,21 +293,46 @@ export default function NavAuxRail({
                     </>
                 )}
 
+                {onOpenHygiene && (
+                    <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
+                        <Button size='small' onClick={() => onOpenHygiene("dead")} sx={{ minWidth: 0, px: 0.8, flex: 1 }}>
+                            失效整理
+                        </Button>
+                        <Button size='small' onClick={() => onOpenHygiene("duplicates")} sx={{ minWidth: 0, px: 0.8, flex: 1 }}>
+                            重复站点
+                        </Button>
+                    </Box>
+                )}
+
                 <Divider sx={{ my: 2 }} />
 
                 <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                     <Typography variant='subtitle2' component='h2'>
                         最近访问
                     </Typography>
-                    {recentSites.length > 5 && (
-                        <Button
-                            size='small'
-                            onClick={() => setShowAllRecent(prev => !prev)}
-                            sx={{ minWidth: 0, px: 0.5, py: 0, fontSize: 11.5 }}
-                        >
-                            {showAllRecent ? "收起" : "全部"}
-                        </Button>
-                    )}
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
+                        {recentSites.length > 0 && onClearRecent && (
+                            <Tooltip title='清除最近访问'>
+                                <IconButton
+                                    size='small'
+                                    aria-label='清除最近访问'
+                                    onClick={onClearRecent}
+                                    sx={{ p: 0.35 }}
+                                >
+                                    <DeleteSweepIcon sx={{ fontSize: 17 }} />
+                                </IconButton>
+                            </Tooltip>
+                        )}
+                        {recentSites.length > 5 && (
+                            <Button
+                                size='small'
+                                onClick={() => setShowAllRecent(prev => !prev)}
+                                sx={{ minWidth: 0, px: 0.5, py: 0, fontSize: 11.5 }}
+                            >
+                                {showAllRecent ? "收起" : "全部"}
+                            </Button>
+                        )}
+                    </Box>
                 </Box>
                 <Box sx={{ mt: 0.5 }}>
                     {recentSites.length === 0 ? (

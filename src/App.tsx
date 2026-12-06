@@ -162,6 +162,7 @@ import SiteListErrorState from "./components/SiteListErrorState";
 const TagBar = lazy(() => import("./components/TagBar"));
 // 超宽屏右侧辅助栏：只在 ≥1920 挂载，懒块避免首屏预算被它吃掉。
 const NavAuxRail = lazy(() => import("./components/NavAuxRail"));
+const SiteHygieneDialog = lazy(() => import("./components/SiteHygieneDialog"));
 // 加载态直接用 components/Spinner（自带样式，首屏已有），不再单独 lazy 一个骨架屏组件：
 // 那张「假卡片骨架」2026-11-06 按用户反馈退场了，见下面 loading 分支的注释。
 // 断网提示 / 维护横幅 / 提示条 / 限流条的懒加载与常驻决定，都跟着挂载点搬到了
@@ -480,6 +481,8 @@ function App() {
 
     // 密码保险库（T03 迁进中心之前仍是一级弹窗）
     const [vaultOpen, setVaultOpen] = useState(false);
+    const [hygieneOpen, setHygieneOpen] = useState(false);
+    const [hygieneTab, setHygieneTab] = useState<"dead" | "duplicates">("dead");
     /**
      * 「设置」中心的**打开意图**：`null` = 普通打开（点顶栏 / 底栏入口），
      * 有值 = 命令面板指名直达那一屏（R09）。
@@ -2172,6 +2175,11 @@ function App() {
                                 iconPrivacy={iconPrivacy}
                                 notesCount={notesCount}
                                 onOpenNotes={() => setNotesOpen(true)}
+                                onClearRecent={clearVisits}
+                                onOpenHygiene={tab => {
+                                    setHygieneTab(tab);
+                                    setHygieneOpen(true);
+                                }}
                             />
                         </ChunkBoundary>
                     </Box>
@@ -2190,6 +2198,29 @@ function App() {
                             mode='create'
                             onClose={handleCloseAddGroup}
                             onSave={group => handleCreateGroup(group.name)}
+                        />
+                    </ChunkBoundary>
+
+                    <ChunkBoundary when={hygieneOpen}>
+                        <SiteHygieneDialog
+                            key={`${hygieneTab}-${hygieneOpen}`}
+                            open={hygieneOpen}
+                            initialTab={hygieneTab}
+                            groups={groups}
+                            deadLinks={deadLinks}
+                            tags={tags}
+                            starred={starred}
+                            onClose={() => setHygieneOpen(false)}
+                            onOpenSite={site => {
+                                setHygieneOpen(false);
+                                openRecentSite(site);
+                            }}
+                            onSetDeadLinks={setDeadLinks}
+                            onDeleteSites={doSitesDelete}
+                            onStarSite={id => setStarredMany([id], true)}
+                            onTagSite={(id, next) => addTagsToMany([id], next)}
+                            onForgetSites={forgetSites}
+                            onNotify={notify}
                         />
                     </ChunkBoundary>
 
