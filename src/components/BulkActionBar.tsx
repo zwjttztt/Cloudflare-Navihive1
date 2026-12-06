@@ -27,6 +27,7 @@ import DriveFileMoveIcon from "@mui/icons-material/DriveFileMove";
 import BuildIcon from "@mui/icons-material/Build";
 import AutorenewIcon from "@mui/icons-material/Autorenew";
 import LinkIcon from "@mui/icons-material/Link";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import { pickBulkTagSuggestions } from "../utils/tagSuggest";
@@ -52,6 +53,7 @@ interface BulkActionBarProps {
     onNormalizeUrls?: () => void;
     onRecheck?: () => void;
     onMarkAlive?: () => void;
+    onRefreshIcons?: () => void;
     /** 完成：取消全部勾选并退出多选模式（批量操作后不再自动退出，由这里收尾） */
     onFinish: () => void;
     /** 退出多选模式 */
@@ -69,6 +71,7 @@ export default function BulkActionBar({
     onNormalizeUrls,
     onRecheck,
     onMarkAlive,
+    onRefreshIcons,
     onFinish,
     onExit,
 }: BulkActionBarProps) {
@@ -226,7 +229,7 @@ export default function BulkActionBar({
                     移动分组
                 </Button>
 
-                {(onNormalizeUrls || onRecheck || onMarkAlive) && (
+                {(onNormalizeUrls || onRecheck || onMarkAlive || onRefreshIcons) && (
                     <>
                         <Tooltip title='批量维护'>
                             <IconButton
@@ -279,6 +282,17 @@ export default function BulkActionBar({
                                 >
                                     <ListItemIcon><CheckCircleIcon fontSize='small' /></ListItemIcon>
                                     <ListItemText>标为可访问（跳过检测）</ListItemText>
+                                </MenuItem>
+                            )}
+                            {onRefreshIcons && (
+                                <MenuItem
+                                    onClick={() => {
+                                        setMaintainAnchor(null);
+                                        onRefreshIcons();
+                                    }}
+                                >
+                                    <ListItemIcon><RefreshIcon fontSize='small' /></ListItemIcon>
+                                    <ListItemText>刷新选中图标</ListItemText>
                                 </MenuItem>
                             )}
                         </Menu>

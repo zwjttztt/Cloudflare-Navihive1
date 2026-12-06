@@ -7,6 +7,8 @@ import type { Site } from "../API/http";
 import type { GroupWithSites } from "../types";
 import { normalizeUrl } from "./url";
 import { markLink, markLinkAlive, probeLink } from "./linkHealth";
+import { clearIconCache, iconCandidates } from "./iconCache";
+import { forgetIconWarmup } from "./iconBatch";
 
 interface BulkMaintenanceApi {
     updateSite: (id: number, patch: Partial<Site>) => Promise<Site | null>;
@@ -18,11 +20,12 @@ export interface BulkMaintenanceParams {
     api: BulkMaintenanceApi;
     setGroups: (updater: (prev: GroupWithSites[]) => GroupWithSites[]) => void;
     setDeadLinks: (next: Record<string, number>) => void;
+    iconApi: string;
     notify: (text: string, level?: "success" | "error" | "info", ms?: number) => void;
     handleError: (message: string) => void;
 }
 
-export type BulkMaintenanceKind = "normalize" | "recheck" | "markAlive";
+export type BulkMaintenanceKind = "normalize" | "recheck" | "markAlive" | "icons";
 
 function selectedSites(groups: GroupWithSites[], ids: number[]): Site[] {
     const wanted = new Set(ids);
@@ -125,6 +128,28 @@ function markAlive(params: BulkMaintenanceParams): void {
     notify(`已把 ${sites.length} 个站点标记为可访问（跳过后续批量检测）`, "success");
 }
 
+async function refreshIcons(params: BulkMaintenanceParams): Promise<void> {
+    const { selectedIds, groupsRef, iconApi, notify } = params;
+    const sites = selectedSites(groupsRef.current, selectedIds).filter(site => site.url);
+    if (sites.length === 0) {
+        notify("选中的站点没有可刷新图标的 URL", "info");
+        return;
+    }
+    let count = 0;
+    for (const site of sites) {
+        const candidates = iconCandidates({ icon: site.icon, url: site.url }, iconApi);
+        await clearIconCache(candidates);
+        forgetIconWarmup(candidates);
+        if (typeof window !== "undefined") {
+            window.dispatchEvent(
+                new CustomEvent("navihive:icon-refresh", { detail: { url: site.url } })
+            );
+        }
+        count += 1;
+    }
+    notify(`已刷新 ${count} 个站点的图标缓存，正在重新加载`, "success");
+}
+
 /** 按需入口；App 通过动态 import 调用，失败由 App 统一兜底 */
 export async function runBulkMaintenance(
     kind: BulkMaintenanceKind,
@@ -132,5 +157,6 @@ export async function runBulkMaintenance(
 ): Promise<void> {
     if (kind === "normalize") await normalizeUrls(params);
     else if (kind === "recheck") await recheck(params);
+    else if (kind === "icons") await refreshIcons(params);
     else markAlive(params);
 }

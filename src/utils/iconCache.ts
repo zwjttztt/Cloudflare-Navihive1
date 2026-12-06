@@ -391,6 +391,45 @@ export const unproxied = (url: string): string | null => {
  * 图标候选源：按「越靠前越可信」排序，前一个加载不出来就换下一个。
  * 顺序：站点自带图标 → 配置的图标 API → 站点根目录 favicon → 公共 favicon 服务
  */
+
+/**
+ * 批量刷新前清掉这些**候选图标地址**的本地记录与图片本体。
+ *
+ * 只清记录不清 blob 的话，卡片还会命中旧图；只清 blob 不清失败负数，候选源仍会被跳过。
+ * 两样一起删，再由 useSiteIcon 收到 navihive:icon-refresh 后重走候选。
+ */
+export async function clearIconCache(urls: readonly string[]): Promise<void> {
+    const keys = [...new Set(urls.filter(Boolean))];
+    if (keys.length === 0) return;
+    for (const key of keys) {
+        memoryCache.delete(key);
+        const cached = objectUrlCache.get(key);
+        if (cached) {
+            try {
+                URL.revokeObjectURL(cached.url);
+            } catch {
+                // 已经 revoke 过就算了
+            }
+            objectUrlCache.delete(key);
+        }
+    }
+    const db = await openDb();
+    if (!db) return;
+    await new Promise<void>(resolve => {
+        try {
+            const tx = db.transaction([STORE, BLOB_STORE], "readwrite");
+            for (const key of keys) {
+                tx.objectStore(STORE).delete(key);
+                tx.objectStore(BLOB_STORE).delete(key);
+            }
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
+}
+
 export function iconCandidates(
     site: { icon?: string; url?: string },
     iconApi: string

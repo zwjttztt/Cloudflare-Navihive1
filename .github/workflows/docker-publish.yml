@@ -4,10 +4,9 @@
 # ghcr.io/zwjttztt/navihive:latest，这条流水线是镜像的唯一生产端。
 # 本地或测试机不再需要手动 build + push。
 #
-# 触发（两条路，都要过同一道 CI 门禁）：
-#   - workflow_run：CI 跑完自动触发，只有 conclusion=success **且跑的是 main** 才发布；
-#     发布的正是 CI 验证过的那个 commit（checkout 用 gate 输出的 sha），不是「那一刻
-#     main 的 HEAD」。
+# 触发（三条路，都要过同一道 CI 门禁）：
+#   - push(main)：CI 与镜像并行构建，merge 发布前等 CI 结论；
+#   - workflow_run：**只处理 CI 重跑**（run_attempt > 1），首轮 attempt=1 跳过以免重复；
 #   - workflow_dispatch：Actions 页手动点 Run workflow，**必须填 ci_run_id**（那场 CI
 #     的运行 ID），本流水线自己去查它；结论不是 success / 分支不是 main / 不是 CI 这个
 #     workflow —— 一律不发布。
@@ -60,6 +59,12 @@ on:
     # 和 CI 同一个 push 触发：镜像构建先并行跑，merge 发布前再等 CI 结论。
     # 这样总时长从「CI 5m + 镜像 4m」压到 max(CI, 镜像) + manifest。
     branches: [main]
+  workflow_run:
+    # CI **重跑**的兜底：首轮失败后手动 Rerun，push 事件不会再发生；
+    # run_attempt > 1 时由这里补发镜像。首轮 attempt=1 会被 gate 的 if 跳过，
+    # 避免和上面的 push 构建重复。
+    workflows: [CI]
+    types: [completed]
 
 # ============================================================================
 # 最小权限（2026-11-04，审查项 R18）：**顶层只给 read**，写权限下沉到真正用它的 job。
@@ -104,6 +109,8 @@ jobs:
   # 镜像」）。deploy.yml 现在只是手动应急入口，但**判断口径必须一致** —— 哪天出事故
   # 用它兜底时，两个入口放行的标准不一样，就等于在应急通道上留了个后门。
   gate:
+    # 正常 push 走上面的并行构建；只有 CI 的「重跑」才走 workflow_run 兜底。
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.run_attempt > 1
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.gate.outputs.sha }}

@@ -12,6 +12,18 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-06 · v39.17.0（稳定性收口：批量刷新图标 + CI 重跑兜底）
+
+- **批量刷新图标**：多选 → 维护 → 「刷新选中图标」：
+  - 清掉候选地址的 IndexedDB 记录与图片本体；
+  - 清掉本会话的批量预热标记；
+  - 广播 `navihive:icon-refresh`，`useSiteIcon` 重置候选并重新加载；
+  - 整个实现仍在 `utils/bulkMaintenance` 懒块，不进首屏。
+- **CI 重跑兜底**：docker-publish 增加 `workflow_run` 触发，但只在
+  `run_attempt > 1` 时执行；首轮仍由 push 并行构建，避免重复。
+- 首屏 gzip 预算 305→306（+0.3%）：图标刷新事件监听必须跟卡片 hook 一起存活，
+  实测 290.6 KB，5% 线 290.48，只差 0.12 KB；保留 5.1% 余量。
+
 ## 2026-12-06 · v39.16.2（站点整理移出右栏）
 
 - 右栏删除「站点整理」整块（含总数和三个 chip），顶部只保留概览、记事本、标签、最近访问。

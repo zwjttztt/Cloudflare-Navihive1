@@ -225,6 +225,11 @@ export async function awaitWarmup(proxyUrl: string): Promise<void> {
 }
 
 /** 仅供测试：清空在途与队列 */
+/** 清掉「本会话批量取过」的标记：用户主动刷新图标后要允许重新批量取。 */
+export function forgetIconWarmup(candidateUrls: readonly string[]): void {
+    for (const url of candidateUrls) warmed.delete(url);
+}
+
 export function resetIconBatchForTest(): void {
     inflight.clear();
     queued.clear();

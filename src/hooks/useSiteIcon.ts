@@ -53,10 +53,12 @@ export interface SiteIconState {
 }
 
 export function useSiteIcon({ icon, url, iconApi, privacy }: UseSiteIconParams): SiteIconState {
-    const primaryIcons = useMemo(
-        () => (privacy ? [] : iconCandidates({ icon, url }, iconApi)),
-        [icon, url, iconApi, privacy]
-    );
+    const [cacheEpoch, setCacheEpoch] = useState(0);
+    const primaryIcons = useMemo(() => {
+        // cacheEpoch 只用来在「批量刷新图标」清缓存后强制重算候选并重新加载
+        void cacheEpoch;
+        return privacy ? [] : iconCandidates({ icon, url }, iconApi);
+    }, [icon, url, iconApi, privacy, cacheEpoch]);
     // 兜底源只在主源全失败后才追加：平时每张卡片最多 2 个请求，
     // 几百张卡片也不会一上来就排出上千个
     const [fallbackAdded, setFallbackAdded] = useState(false);
@@ -174,6 +176,20 @@ export function useSiteIcon({ icon, url, iconApi, privacy }: UseSiteIconParams):
         }
         setImageLoaded(true);
     };
+
+    useEffect(() => {
+        if (typeof window === "undefined" || !url) return;
+        const onRefresh = (event: Event) => {
+            const detail = (event as CustomEvent<{ url?: string }>).detail;
+            if (!detail?.url || detail.url !== url) return;
+            // primaryIcons 重算后的 effect 会重置 idx/fallback/loaded；
+            // 这里只需丢掉旧的 objectURL 并换 epoch。
+            setIconObjectUrl(null);
+            setCacheEpoch(epoch => epoch + 1);
+        };
+        window.addEventListener("navihive:icon-refresh", onRefresh);
+        return () => window.removeEventListener("navihive:icon-refresh", onRefresh);
+    }, [url]);
 
     return {
         currentIcon,

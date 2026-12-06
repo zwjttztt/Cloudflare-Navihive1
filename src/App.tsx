@@ -995,6 +995,7 @@ function App() {
                     api,
                     setGroups,
                     setDeadLinks,
+                    iconApi: configs["site.iconApi"] || "",
                     notify,
                     handleError,
                 });
@@ -1004,7 +1005,7 @@ function App() {
                 bulkMaintenanceRef.current = false;
             }
         },
-        [selectedIds, groupsRef, setGroups, setDeadLinks, notify, handleError]
+        [selectedIds, groupsRef, setGroups, setDeadLinks, configs, notify, handleError]
     );
 
     // ---- 标签重命名 / 合并 ----
@@ -2488,6 +2489,7 @@ function App() {
                         onNormalizeUrls: () => void runBulkMaintenance("normalize"),
                         onRecheck: () => void runBulkMaintenance("recheck"),
                         onMarkAlive: () => void runBulkMaintenance("markAlive"),
+                        onRefreshIcons: () => void runBulkMaintenance("icons"),
                         onDelete: () => {
                             if (selectedIds.length === 0) return;
                             setBulkDeleteOpen(true);

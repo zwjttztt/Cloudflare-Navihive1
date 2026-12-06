@@ -81,6 +81,7 @@ export interface OverlayHostProps {
         onNormalizeUrls?: () => void;
         onRecheck?: () => void;
         onMarkAlive?: () => void;
+        onRefreshIcons?: () => void;
         onFinish: () => void;
         onExit: () => void;
     };
@@ -233,6 +234,7 @@ export default function OverlayHost({
                         onNormalizeUrls={bulkBar.onNormalizeUrls}
                         onRecheck={bulkBar.onRecheck}
                         onMarkAlive={bulkBar.onMarkAlive}
+                        onRefreshIcons={bulkBar.onRefreshIcons}
                         onFinish={bulkBar.onFinish}
                         onExit={bulkBar.onExit}
                     />
