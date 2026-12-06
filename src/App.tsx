@@ -1756,6 +1756,12 @@ function App() {
     // ⚠️ 刻意是**普通 const**，不许换成 useMemo、也不许提到模块级：
     //    它现在是每次渲染新建的对象，引用恒变。加上记忆化会改变 NavCenterDialogBundle
     //    的渲染时机（内部若有 React.memo，或依赖引用相等的 effect，就是行为变更）。
+    // 普通函数，不用 useCallback：它位于登录页早返回之后，加 Hook 会改变 Hook 顺序。
+    const openHygiene = (tab: "dead" | "duplicates" | "suggestions") => {
+        setHygieneTab(tab);
+        setHygieneOpen(true);
+    };
+
     const navCenterArgs: NavCenterDialogArgsForBundle = {
         api,
         groups,
@@ -1791,6 +1797,7 @@ function App() {
         setIconPrivacy,
         auxRailEnabled,
         setAuxRailEnabled,
+        onOpenHygiene: openHygiene,
         liteMode,
         setLiteMode,
         savingConfig,
@@ -2179,13 +2186,7 @@ function App() {
                                 iconPrivacy={iconPrivacy}
                                 notesCount={notesCount}
                                 onOpenNotes={() => setNotesOpen(true)}
-                                groups={groups}
-                                visits={visits}
                                 onClearRecent={clearVisits}
-                                onOpenHygiene={tab => {
-                                    setHygieneTab(tab);
-                                    setHygieneOpen(true);
-                                }}
                             />
                         </ChunkBoundary>
                     </Box>

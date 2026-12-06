@@ -89,6 +89,8 @@ interface SettingsDialogProps {
     /** 宽屏右侧辅助栏开关（本机偏好） */
     auxRailEnabled?: boolean;
     onAuxRailEnabledChange?: (enabled: boolean) => void;
+    /** 打开站点整理台（失效 / 重复 / 建议）；不传就不显示入口 */
+    onOpenHygiene?: (tab: "dead" | "duplicates" | "suggestions") => void;
     /** 正在保存：按钮禁用 + 文案变化，避免连点重复提交 */
     saving?: boolean;
     /** 拼音搜索（本机偏好，打开即生效，不需要点保存） */
@@ -182,6 +184,7 @@ export function ConfigPanel({
     onIconPrivacyChange,
     auxRailEnabled = true,
     onAuxRailEnabledChange,
+    onOpenHygiene,
     liteMode,
     onLiteModeChange,
     saving = false,
@@ -734,6 +737,15 @@ export function ConfigPanel({
                                     >
                                         全部重新检测
                                     </Button>
+                                    {onOpenHygiene && (
+                                        <Button
+                                            size='small'
+                                            variant='text'
+                                            onClick={() => onOpenHygiene("dead")}
+                                        >
+                                            站点整理
+                                        </Button>
+                                    )}
                                     <Typography
                                         variant='caption'
                                         sx={{

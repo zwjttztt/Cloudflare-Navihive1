@@ -7,14 +7,11 @@
 // 只在 ≥1480 挂载（App 里用 useMediaQuery 控制），并且是 lazy chunk：
 // 它不属于首屏必需内容，不能为首屏预算增加字节。
 import { Box, Button, Chip, Divider, IconButton, Tooltip, Typography } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import StickyNote2Icon from "@mui/icons-material/StickyNote2";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import type { Site } from "../API/types";
-import type { GroupWithSites } from "../types";
-import type { VisitStat } from "../context/uiPrefsStore";
 import { useSiteIcon } from "../hooks/useSiteIcon";
-import { urlKey } from "../utils/duplicate";
 import { getDomainFromUrl } from "../utils/iconApi";
 
 export interface NavAuxRailProps {
@@ -40,14 +37,8 @@ export interface NavAuxRailProps {
     notesCount: number;
     /** 打开记事本 */
     onOpenNotes: () => void;
-    /** 全部站点（用于算重复/整理建议数量）；只在懒块里用 */
-    groups?: GroupWithSites[];
-    /** 访问统计（从未访问建议） */
-    visits?: Record<string, VisitStat>;
     /** 清空最近访问（本机记录） */
     onClearRecent?: () => void;
-    /** 打开站点整理台：失效链接 / 重复站点 */
-    onOpenHygiene?: (tab: "dead" | "duplicates" | "suggestions") => void;
 }
 
 const railCardSx = {
@@ -209,39 +200,11 @@ export default function NavAuxRail({
     iconPrivacy,
     notesCount,
     onOpenNotes,
-    groups = [],
-    visits = {},
     onClearRecent,
-    onOpenHygiene,
 }: NavAuxRailProps) {
     const [showAllRecent, setShowAllRecent] = useState(false);
     const visibleRecent = showAllRecent ? recentSites : recentSites.slice(0, 5);
 
-    const duplicateCount = useMemo(() => {
-        const map = new Map<string, number>();
-        for (const group of groups) {
-            for (const site of group.sites ?? []) {
-                const key = urlKey(site.url);
-                if (key) map.set(key, (map.get(key) ?? 0) + 1);
-            }
-        }
-        return [...map.values()].filter(count => count > 1).length;
-    }, [groups]);
-
-    const suggestionCount = useMemo(() => {
-        let count = 0;
-        for (const group of groups) {
-            for (const site of group.sites ?? []) {
-                const noDescription = !site.description?.trim();
-                const noIcon = !site.icon?.trim();
-                const neverVisited = site.id == null || !visits[String(site.id)];
-                if (noDescription || noIcon || neverVisited) count += 1;
-            }
-        }
-        return count;
-    }, [groups, visits]);
-
-    const hygieneTotal = deadCount + duplicateCount + suggestionCount;
     return (
         <Box
             component='aside'
@@ -322,54 +285,6 @@ export default function NavAuxRail({
                             })}
                         </Box>
                     </>
-                )}
-
-                {onOpenHygiene && (
-                    <Box sx={{ mt: 1.5 }}>
-                        <Button
-                            fullWidth
-                            onClick={() => onOpenHygiene("dead")}
-                            sx={{
-                                justifyContent: "space-between",
-                                textAlign: "left",
-                                bgcolor: "action.hover",
-                                borderRadius: 1.5,
-                                px: 1,
-                                py: 0.75,
-                                "&:hover": { bgcolor: "action.selected" },
-                            }}
-                        >
-                            <Box sx={{ minWidth: 0 }}>
-                                <Typography variant='body2' sx={{ fontWeight: 600, fontSize: 12.5 }}>
-                                    站点整理
-                                </Typography>
-                                <Typography variant='caption' color='text.secondary' sx={{ display: "block", fontSize: 10.5 }}>
-                                    失效 / 重复 / 建议
-                                </Typography>
-                            </Box>
-                            <Chip size='small' label={`共 ${hygieneTotal} 项`} sx={{ height: 22, fontSize: 10.5 }} />
-                        </Button>
-                        <Box sx={{ display: "flex", gap: 0.5, mt: 0.75 }}>
-                            <Chip
-                                size='small'
-                                label={`失效 ${deadCount}`}
-                                onClick={() => onOpenHygiene("dead")}
-                                sx={{ flex: 1, fontSize: 10.5 }}
-                            />
-                            <Chip
-                                size='small'
-                                label={`重复 ${duplicateCount}`}
-                                onClick={() => onOpenHygiene("duplicates")}
-                                sx={{ flex: 1, fontSize: 10.5 }}
-                            />
-                            <Chip
-                                size='small'
-                                label={`建议 ${suggestionCount}`}
-                                onClick={() => onOpenHygiene("suggestions")}
-                                sx={{ flex: 1, fontSize: 10.5 }}
-                            />
-                        </Box>
-                    </Box>
                 )}
 
                 <Divider sx={{ my: 2 }} />

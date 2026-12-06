@@ -107,6 +107,7 @@ export interface NavCenterDialogArgs {
     setIconPrivacy: UiPrefs["setIconPrivacy"];
     auxRailEnabled: UiPrefs["auxRailEnabled"];
     setAuxRailEnabled: UiPrefs["setAuxRailEnabled"];
+    onOpenHygiene: (tab: "dead" | "duplicates" | "suggestions") => void;
     liteMode: UiPrefs["liteMode"];
     setLiteMode: UiPrefs["setLiteMode"];
     savingConfig: ConfigController["savingConfig"];
@@ -199,6 +200,7 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
         setIconPrivacy,
         auxRailEnabled,
         setAuxRailEnabled,
+        onOpenHygiene,
         liteMode,
         setLiteMode,
         savingConfig,
@@ -331,6 +333,7 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             onIconPrivacyChange: setIconPrivacy,
             auxRailEnabled,
             onAuxRailEnabledChange: setAuxRailEnabled,
+            onOpenHygiene,
             liteMode,
             onLiteModeChange: setLiteMode,
             saving: savingConfig,
