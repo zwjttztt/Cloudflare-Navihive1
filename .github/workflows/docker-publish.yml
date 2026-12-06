@@ -328,7 +328,7 @@ jobs:
       #   签名（cosign keyless）用 GitHub OIDC 签发，无需管理私钥；
       #   扫描（trivy）只告警不阻断（continue-on-error）。
       - name: 生成 SBOM（anchore/sbom-action）
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         continue-on-error: true
         with:
           image: ghcr.io/zwjttztt/navihive:latest
