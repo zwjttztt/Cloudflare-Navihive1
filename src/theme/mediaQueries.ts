@@ -108,6 +108,16 @@ export const QUERY_COMPACT_DESKTOP = "(min-width: 900px) and (max-width: 1343.98
 export const QUERY_GROUP_RAIL_MIN = "(min-width: 1344px)";
 
 /**
+ * 右栏出现（≥1480）与左侧栏展开（≥1592）两条线。
+ *
+ * 1480 是 `NavAuxRail` 的挂载线；1592 是左栏从圆点列展开的线。
+ * 右栏「栏 + 右侧留白」整体压窄的负外边距按这两条线分档，字面量写在
+ * `src/index.css`，这里登记为真源，避免 CSS 里冒出未登记的宽度档位。
+ */
+export const QUERY_AUX_RAIL_MIN = "(min-width: 1480px)";
+export const QUERY_RAIL_EXPANDED_MIN = "(min-width: 1592px)";
+
+/**
  * 记事本三栏的两条线（M3）：768 / 1180，来自 `usePanelBreakpoint.ts`，
  * 照 inkstone 的规则：≥1180 三栏、≥768 两栏、<768 两屏切换。
  *

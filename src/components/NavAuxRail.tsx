@@ -205,6 +205,7 @@ export default function NavAuxRail({
             component='aside'
             aria-label='辅助信息'
             data-testid='nav-aux-rail'
+            className='nav-aux-rail'
             sx={{
                 display: "none",
                 "@media (min-width:1480px)": { display: "block" },
@@ -212,6 +213,8 @@ export default function NavAuxRail({
                 width: 208,
                 position: "sticky",
                 top: 24,
+                // 右区（栏 + 右侧留白）整体压窄的 margin-right 在 index.css：
+                // 这里是响应式对象会被 MUI 连同 display 媒体查询一起吞掉。
             }}
         >
             <Box sx={railCardSx}>

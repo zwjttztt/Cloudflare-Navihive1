@@ -2157,3 +2157,14 @@ html.dark [data-notes-caret='violet'] .cm-editor .cm-content {
 .eb-btn-danger {
     color: var(--danger);
 }
+
+
+/* 右栏 + 右侧留白当整体：尺寸不变，用负右外边距贴向视口边缘，
+   省出的宽度归中间列。⚠️ 必须写在 CSS，不能写成 sx 的响应式 mr 对象
+   —— MUI 会把同块的 display 媒体查询一起吞掉，右栏直接消失。 */
+@media (min-width: 1480px) {
+    .nav-aux-rail { margin-right: -48px; }
+}
+@media (min-width: 1592px) {
+    .nav-aux-rail { margin-right: -96px; }
+}
