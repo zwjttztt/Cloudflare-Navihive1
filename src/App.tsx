@@ -54,6 +54,7 @@ import { useSites } from "./hooks/useSites";
 import { useSiteSync } from "./hooks/useSiteSync";
 import { useMultiSelect } from "./hooks/useMultiSelect";
 import { useBulkActions } from "./hooks/useBulkActions";
+import type { BulkMaintenanceKind } from "./utils/bulkMaintenance";
 import { useTagOpsActions } from "./hooks/useTagOpsActions";
 import { useAiAssistant, useSiteAiMeta } from "./hooks/useAiAssistant";
 import { AiContext } from "./context/AiContext";
@@ -147,7 +148,6 @@ import {
     focusCardByDirection as focusCardByDirectionImpl,
     NAV_CARD_SELECTOR,
 } from "./utils/cardFocus";
-import { clearAddSiteParam, readAddSitePrefill } from "./utils/addSiteDeepLink";
 import { setSiteIndex } from "./utils/siteIndex";
 import { LINK_HEALTH_SYNC_CONFIG } from "./appDefaults";
 import { setUndoAccountUid } from "./utils/undoPersist";
@@ -975,6 +975,33 @@ function App() {
         handleError,
     });
 
+    // 批量维护：实现放在 utils/bulkMaintenance，点「维护」时才动态加载；
+    // 首屏只留这个入口，避免把探活/更新逻辑和协议字符串背进主包。
+    const bulkMaintenanceRef = useRef(false);
+    const runBulkMaintenance = useCallback(
+        async (kind: BulkMaintenanceKind) => {
+            if (bulkMaintenanceRef.current || selectedIds.length === 0) return;
+            bulkMaintenanceRef.current = true;
+            try {
+                const { runBulkMaintenance: run } = await import("./utils/bulkMaintenance");
+                await run(kind, {
+                    selectedIds,
+                    groupsRef,
+                    api,
+                    setGroups,
+                    setDeadLinks,
+                    notify,
+                    handleError,
+                });
+            } catch (error) {
+                handleError("批量维护失败：" + (error as Error).message);
+            } finally {
+                bulkMaintenanceRef.current = false;
+            }
+        },
+        [selectedIds, groupsRef, api, setGroups, setDeadLinks, notify, handleError]
+    );
+
     // ---- 标签重命名 / 合并 ----
     // 改一个标签会同时动几十张卡片，所以走「整份写回 + 提示条上给一次撤销」，
     // 不做逐条修改（逐条改到一半失败就是半改名状态，没法收拾）。
@@ -1213,6 +1240,8 @@ function App() {
     const [notesCount, setNotesCount] = useState(0);
     /** 命令面板里的笔记条目：只在面板打开时拉一次，不拖首屏 */
     const [paletteNotes, setPaletteNotes] = useState<Array<{ id: number; title: string }>>([]);
+    /** 命令面板的分组/标签/失效命令：打开面板时才从懒块加载 */
+    const [paletteJumps, setPaletteJumps] = useState<CommandItem[]>([]);
 
     // 记事本打开期间给 <html> 打标记，交给 index.css 把背景主页面整块停绘。
     //
@@ -1397,6 +1426,28 @@ function App() {
         };
     }, [commandOpen]);
 
+    // 分组/标签/失效命令只在面板打开时加载；首屏不为这组字符串买单。
+    useEffect(() => {
+        if (!commandOpen) return;
+        let cancelled = false;
+        void import("./utils/jumpCommands").then(({ buildJumpCommands }) => {
+            if (cancelled) return;
+            setPaletteJumps(
+                buildJumpCommands({
+                    groups,
+                    allTags,
+                    jumpToGroup,
+                    setActiveTags,
+                    setDeadOnly,
+                    deadCount,
+                })
+            );
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [commandOpen, groups, allTags, jumpToGroup, setActiveTags, setDeadOnly, deadCount]);
+
     // 四份本机偏好的上传（失效检测 / 星标标签 / 访问统计 / 折叠态）统一在这里接上，
     // 具体实现见 hooks/usePrefSync.ts
     usePrefSync({
@@ -1453,8 +1504,9 @@ function App() {
 
     const commandsWithNotes = useMemo<CommandItem[]>(
         () => [
-            // 笔记放前面：默认 9 行、最多 18 行，站点+动作很容易把「笔记」挤出首屏；
-            // 按标题搜时 rankCommands 会重排，不影响命中。
+            // 跳转命令（分组/标签/失效）与笔记都放前面：默认 9 行、最多 18 行，
+            // 站点+动作很容易把它们挤出首屏；按标题搜时 rankCommands 会重排。
+            ...paletteJumps,
             ...paletteNotes.map(note => ({
                 id: `note-${note.id}`,
                 label: note.title,
@@ -1469,7 +1521,7 @@ function App() {
             })),
             ...commands,
         ],
-        [commands, paletteNotes, setCommandOpen]
+        [commands, paletteJumps, paletteNotes, setCommandOpen]
     );
 
     // 顶栏 / 底栏的「新增」主按钮：默认开「新增网站」。
@@ -1508,16 +1560,37 @@ function App() {
      * 落在哪个分组与「新增」主按钮同规则：当前正在看的那个，没有就第一个。
      */
     useEffect(() => {
-        const prefill = readAddSitePrefill(location.search);
-        if (!prefill) return;
+        const params = new URLSearchParams(location.search);
+        const wantsAdd = params.has("add-site");
+        const wantsShare = params.get("share-target") === "1";
+        if (!wantsAdd && !wantsShare) return; // 普通首访不加载深链解析器
         const current =
             activeGroupId === null
                 ? undefined
                 : groups.find(g => g.id === activeGroupId && g.id !== undefined);
         const target = current ?? groups.find(g => g.id !== undefined);
         if (!target) return; // 分组还没加载出来：参数留着，等下一次
-        handleOpenAddSite(target.id as number, prefill);
-        clearAddSiteParam();
+        let cancelled = false;
+        void Promise.all([
+            wantsAdd ? import("./utils/addSiteDeepLink") : Promise.resolve(null),
+            wantsShare ? import("./utils/shareTarget") : Promise.resolve(null),
+        ]).then(([deep, share]) => {
+            if (cancelled) return;
+            const prefill = deep?.readAddSitePrefill(location.search) ?? null;
+            if (prefill) {
+                handleOpenAddSite(target.id as number, prefill);
+                deep?.clearAddSiteParam();
+                return;
+            }
+            const shared = share?.readShareTargetPrefill(location.search) ?? null;
+            if (shared) {
+                handleOpenAddSite(target.id as number, shared);
+                share?.clearShareTargetParams();
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
     }, [groups, activeGroupId, handleOpenAddSite]);
 
     // 「新增」按钮上的目标分组名：让用户点之前就知道卡片会落到哪
@@ -2373,6 +2446,9 @@ function App() {
                         onStar: bulkStar,
                         onTag: bulkTag,
                         onMove: bulkMove,
+                        onNormalizeUrls: () => void runBulkMaintenance("normalize"),
+                        onRecheck: () => void runBulkMaintenance("recheck"),
+                        onMarkAlive: () => void runBulkMaintenance("markAlive"),
                         onDelete: () => {
                             if (selectedIds.length === 0) return;
                             setBulkDeleteOpen(true);

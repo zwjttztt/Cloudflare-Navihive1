@@ -78,6 +78,9 @@ export interface OverlayHostProps {
         onTag: (tags: string[]) => void;
         onMove: (groupId: number) => void;
         onDelete: () => void;
+        onNormalizeUrls?: () => void;
+        onRecheck?: () => void;
+        onMarkAlive?: () => void;
         onFinish: () => void;
         onExit: () => void;
     };
@@ -227,6 +230,9 @@ export default function OverlayHost({
                         onTag={bulkBar.onTag}
                         onMove={bulkBar.onMove}
                         onDelete={bulkBar.onDelete}
+                        onNormalizeUrls={bulkBar.onNormalizeUrls}
+                        onRecheck={bulkBar.onRecheck}
+                        onMarkAlive={bulkBar.onMarkAlive}
                         onFinish={bulkBar.onFinish}
                         onExit={bulkBar.onExit}
                     />

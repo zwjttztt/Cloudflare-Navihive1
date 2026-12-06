@@ -16,6 +16,7 @@ import {
     encodeAddSitePrefill,
     readAddSitePrefill,
 } from "../src/utils/addSiteDeepLink";
+import { readShareTargetPrefill, SHARE_TARGET_PARAM } from "../src/utils/shareTarget";
 
 test("编解码往返：中文标题与带 & ? # 的链接都无损", () => {
     const prefill = {
@@ -82,4 +83,28 @@ test("拼出来的链接保留原路径，且能被自己读回来", () => {
     const back = readAddSitePrefill(url.search);
     assert.equal(back?.url, "https://c.example.com/p?q=1");
     assert.equal(back?.name, "C");
+});
+
+
+test("Web Share Target：url 直传 / text 里含链接 / 无链接都处理正确", () => {
+    const q = (s: string) => readShareTargetPrefill(`?${SHARE_TARGET_PARAM}=1&${s}`);
+    assert.equal(
+        q("url=https%3A%2F%2Fshare.example.com%2Fp%3Fq%3D1&title=%E5%88%86%E4%BA%AB%E6%A0%87%E9%A2%98")?.url,
+        "https://share.example.com/p?q=1"
+    );
+    assert.equal(
+        q("url=https%3A%2F%2Fshare.example.com%2F&title=%E5%88%86%E4%BA%AB")?.name,
+        "分享"
+    );
+    // 只有 text，链接在文字里
+    assert.equal(
+        q("text=%E7%9C%8B%E8%BF%99%E4%B8%AA+https%3A%2F%2Ftext.example.com%2Fa")?.url,
+        "https://text.example.com/a"
+    );
+    // 没有可识别链接：不开空壳
+    assert.equal(q("text=%E6%B2%A1%E6%9C%89%E9%93%BE%E6%8E%A5"), null);
+    // 不是 share-target 标记时，不把普通 url 参数当收藏意图
+    assert.equal(readShareTargetPrefill("?url=https%3A%2F%2Fevil.example.com%2F"), null);
+    // 普通深链解析器不认识分享参数，避免两条路径混在一起
+    assert.equal(readAddSitePrefill(`?${SHARE_TARGET_PARAM}=1&url=https%3A%2F%2Fshare.example.com%2F`), null);
 });

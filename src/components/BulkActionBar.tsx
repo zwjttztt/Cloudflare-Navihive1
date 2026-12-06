@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
     Box,
     Button,
+    Tooltip,
     Chip,
     Dialog,
     DialogActions,
@@ -23,6 +24,9 @@ import StarBorderIcon from "@mui/icons-material/StarBorder";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import LabelIcon from "@mui/icons-material/Label";
 import DriveFileMoveIcon from "@mui/icons-material/DriveFileMove";
+import BuildIcon from "@mui/icons-material/Build";
+import AutorenewIcon from "@mui/icons-material/Autorenew";
+import LinkIcon from "@mui/icons-material/Link";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import { pickBulkTagSuggestions } from "../utils/tagSuggest";
@@ -44,6 +48,10 @@ interface BulkActionBarProps {
     onTag: (tags: string[]) => void;
     onMove: (groupId: number) => void;
     onDelete: () => void;
+    /** 批量维护：补全协议 / 重新检测 / 标为可访问；不传就不显示维护菜单 */
+    onNormalizeUrls?: () => void;
+    onRecheck?: () => void;
+    onMarkAlive?: () => void;
     /** 完成：取消全部勾选并退出多选模式（批量操作后不再自动退出，由这里收尾） */
     onFinish: () => void;
     /** 退出多选模式 */
@@ -58,6 +66,9 @@ export default function BulkActionBar({
     onTag,
     onMove,
     onDelete,
+    onNormalizeUrls,
+    onRecheck,
+    onMarkAlive,
     onFinish,
     onExit,
 }: BulkActionBarProps) {
@@ -68,6 +79,7 @@ export default function BulkActionBar({
     const [showAllTags, setShowAllTags] = useState(false);
     // 移动到分组的菜单
     const [moveAnchor, setMoveAnchor] = useState<HTMLElement | null>(null);
+    const [maintainAnchor, setMaintainAnchor] = useState<HTMLElement | null>(null);
     // 提交类操作防连点：同步守卫 + 按钮禁用双保险
     const taggingRef = useRef(false);
     const [tagging, setTagging] = useState(false);
@@ -213,6 +225,65 @@ export default function BulkActionBar({
                 >
                     移动分组
                 </Button>
+
+                {(onNormalizeUrls || onRecheck || onMarkAlive) && (
+                    <>
+                        <Tooltip title='批量维护'>
+                            <IconButton
+                                size='small'
+                                color='inherit'
+                                onClick={e => setMaintainAnchor(e.currentTarget)}
+                                className='nav-bulk-maintain'
+                                aria-label='批量维护'
+                                aria-haspopup='true'
+                                aria-expanded={Boolean(maintainAnchor)}
+                                sx={{ minWidth: 36, minHeight: 36 }}
+                            >
+                                <BuildIcon fontSize='small' />
+                            </IconButton>
+                        </Tooltip>
+                        <Menu
+                            anchorEl={maintainAnchor}
+                            open={Boolean(maintainAnchor)}
+                            onClose={() => setMaintainAnchor(null)}
+                            slotProps={{ paper: { sx: { minWidth: 210, borderRadius: "var(--header-radius, 14px)" } } }}
+                        >
+                            {onNormalizeUrls && (
+                                <MenuItem
+                                    onClick={() => {
+                                        setMaintainAnchor(null);
+                                        onNormalizeUrls();
+                                    }}
+                                >
+                                    <ListItemIcon><LinkIcon fontSize='small' /></ListItemIcon>
+                                    <ListItemText>补全 URL 协议</ListItemText>
+                                </MenuItem>
+                            )}
+                            {onRecheck && (
+                                <MenuItem
+                                    onClick={() => {
+                                        setMaintainAnchor(null);
+                                        onRecheck();
+                                    }}
+                                >
+                                    <ListItemIcon><AutorenewIcon fontSize='small' /></ListItemIcon>
+                                    <ListItemText>重新检测选中站点</ListItemText>
+                                </MenuItem>
+                            )}
+                            {onMarkAlive && (
+                                <MenuItem
+                                    onClick={() => {
+                                        setMaintainAnchor(null);
+                                        onMarkAlive();
+                                    }}
+                                >
+                                    <ListItemIcon><CheckCircleIcon fontSize='small' /></ListItemIcon>
+                                    <ListItemText>标为可访问（跳过检测）</ListItemText>
+                                </MenuItem>
+                            )}
+                        </Menu>
+                    </>
+                )}
 
                 <Divider orientation='vertical' flexItem sx={{ mx: 0.25 }} />
 
