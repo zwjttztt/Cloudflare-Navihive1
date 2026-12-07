@@ -40,6 +40,7 @@ import {
     QUERY_GROUP_RAIL_MIN,
     QUERY_AUX_RAIL_MIN,
     QUERY_RAIL_EXPANDED_MIN,
+    QUERY_RAIL_EXPANDED_BELOW,
     QUERY_LANDSCAPE_SHORT,
     BP_NOTES_TABLET,
     BP_NOTES_DESKTOP,
@@ -92,6 +93,7 @@ const DECLARED_QUERIES: ReadonlyArray<readonly [string, string]> = [
     ["QUERY_GROUP_RAIL_MIN", QUERY_GROUP_RAIL_MIN],
     ["QUERY_AUX_RAIL_MIN", QUERY_AUX_RAIL_MIN],
     ["QUERY_RAIL_EXPANDED_MIN", QUERY_RAIL_EXPANDED_MIN],
+    ["QUERY_RAIL_EXPANDED_BELOW", QUERY_RAIL_EXPANDED_BELOW],
 ];
 
 /** 允许出现的宽度值 → 它对应的常量名（报错时能直接指出该用哪个名字） */
@@ -164,6 +166,7 @@ test("手写档位与 MUI 边界的关系没被改坏", () => {
     assert.equal(QUERY_GROUP_RAIL_MIN, "(min-width: 1344px)");
     assert.equal(QUERY_AUX_RAIL_MIN, "(min-width: 1480px)");
     assert.equal(QUERY_RAIL_EXPANDED_MIN, "(min-width: 1592px)");
+    assert.equal(QUERY_RAIL_EXPANDED_BELOW, "(max-width: 1591px)");
     assert.equal(QUERY_COMPACT_DESKTOP, "(min-width: 900px) and (max-width: 1343.98px)");
     // 横屏矮屏段的宽度门槛必须与「底栏出现」同一个值
     // （这条曾经漂成 899.95，899.96~899.98 上底栏出来了但弹窗还按大屏算高度）

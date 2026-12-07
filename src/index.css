@@ -2166,9 +2166,11 @@ html.dark [data-notes-caret='violet'] .cm-editor .cm-content {
    时长走全站 --dur-base（220ms）；减弱动效由已有的全局规则统一压掉。 */
 .nav-main-row { transition: width var(--dur-base) ease; }
 .nav-aux-rail { transition: margin-right var(--dur-base) ease; }
-@media (min-width: 1480px) {
-    /* 右留白下限 24px；原 -48 只有 17，贴边过紧 */
-    .nav-aux-rail { margin-right: -41px; }
+@media (min-width: 1480px) and (max-width: 1591px) {
+    /* 与主行同一段连续插值：-41 → -95.5，1592 的 -96 只差 0.5px */
+    .nav-aux-rail {
+        margin-right: calc(-41px - (100vw - 1480px) * 0.4910714);
+    }
 }
 @media (min-width: 1592px) {
     .nav-aux-rail { margin-right: -96px; }
@@ -2176,8 +2178,10 @@ html.dark [data-notes-caret='violet'] .cm-editor .cm-content {
 
 
 /* 关掉右侧辅助栏时，主行占满右侧空间；左侧仍按分组栏收起/展开留槽。 */
-@media (min-width: 1480px) {
-    .nav-main-row.nav-main-row--no-aux { width: calc(100% - 120px); }
+@media (min-width: 1480px) and (max-width: 1591px) {
+    .nav-main-row.nav-main-row--no-aux {
+        width: calc(100% - 120px - (100vw - 1480px) * 2.5714286);
+    }
 }
 @media (min-width: 1592px) {
     .nav-main-row.nav-main-row--no-aux { width: calc(100% - 408px); }

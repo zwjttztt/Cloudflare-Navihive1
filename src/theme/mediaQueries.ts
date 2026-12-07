@@ -116,6 +116,8 @@ export const QUERY_GROUP_RAIL_MIN = "(min-width: 1344px)";
  */
 export const QUERY_AUX_RAIL_MIN = "(min-width: 1480px)";
 export const QUERY_RAIL_EXPANDED_MIN = "(min-width: 1592px)";
+/** 左栏展开前的连续预留区间上界；与 1592 互补，避免 1px 宽的样式缝隙 */
+export const QUERY_RAIL_EXPANDED_BELOW = "(max-width: 1591px)";
 
 /**
  * 记事本三栏的两条线（M3）：768 / 1180，来自 `usePanelBreakpoint.ts`，

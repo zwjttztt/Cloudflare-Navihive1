@@ -1944,21 +1944,22 @@ function App() {
                             alignItems: "flex-start",
                             // 左右对称：主行宽度 = 100% - 2×侧槽；margin auto 让它居中。
                             // 右侧栏在行内，右侧留白 = 56 + gap 24 + 栏 208；左侧同样 56 槽。
-                            "@media (min-width:1480px)": {
-                                width: "calc(100% - 200px)",
+                            // 1480–1591：提前按视口连续预留左栏展开后的空间。
+                            // 1592 左栏才真正展开，但主行届时已经缩到位，避免 1591→1592 跳 200+px。
+                            // 公式把 100% - 200px 线性过渡到 100% - 441.8px（1592 的 444px 只差 2.2px）。
+                            "@media (min-width:1480px) and (max-width:1591px)": {
+                                width: "calc(100% - 200px - (100vw - 1480px) * 2.1785714)",
                                 mx: "auto",
-                                // 容器有滚动条槽/像素取整，auto 会左右差 ~10px；
-                                // 用相对位移补 5px，不能改 margin-left（会破坏 auto 居中）。
                                 position: "relative",
                                 left: "5px",
                             },
-                            // 左栏展开宽约 186，侧槽要够 196；右侧同宽，保证左右留白相等。
                             "@media (min-width:1592px)": {
                                 width: "calc(100% - 444px)",
+                                mx: "auto",
                                 position: "relative",
-                                // 左栏展开后至少占 196；右侧留白比左侧少 16，收掉红框那一截
-                                left: "13px",
+                                left: "5px",
                             },
+
                         }}
                     >
                         <Box
