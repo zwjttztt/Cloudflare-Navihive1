@@ -10,7 +10,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import type { ExportData } from "../src/API/http";
+import { resetMigrationCacheForTests } from "../src/API/http";
 import { NavigationAPI } from "../src/API/navigationApi";
+import { makeRealApi, makeRealD1 } from "./helpers/realSqliteD1";
 import { REVISION_KEEP_PER_NOTE } from "../src/utils/noteLimits";
 
 interface NoteRow {
@@ -105,11 +107,13 @@ class MockD1 {
             return note ? [note] : [];
         }
         if (s.startsWith("SELECT r.id, r.note_id")) {
-            // args: uid(JOIN), noteId, revisionId
-            const uid = Number(args[0]);
-            const note = this.notes.find(n => n.id === Number(args[1]) && n.user_id === uid);
+            // args: noteId, revisionId, uid（账号过滤在 WHERE 末尾）
+            const noteId = Number(args[0]);
+            const revisionId = Number(args[1]);
+            const uid = Number(args.at(-1));
+            const note = this.notes.find(n => n.id === noteId && n.user_id === uid);
             if (!note) return [];
-            const rev = this.revisions.find(r => r.id === Number(args[2]) && r.note_id === note.id);
+            const rev = this.revisions.find(r => r.id === revisionId && r.note_id === note.id);
             return rev ? [rev] : [];
         }
         if (s.startsWith("SELECT id, note_id, title, length(content)")) {
@@ -263,4 +267,23 @@ test("恢复某版会把它写回正文，并给恢复前的内容再留一份�
 test("导出类型未被版本历史影响", () => {
     const data: ExportData = { groups: [], sites: [], configs: {}, version: "1.4", exportDate: "" };
     assert.equal(data.version, "1.4");
+});
+
+
+test("真 SQLite：getNoteRevision 的 JOIN 不能出现 ambiguous user_id", async () => {
+    resetMigrationCacheForTests();
+    const db = makeRealD1();
+    const api = makeRealApi(db);
+    await api.migrate();
+    api.setCurrentUser(2);
+    const note = await api.createNote({ title: "标题", content: "现在" });
+    assert.ok(note.id, "创建笔记要拿到 id");
+    await api.pushRevision(note.id!, "标题", "旧版正文");
+    const list = await api.listNoteRevisions(note.id!);
+    assert.ok(list.length > 0, "应该有一条快照");
+    const one = await api.getNoteRevision(note.id!, list[0]!.id);
+    assert.equal(one?.content, "旧版正文", "JOIN notes 后必须能读到正文，而不是 500");
+    const restored = await api.restoreNoteRevision(note.id!, list[0]!.id);
+    assert.ok(restored, "恢复也要走同一条 JOIN");
+    assert.equal(restored?.content, "旧版正文");
 });

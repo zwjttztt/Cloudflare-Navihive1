@@ -105,12 +105,18 @@ export const revisionMethods: Pick<NotesApi,
             // 账号条件挡住跨账号。
             const row = await this.db
                 .prepare(
+                    // ⚠️ scopeSql 生成的是**裸** `user_id = ?`；这里 JOIN 了 notes，
+                    // 两张表都有 user_id，SQLite 会直接报 "ambiguous column name"（线上 500）。
+                    // 必须显式限定成 n.user_id。
                     `SELECT r.id, r.note_id, r.title, r.content, r.created_at
                      FROM note_revision r
-                     JOIN notes n ON n.id = r.note_id${this.scopeSql(true)}
-                     WHERE r.note_id = ? AND r.id = ?`
+                     JOIN notes n ON n.id = r.note_id
+                     WHERE r.note_id = ? AND r.id = ?${
+                         this.currentUserId === null ? "" : " AND n.user_id = ?"
+                     }`
                 )
-                .bind(...this.scopeParams([]), noteId, revisionId)
+                // 占位符顺序是 noteId → revisionId → n.user_id（scope 在末尾）
+                .bind(noteId, revisionId, ...this.scopeParams([]))
                 .first<NoteRevision>();
             return row ?? null;
         });

@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-07 · v39.17.2（修版本单条 500：ambiguous user_id + 绑定错位）
+
+- v39.17.1 路由修好后，单条版本 GET 暴露 500：
+  `JOIN notes` 后 `scopeSql` 生成裸 `user_id`，两张表都有该列 → `ambiguous column name: user_id`。
+- 改为 `n.user_id = ?`，并把账号条件移到 WHERE 末尾；同时修正 `.bind` 顺序为
+  `noteId → revisionId → n.user_id`（原先 scope 在前，会把 noteId 绑成账号）。
+- 新增真 SQLite 回归：真库上 get 单条 / restore 都必须拿到旧版正文。
+
 ## 2026-12-07 · v39.17.1（修复版本历史差异恒为 0 / 恢复 404）
 
 - 根因一：路由测试写成 `path.endsWith("/revisions/")`，而真实路径是
