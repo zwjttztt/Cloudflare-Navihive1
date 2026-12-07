@@ -650,7 +650,8 @@ test("悬停时整行右移 2px，且只在真能 hover 的设备上（inkstone 
     // ⚠️ 2026-10-25：行里又加了「hover 底色反馈」二十多行（视觉对齐导航页），
     //   translateX 被顶到 9000 之外 —— 同样是假红，这一处窗口放到 13000。
     //   只放大这一处：窗口跨到别的行会变假绿（扫到别行的规则也算过）。
-    const row = src.slice(src.indexOf("data-note-id={note.id}"), src.indexOf("data-note-id={note.id}") + 13000);
+    // 2026-12-07：键盘切笔记的 dirty 保存分支又占了 ~100 行，窗口从 13000 放到 16000。
+    const row = src.slice(src.indexOf("data-note-id={note.id}"), src.indexOf("data-note-id={note.id}") + 16000);
     assert.ok(/translateX\(2px\)/.test(row), "悬停要右移 2px");
     assert.ok(
         /@media \(hover: hover\) and \(pointer: fine\)/.test(row),
@@ -677,6 +678,10 @@ test("多选态整行点选：行 onClick / onKeyDown 按 multiSelect 分流（�
     assert.ok(
         /else openNote\(note\)/.test(src),
         "非多选态仍要能打开笔记（整行点击不能被一刀切掉）"
+    );
+    assert.ok(
+        /dirty && note\.id !== undefined[\s\S]{0,120}switchTo\(note\.id\)/.test(src),
+        "键盘 Enter 切笔记也必须先保存未提交草稿 —— 鼠标分支有 dirty 保存，键盘分支不能漏"
     );
     // 两处 stopPropagation：点 checkbox / ⋯ 菜单不能顺带触发行的 toggle
     assert.ok(

@@ -12,6 +12,13 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-07 · v39.18.2（键盘切笔记先保存草稿）
+
+- 审计发现：笔记列表鼠标点击有 `dirty ? switchTo : openNote`，键盘 Enter/Space 却直接
+  `openNote`，会绕过保存丢掉未提交草稿。已对齐鼠标分支，保存失败不切走。
+- 新增源码守卫，防止键盘分支再次漏掉 dirty 处理。
+- 全量回归 4430 pass + 1 skip。
+
 ## 2026-12-07 · v39.18.1（对比度审计抗抖动）
 
 - CI 的 `audit:contrast` 在页面刚渲染时偶发读到 0 个可悬停目标，直接 fail-closed

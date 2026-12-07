@@ -585,6 +585,9 @@ function NotesListPane(props: Pick<NotesPageCtx, "activeFolder" | "activeId" | "
                                         if (multiSelect) {
                                             const id = note.id;
                                             if (id !== undefined) toggleChecked(id);
+                                        } else if (dirty && note.id !== undefined) {
+                                            // 与鼠标点击同一套：先保存当前草稿，失败就不切走
+                                            void switchTo(note.id);
                                         } else openNote(note);
                                     }
                                 }}

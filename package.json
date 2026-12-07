@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "39.18.1",
+  "version": "39.18.2",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
