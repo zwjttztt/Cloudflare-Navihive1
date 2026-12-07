@@ -104,7 +104,7 @@ function makeApi(log: Log, o: Options, bucket: string): NavigationAPI {
         },
         updateSite: async (id: number, data: unknown) => {
             log.updated.push({ id, data });
-            return { success: true };
+            return o.siteNull ? null : { success: true };
         },
         deleteSite: async (id: number, audit?: { action: string; detail?: string }) => {
             log.deleted.push(id);
@@ -290,6 +290,13 @@ test("改分组：空名 / 排序号不是数字都拦在写库之前", async ()
     const badOrder = await call("groups/1", "PUT", {}, { order_num: "first" });
     assert.equal(badOrder.res?.status, 400);
     assert.deepEqual(badOrder.log.updated, []);
+});
+
+test("改站点：不存在/无权限返回 404，不伪装成 200 + null", async () => {
+    const { res, log } = await call("sites/99", "PUT", { siteNull: true }, { name: "x" });
+    assert.equal(res?.status, 404, "站点不存在时必须 404");
+    // updateSite 本身会被尝试一次（返回 null 才知道要区分），但响应必须是 404 而不是 200+null
+    assert.equal(log.updated.length, 1);
 });
 
 test("改站点：url / 图标 url 不合法要拦下", async () => {

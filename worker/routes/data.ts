@@ -1346,6 +1346,13 @@ async function handleSiteUpdate(ctx: RouteCtx): Promise<Response> {
     }
 
     const result = await api.updateSite(id, sanitized);
+    if (!result) {
+        // updateSite 返回 null 有两种含义：不存在/不属于当前账号，或密码清空保护拒绝。
+        // 不能统一回 200 + null —— 客户端会把失败当成功。用一次只读查询区分。
+        const existing = await api.getSite(id);
+        if (!existing) throw ApiError.notFound("站点不存在");
+        throw ApiError.conflict("站点更新被拒绝：可能是已加密密码不能直接清空");
+    }
     return Response.json(result);
 }
 

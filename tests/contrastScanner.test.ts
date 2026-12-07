@@ -42,14 +42,14 @@ const scan = readScript("script/contrast-audit.mjs");
  */
 const mathCode = math
     .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
+    .split(/\r?\n/)
     .map(line => line.replace(/(^|[^:\\])\/\/.*$/, "$1"))
     .join("\n");
 
 /** 剥注释后的遍历/等待源码：注释里会抄旧判据的表达式原文，不剥会把守卫自己判红 */
 const scanCode = scan
     .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
+    .split(/\r?\n/)
     .map(line => line.replace(/(^|[^:\\])\/\/.*$/, "$1"))
     .join("\n");
 

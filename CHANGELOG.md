@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-07 · v39.18.7（站点更新错误码 + CRLF 测试守卫）
+
+- `PUT /api/sites/{id}` 的 null 拆成 404（不存在/无权限）与 409（已加密密码不能直接清空等冲突），
+  不再返回 200 + null；真实账号矩阵确认普通账号改 owner 站点现在 404，owner 数据未变。
+- `tests/contrastScanner.test.ts` 的注释剥离支持 CRLF，修 Windows 上把注释里的旧式
+  `Number(s.opacity) < 0.5` 当成真实代码的假红。
+- 全量回归 4432 pass + 1 skip。
+
 ## 2026-12-07 · v39.18.6（品牌检查跨平台行尾）
 
 - `check:brand` 在 Windows 上把 CRLF checkout 与脚本生成的 LF 直接比较，导致本地永远假红
