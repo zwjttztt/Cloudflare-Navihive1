@@ -573,9 +573,25 @@ async function parkMouse() {
  * 但这里仍保留固定等待 —— 两段判据不同，别顺手把这里改成轮询。
  */
 async function scanHover(label) {
-    const targets = await evaluate(HOVER_TARGETS);
+    // CI 上页面刚渲染时可能还在布局/滚动恢复中：先复位滚动，再给最多 10 秒
+    // 等第一个可悬停目标出现。立即判 0 会把「慢一拍」误报成「选择器漂了」。
+    await evaluate("window.scrollTo(0, 0)");
+    let targets = [];
+    for (let i = 0; i < 40; i++) {
+        targets = await evaluate(HOVER_TARGETS);
+        if (Array.isArray(targets) && targets.length > 0) break;
+        await sleep(250);
+    }
     if (!Array.isArray(targets) || targets.length === 0) {
-        throw new Error(`首页找不到任何可悬停目标（${targets?.length ?? targets}）—— 选择器漂了，悬停态没测到`);
+        const diag = await evaluate(`(() => ({
+            buttons: document.querySelectorAll("button").length,
+            w: innerWidth, h: innerHeight, scrollY,
+            text: (document.body.innerText || "").replace(/\s+/g, " ").slice(0, 160)
+        }))()`);
+        throw new Error(
+            `首页找不到任何可悬停目标（${targets?.length ?? targets}）—— 选择器漂了，悬停态没测到；` +
+                `诊断：${JSON.stringify(diag)}`
+        );
     }
     let total = 0;
     const seenKeys = new Set();
