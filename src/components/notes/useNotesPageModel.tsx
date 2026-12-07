@@ -324,6 +324,7 @@ export function useNotesPageModel({
         activeMenuAnchor, setActiveMenuAnchor,
         revisionsOpen, setRevisionsOpen,
         revisions, setRevisions,
+        revisionsError, setRevisionsError,
         openRevisions,
         lightbox, setLightbox,
         imageScale, setImageScale,
@@ -606,6 +607,15 @@ export function useNotesPageModel({
         async (revisionId: number): Promise<boolean> => {
             const noteId = active?.id;
             if (noteId === undefined || !folderTags?.onRestoreRevision) return false;
+            // 恢复前先把未保存草稿落库：否则 updateNote 只把「服务端旧正文」存成快照，
+            // 用户刚敲的字既没进版本，也会被 setDraft(restored) 覆盖掉。
+            if (overlayKeyState.current.dirty) {
+                const flushed = await overlayKeyState.current.save?.();
+                if (flushed === false || flushed === undefined) {
+                    onNotify?.("当前修改还没保存，已取消恢复；请等保存完成后再试", "error");
+                    return false;
+                }
+            }
             const restored = await folderTags.onRestoreRevision(noteId, revisionId);
             if (!restored) return false;
             setRevisions(null);
@@ -993,7 +1003,7 @@ export function useNotesPageModel({
         visibleIds, wordCount, zenMode, setZenMode, previewController, pageRef,
         shareId, templatePick, createFromTemplate, setTemplatePick, graphOpen, setPreviewTarget,
         previewTarget, notesCmdOpen, setNotesCmdOpen, recentNoteIds, shortcutsOpen, setShortcutsOpen,
-        revisionsOpen, revisions, loadRevisionContent, doRestoreRevision, setRevisionsOpen, setRevisions,
+        revisionsOpen, revisions, revisionsError, loadRevisionContent, doRestoreRevision, setRevisionsOpen, setRevisions, setRevisionsError,
         lightbox, lightboxRef, setImageScale, setImageFailed, imageScale, imageFailed,
         backlinkAnchor, mobileDetail, middleHidden, paneRowRef, sideResizing, paneRatio,
         startPaneDrag, resetPaneRatio, nudgePaneRatio, navDrawerOpen,

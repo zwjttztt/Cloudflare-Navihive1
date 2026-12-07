@@ -37,6 +37,8 @@ export interface NoteVersionHistoryDialogProps {
     noteTitle: string;
     /** null = 还在读列表 */
     revisions: NoteRevision[] | null;
+    /** 列表加载失败的真实错误；不能伪装成「没有历史版本」 */
+    error?: string | null;
     /** 当前正文（草稿优先，跟用户屏幕上看到的一致） */
     currentContent: string;
     /** 取某一条版本的完整正文 */
@@ -50,6 +52,7 @@ export default function NoteVersionHistoryDialog({
     open,
     noteTitle,
     revisions,
+    error = null,
     currentContent,
     onLoad,
     onRestore,
@@ -78,11 +81,17 @@ export default function NoteVersionHistoryDialog({
         const epoch = ++epochRef.current;
         setPreview(null);
         setPreviewError(null);
-        void onLoad(selectedId).then(content => {
-            if (epoch !== epochRef.current) return;
-            if (content === null) setPreviewError("这一版的正文读不到了");
-            else setPreview(content);
-        });
+        void onLoad(selectedId)
+            .then(content => {
+                if (epoch !== epochRef.current) return;
+                if (content === null) setPreviewError("这一版的正文读不到了");
+                else setPreview(content);
+            })
+            .catch(err => {
+                if (epoch !== epochRef.current) return;
+                const message = err instanceof Error && err.message ? err.message : "未知错误";
+                setPreviewError(`读取这一版失败：${message}`);
+            });
     }, [open, selectedId, onLoad]);
 
     const diff = useMemo(
@@ -93,9 +102,15 @@ export default function NoteVersionHistoryDialog({
     const restore = async () => {
         if (selectedId === null || preview === null || previewError || busy) return;
         setBusy(true);
-        const ok = await onRestore(selectedId);
-        setBusy(false);
-        if (ok) onClose();
+        try {
+            const ok = await onRestore(selectedId);
+            if (ok) onClose();
+        } catch (err) {
+            const message = err instanceof Error && err.message ? err.message : "未知错误";
+            setPreviewError(`恢复失败：${message}`);
+        } finally {
+            setBusy(false);
+        }
     };
 
     const list = revisions ?? [];
@@ -128,7 +143,16 @@ export default function NoteVersionHistoryDialog({
 
             {/* 版本行自己带内边距，正文整块贴边：外壳的 pt:0 正好是想要的，px/pb 归零 */}
             <DialogContent dividers sx={{ ...dialogContentSx, px: 0, pb: 0 }}>
-                {revisions === null ? (
+                {error ? (
+                    <Box sx={{ p: 3 }}>
+                        <Typography variant='body2' color='error' sx={{ mb: 1 }}>
+                            {error}
+                        </Typography>
+                        <Typography variant='caption' color='text.secondary'>
+                            关闭后重新打开版本历史可重试；如果持续失败，请把提示里的信息反馈给管理员。
+                        </Typography>
+                    </Box>
+                ) : revisions === null ? (
                     <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
                         <CircularProgress size={22} aria-label='正在读取历史版本' />
                     </Box>

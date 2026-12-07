@@ -263,6 +263,7 @@ export default function NotesPageShell({
     setShortcutsOpen,
     revisionsOpen,
     revisions,
+    revisionsError,
     loadRevisionContent,
     doRestoreRevision,
     setRevisionsOpen,
@@ -926,6 +927,7 @@ export default function NotesPageShell({
                     open={revisionsOpen}
                     noteTitle={active?.title || ""}
                     revisions={revisions}
+                    error={revisionsError}
                     currentContent={draft?.content ?? active?.content ?? ""}
                     onLoad={loadRevisionContent}
                     onRestore={doRestoreRevision}

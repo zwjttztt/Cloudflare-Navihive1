@@ -9,7 +9,7 @@
 //    与滚动同步逻辑强耦合，等「编辑器滚动」那一轮再一起搬。
 // ⚠️ 也不收 `graphOpen` / `attManagerOpen` / `backlinksOpen` / `templatePick`：
 //    它们各自还牵着别的业务状态，留到对应那一轮。
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { NoteRevision } from "../../API/types";
 import { loadNotesSettings } from "../../utils/notesSettings";
 
@@ -18,6 +18,12 @@ export interface NotesPanelsDeps {
     activeId?: number;
     /** 拉版本历史的接口；没配（guest 演示模式）就返回空列表 */
     onListRevisions?: (noteId: number) => Promise<NoteRevision[]>;
+}
+
+function revisionErrorText(error: unknown): string {
+    return error instanceof Error && error.message
+        ? `读取版本历史失败：${error.message}`
+        : "读取版本历史失败，请稍后重试";
 }
 
 export function useNotesPanels(deps: NotesPanelsDeps) {
@@ -43,6 +49,20 @@ export function useNotesPanels(deps: NotesPanelsDeps) {
     const [revisionsOpen, setRevisionsOpen] = useState(false);
     const [shareId, setShareId] = useState<number | null>(null);
     const [revisions, setRevisions] = useState<NoteRevision[] | null>(null);
+    const [revisionsError, setRevisionsError] = useState<string | null>(null);
+    /** 列表请求的世代号：切笔记/重开面板后，旧响应必须作废 */
+    const revisionsEpochRef = useRef(0);
+    const lastActiveIdRef = useRef(activeId);
+
+    // 切换笔记时关掉旧面板并清空旧列表；否则 A 的快照会被拿来和 B 的正文 diff。
+    useEffect(() => {
+        if (lastActiveIdRef.current === activeId) return;
+        lastActiveIdRef.current = activeId;
+        revisionsEpochRef.current += 1;
+        setRevisionsOpen(false);
+        setRevisions(null);
+        setRevisionsError(null);
+    }, [activeId]);
 
     /**
      * 打开面板时才拉列表：不为一条没打开过的笔记请求历史。
@@ -50,13 +70,23 @@ export function useNotesPanels(deps: NotesPanelsDeps) {
      *    恢复按钮在期间禁用，连点重复提交由面板挡住。
      */
     const openRevisions = useCallback(async () => {
+        const epoch = ++revisionsEpochRef.current;
         setRevisionsOpen(true);
+        setRevisionsError(null);
         if (activeId === undefined || !onListRevisions) {
             setRevisions([]);
             return;
         }
         setRevisions(null);
-        setRevisions(await onListRevisions(activeId));
+        try {
+            const next = await onListRevisions(activeId);
+            if (epoch !== revisionsEpochRef.current) return; // 期间切了笔记/重开了
+            setRevisions(next);
+        } catch (error) {
+            if (epoch !== revisionsEpochRef.current) return;
+            setRevisions([]);
+            setRevisionsError(revisionErrorText(error));
+        }
     }, [activeId, onListRevisions]);
 
     // ---------- 图片灯箱（inkstone 的 ui.lightbox）：点预览里的图片放大看 ----------
@@ -87,6 +117,8 @@ export function useNotesPanels(deps: NotesPanelsDeps) {
         setRevisionsOpen,
         revisions,
         setRevisions,
+        revisionsError,
+        setRevisionsError,
         openRevisions,
         lightbox,
         setLightbox,

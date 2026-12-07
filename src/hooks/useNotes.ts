@@ -1270,18 +1270,15 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
 
     /**
      * 拉一条笔记的历史快照。
-     * 失败返回空数组而不是抛错：历史是辅助功能，接口挂了不该让顶栏按钮点不动。
+     *
+     * ⚠️ 失败必须抛给面板，不能返回空数组：空数组在 UI 里等于「还没有历史版本」，
+     * 会把 500/401/网络错误伪装成「没有数据」——版本历史排查踩过这个坑。
      */
     const listRevisions = useCallback(
         async (noteId: number): Promise<NoteRevision[]> => {
             if (typeof api.listNoteRevisions !== "function") return [];
-            try {
-                const list = await api.listNoteRevisions(noteId);
-                return Array.isArray(list) ? list : [];
-            } catch (error) {
-                reportError(error, { source: "note-revisions-list" });
-                return [];
-            }
+            const list = await api.listNoteRevisions(noteId);
+            return Array.isArray(list) ? list : [];
         },
         [api]
     );
@@ -1319,12 +1316,9 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
     const getRevision = useCallback(
         async (noteId: number, revisionId: number): Promise<NoteRevision | null> => {
             if (typeof api.getNoteRevision !== "function") return null;
-            try {
-                return await api.getNoteRevision(noteId, revisionId);
-            } catch (error) {
-                reportError(error, { source: "note-revision-get" });
-                return null;
-            }
+            // null 只表示「这一版不存在」；500/401/网络错误必须抛给面板显示，
+            // 否则会显示成「这一版的正文读不到了」，把服务端故障藏掉。
+            return await api.getNoteRevision(noteId, revisionId);
         },
         [api]
     );
