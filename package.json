@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "39.18.4",
+  "version": "39.18.5",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -47,7 +47,8 @@
     "start:selfhost": "npm run build:server && node --disable-warning=ExperimentalWarning dist-server/entry.mjs",
     "check:whitedot": "node script/probe-white-dot.mjs",
     "check:coverage": "node script/coverage.mjs",
-    "check:strict-idx": "node script/strict-idx-guard.mjs"
+    "check:strict-idx": "node script/strict-idx-guard.mjs",
+    "stress": "node script/stress-audit.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

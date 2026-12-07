@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-07 · v39.18.5（500 站点压力审计）
+
+- 新增 `npm run stress`：给审计桩注入 500 站点/20 分组，真实 Chrome 渐进滚动，
+  验证 GroupCard 的 IntersectionObserver 懒挂载。
+- 实测：500 张卡全部挂载，无横向滚动；首页搜索“压力站点 500”命中 1 条；
+  渐进加载耗时约 8.2s（首次懒挂载，非接口耗时）。
+- 仅测试工具，不进默认 CI / 不改变产品代码。
+
 ## 2026-12-07 · v39.18.4（真实账号权限矩阵）
 
 - `npm run e2e` 扩到真实账号矩阵（wrangler + 真实 SQLite）：

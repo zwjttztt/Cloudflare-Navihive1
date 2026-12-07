@@ -184,6 +184,33 @@ const SITES = [
     { id: 13, group_id: 2, name: "示例三", url: "https://example.net/", icon: "", description: "示例站点三", notes: "", username: "", password: "", order_num: 0 },
 ];
 
+// 可选压力数据集：只给本地 stress 脚本用，正常审计不设变量时不受影响。
+// 分组/站点按 20×25 铺满 500 张卡，覆盖长列表、搜索和多分组渲染。
+const STRESS_SITES = Number(process.env.AUDIT_STRESS_SITES || 0);
+if (Number.isInteger(STRESS_SITES) && STRESS_SITES > 0) {
+    const groupCount = Math.max(1, Math.ceil(STRESS_SITES / 25));
+    GROUPS.length = 0;
+    SITES.length = 0;
+    for (let gi = 0; gi < groupCount; gi++) {
+        GROUPS.push({ id: 100 + gi, name: `压力分组 ${gi + 1}`, order_num: gi });
+    }
+    for (let i = 0; i < STRESS_SITES; i++) {
+        const gi = Math.floor(i / 25);
+        SITES.push({
+            id: 10000 + i,
+            group_id: 100 + gi,
+            name: `压力站点 ${i + 1}`,
+            url: `https://stress-${i + 1}.example.com/`,
+            icon: "",
+            description: `第 ${i + 1} 个压力站点`,
+            notes: "",
+            username: "",
+            password: "",
+            order_num: i % 25,
+        });
+    }
+}
+
 // ---------------- 记事本（2026-10-24 加） ----------------
 //
 // 为什么必须铺数据而不是留空：记事本的**空态**与「有内容」是两条完全不同的渲染分支
