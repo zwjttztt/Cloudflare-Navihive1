@@ -18,6 +18,8 @@ import { dirname, resolve } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
 const checkOnly = process.argv.includes("--check");
+/** Windows checkout 是 CRLF，生成文本固定 LF；比较前必须归一，否则本地永远假红 */
+const normalizeEol = text => text.replace(/\r\n/g, "\n");
 
 function readBrand() {
     const src = readFileSync(resolve(root, "src/brand.ts"), "utf8");
@@ -73,11 +75,11 @@ setTag("title", brand.fullName);
 
 if (checkOnly) {
     let bad = false;
-    if (currentManifest !== nextManifest) {
+    if (normalizeEol(currentManifest) !== nextManifest) {
         console.error("✗ public/manifest.webmanifest 与 src/brand.ts 不一致（跑 npm run sync:brand）");
         bad = true;
     }
-    if (html !== readFileSync(htmlPath, "utf8")) {
+    if (normalizeEol(html) !== normalizeEol(readFileSync(htmlPath, "utf8"))) {
         console.error("✗ index.html 与 src/brand.ts 不一致（跑 npm run sync:brand）");
         bad = true;
     }

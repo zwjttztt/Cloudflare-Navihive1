@@ -12,6 +12,12 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-07 · v39.18.6（品牌检查跨平台行尾）
+
+- `check:brand` 在 Windows 上把 CRLF checkout 与脚本生成的 LF 直接比较，导致本地永远假红
+  （CI Linux 正常）。已按行尾归一后比较，不改生成内容。
+- `npm run check:brand` 本地复跑通过。
+
 ## 2026-12-07 · v39.18.5（500 站点压力审计）
 
 - 新增 `npm run stress`：给审计桩注入 500 站点/20 分组，真实 Chrome 渐进滚动，
