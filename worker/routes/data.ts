@@ -1028,9 +1028,10 @@ async function handleNoteRevisions(ctx: RouteCtx): Promise<Response> {
 /** `GET notes/{id}/revisions/{rev}`：单查一个版本 */
 async function handleNoteRevisionGet(ctx: RouteCtx): Promise<Response> {
     const { path, api } = ctx;
-    const [rawNoteId, rawRevId] = path.split("/");
-    const noteId = parseInt(rawNoteId);
-    const revisionId = parseInt(rawRevId);
+    // path 形如 notes/5/revisions/12：第 1 段是笔记 id，第 3 段是版本 id。
+    const parts = path.split("/");
+    const noteId = parseInt(parts[1] || "");
+    const revisionId = parseInt(parts[3] || "");
     if (isNaN(noteId) || isNaN(revisionId)) {
         throw ApiError.badRequest("无效的ID");
     }
@@ -1045,9 +1046,10 @@ async function handleNoteRevisionRestore(ctx: RouteCtx): Promise<Response> {
     const limited = await writeGate(ctx);
     if (limited) return limited;
 
-    const [rawNoteId, rawRevId] = path.split("/");
-    const noteId = parseInt(rawNoteId);
-    const revisionId = parseInt(rawRevId);
+    // path 形如 notes/5/revisions/12：第 1 段是笔记 id，第 3 段是版本 id。
+    const parts = path.split("/");
+    const noteId = parseInt(parts[1] || "");
+    const revisionId = parseInt(parts[3] || "");
     if (isNaN(noteId) || isNaN(revisionId)) {
         throw ApiError.badRequest("无效的ID");
     }
@@ -1567,11 +1569,11 @@ const DATA_ROUTES: readonly DataRoute[] = [
         run: handleNoteRevisions,
     },
     {
-        test: (path, method) => path.startsWith("notes/") && path.endsWith("/revisions/") && method === "GET",
+        test: (path, method) => /^notes\/\d+\/revisions\/\d+$/.test(path) && method === "GET",
         run: handleNoteRevisionGet,
     },
     {
-        test: (path, method) => path.startsWith("notes/") && path.endsWith("/revisions/") && method === "POST",
+        test: (path, method) => /^notes\/\d+\/revisions\/\d+$/.test(path) && method === "POST",
         run: handleNoteRevisionRestore,
     },
     // 泛化分支留在最后

@@ -149,6 +149,16 @@ function makeApi(log: Log, o: Options, bucket: string): NavigationAPI {
             log.imported.push(Array.isArray(body?.notes) ? body.notes.length : 0);
             return { created: 1, updated: 0, skipped: 0 };
         },
+        // 版本历史路由用例：只验「路由认领 + 路径解析」，正文由方法返回值决定。
+        listNoteRevisions: async (noteId: number) => [
+            { id: 12, note_id: noteId, title: "标题", size: 4, created_at: "2026-12-06T00:00:00Z" },
+        ],
+        getNoteRevision: async (noteId: number, revisionId: number) =>
+            revisionId === 12
+                ? { id: revisionId, note_id: noteId, title: "标题", content: "旧版正文", created_at: "2026-12-06T00:00:00Z" }
+                : null,
+        restoreNoteRevision: async (noteId: number, revisionId: number) =>
+            revisionId === 12 ? { id: noteId, title: "标题", content: "旧版正文" } : null,
         getGroupShareConfig: async (id: number) => {
             log.shares.push({ op: "get", id });
             return SHARE_CONFIG;
@@ -663,4 +673,18 @@ test("审计⑥ data.restore：恢复成功后真库的 audit_log 多一行，de
     // API 层拿不到客户端 IP（ctx.ip 在路由层），这一行只能是空串；
     // 带 IP 的那条是 backup.ts 的 data-import，两者互补。
     assert.equal(row.ip, "", "API 层写审计拿不到 IP，别在这里编一个");
+});
+
+test("版本历史单条 GET/POST 必须命中修订路由，不能被 notes/{id} 截走", async () => {
+    const got = await call("notes/5/revisions/12", "GET");
+    assert.equal(got.res?.status, 200, "GET 单条版本应是 200，而不是被通用笔记路由当成 id=5");
+    const one = (await got.res!.json()) as { id: number; content: string };
+    assert.equal(one.id, 12);
+    assert.equal(one.content, "旧版正文");
+
+    const restored = await call("notes/5/revisions/12", "POST");
+    assert.equal(restored.res?.status, 200, "POST 恢复版本应是 200");
+    const note = (await restored.res!.json()) as { id: number; content: string };
+    assert.equal(note.id, 5);
+    assert.equal(note.content, "旧版正文");
 });

@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-07 · v39.17.1（修复版本历史差异恒为 0 / 恢复 404）
+
+- 根因一：路由测试写成 `path.endsWith("/revisions/")`，而真实路径是
+  `notes/5/revisions/12`，永远匹配不上；GET 被通用 `notes/{id}` 截走（返回当前笔记，
+  所以差异恒为 0），POST 落到未匹配路由（恢复 404）。
+- 根因二：GET/POST 处理器用 `path.split("/")` 的前两段做 noteId/revisionId，
+  实际第二段是字面量 `revisions`，版本 id 取到 NaN。
+- 改为正则匹配 `^notes/\d+/revisions/\d+$`，并按第 1/3 段解析 id；
+  新增 dataRoutes 回归：GET 返回真实旧版正文、POST 恢复成功。
+
 ## 2026-12-06 · v39.17.0（稳定性收口：批量刷新图标 + CI 重跑兜底）
 
 - **批量刷新图标**：多选 → 维护 → 「刷新选中图标」：
