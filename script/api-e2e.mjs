@@ -258,6 +258,17 @@ async function call(pathAndQuery, method = "GET", body, attempt = 0) {
     return { status: res.status, data, headers: res.headers };
 }
 
+/** 用指定账号 cookie 跑一段请求，结束后恢复原 cookie（owner 的态不能被普通账号覆盖） */
+async function asCookie(nextCookie, fn) {
+    const prev = cookie;
+    cookie = nextCookie;
+    try {
+        return await fn();
+    } finally {
+        cookie = prev;
+    }
+}
+
 // ---------------- 主流程 ----------------
 
 console.log(`wrangler dev 起在 ${BASE}（持久化目录 ${persistDir}）…`);
@@ -375,6 +386,122 @@ let siteId = 0;
     const renamed = await call(`sites/${siteId}`, "PUT", { ...site.data, name: "e2e 站点改名" });
     const after = await call(`sites/${siteId}`, "GET");
     check("改站点名生效", renamed.status === 200 && after.data?.name === "e2e 站点改名", after.data?.name);
+}
+
+// 6.5) 真实账号权限矩阵：owner / 普通账号 / guest + 跨账号隔离
+let adminCookie = "";
+let userCookie = "";
+let userGroupId = 0;
+let userNoteId = 0;
+{
+    adminCookie = cookie;
+    const invited = await call("auth/invite", "POST");
+    const inviteCode = invited.data?.code;
+    check(
+        "owner 能生成邀请码",
+        invited.status === 200 && invited.data?.success === true && typeof inviteCode === "string",
+        `status=${invited.status}`
+    );
+
+    const register = await call("auth/register", "POST", {
+        username: "e2e-user",
+        password: "E2e-user-password-1",
+        inviteCode,
+    });
+    check(
+        "普通账号能用邀请码注册",
+        register.status === 200 && register.data?.success === true,
+        `status=${register.status} ${register.data?.message || ""}`
+    );
+
+    cookie = "";
+    const userLogin = await call("login", "POST", {
+        username: "e2e-user",
+        password: "E2e-user-password-1",
+    });
+    userCookie = cookie;
+    check("普通账号能登录", userLogin.status === 200 && userLogin.data?.success === true);
+
+    // 邀请码一次性：同一码再注册必须失败
+    const reuse = await call("auth/register", "POST", {
+        username: "e2e-user-2",
+        password: "E2e-user-password-2",
+        inviteCode,
+    });
+    check("邀请码不能重复使用", reuse.status >= 400, `status=${reuse.status}`);
+
+    // guest：没有 cookie 的受保护接口必须 401
+    const guest = await asCookie("", () => call("groups", "GET"));
+    check("guest 访问受保护接口被拒", guest.status === 401, `status=${guest.status}`);
+
+    // owner 专属：账号列表 / 邀请码 / 审计
+    const ownerUsers = await asCookie(adminCookie, () => call("users", "GET"));
+    check("owner 能读账号列表", ownerUsers.status === 200 && Array.isArray(ownerUsers.data?.users));
+
+    const ownerAudit = await asCookie(adminCookie, () => call("audit", "GET"));
+    check("owner 能读审计日志", ownerAudit.status === 200, `status=${ownerAudit.status}`);
+
+    const normalUsers = await asCookie(userCookie, () => call("users", "GET"));
+    check("普通账号读账号列表被拒（403）", normalUsers.status === 403, `status=${normalUsers.status}`);
+
+    const normalInvite = await asCookie(userCookie, () => call("auth/invite", "POST"));
+    check("普通账号生成邀请码被拒（403）", normalInvite.status === 403, `status=${normalInvite.status}`);
+
+    const normalAudit = await asCookie(userCookie, () => call("audit", "GET"));
+    check("普通账号读审计日志被拒（403）", normalAudit.status === 403, `status=${normalAudit.status}`);
+
+    // 普通账号自己的分组：能读、能建；看不到 owner 的分组
+    const userGroups = await asCookie(userCookie, () => call("groups", "GET"));
+    const userGroupsList = Array.isArray(userGroups.data) ? userGroups.data : [];
+    check("普通账号能读自己的分组", userGroups.status === 200 && userGroupsList.length > 0);
+    check(
+        "普通账号看不到 owner 的分组",
+        !userGroupsList.some(g => g.id === groupId),
+        `普通分组数 ${userGroupsList.length}`
+    );
+    userGroupId = userGroupsList[0]?.id ?? 0;
+
+    const userCreate = await asCookie(userCookie, () => call("groups", "POST", { name: "普通账号自建分组", order_num: 0 }));
+    check("普通账号能建自己的分组", userCreate.status === 200 && userCreate.data?.id > 0, `status=${userCreate.status}`);
+
+    // 跨账号读写：普通账号碰 owner 分组 / owner 碰普通分组都必须失败
+    const userReadOwner = await asCookie(userCookie, () => call(`groups/${groupId}`, "GET"));
+    check("普通账号读 owner 分组被拒", userReadOwner.status >= 400, `status=${userReadOwner.status}`);
+
+    const userWriteOwner = await asCookie(userCookie, () => call(`groups/${groupId}`, "PUT", { name: "越权改名" }));
+    check("普通账号改 owner 分组被拒", userWriteOwner.status >= 400, `status=${userWriteOwner.status}`);
+
+    const ownerReadUser = await asCookie(adminCookie, () => call(`groups/${userGroupId}`, "GET"));
+    check("owner 读普通账号分组被拒", ownerReadUser.status >= 400, `status=${ownerReadUser.status}`);
+
+    // 站点写入同样要跨账号挡住；当前协议在 null 表示“不存在/无权限”，
+    // 所以除了状态码，还要回读 owner 的站点确认名字没被改。
+    const userWriteOwnerSite = await asCookie(userCookie, () =>
+        call(`sites/${siteId}`, "PUT", { name: "越权改站点" })
+    );
+    const ownerSiteAfter = await asCookie(adminCookie, () => call(`sites/${siteId}`, "GET"));
+    check(
+        "普通账号改 owner 站点不生效",
+        (userWriteOwnerSite.status >= 400 || userWriteOwnerSite.data === null) &&
+            ownerSiteAfter.data?.name === "e2e 站点改名",
+        `status=${userWriteOwnerSite.status} name=${ownerSiteAfter.data?.name}`
+    );
+
+    // 笔记隔离：普通账号建笔记，owner 读不到；普通账号能读自己的
+    const userNote = await asCookie(userCookie, () =>
+        call("notes", "POST", { title: "普通账号私有笔记", content: "只属于 e2e-user" })
+    );
+    userNoteId = userNote.data?.id ?? 0;
+    check("普通账号能建自己的笔记", userNote.status === 200 && userNoteId > 0, `status=${userNote.status}`);
+
+    const userReadOwnNote = await asCookie(userCookie, () => call(`notes/${userNoteId}`, "GET"));
+    check("普通账号能读自己的笔记", userReadOwnNote.status === 200, `status=${userReadOwnNote.status}`);
+
+    const ownerReadUserNote = await asCookie(adminCookie, () => call(`notes/${userNoteId}`, "GET"));
+    check("owner 读普通账号笔记被拒", ownerReadUserNote.status >= 400, `status=${ownerReadUserNote.status}`);
+
+    // 恢复 owner 会话，后面的删除/登出仍按 owner 跑
+    cookie = adminCookie;
 }
 
 // 7) 删除 → 回收站 → 恢复

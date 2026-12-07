@@ -12,6 +12,15 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-07 · v39.18.4（真实账号权限矩阵）
+
+- `npm run e2e` 扩到真实账号矩阵（wrangler + 真实 SQLite）：
+  owner / 普通账号 / guest、邀请码一次性、owner 专属账号列表/邀请码/审计、
+  普通账号自建分组、跨账号分组/站点/笔记读写隔离，**40/40 通过**。
+- 矩阵抓到 `PUT /api/groups/{id}` 在“不存在/非本人”时回 200 + null；
+  现在回 404，前端 `handleGroupUpdate` 对 null 也明确报错，不再本地假成功。
+- 站点写隔离同时验证：普通账号改 owner 站点后，owner 回读名字不变。
+
 ## 2026-12-07 · v39.18.3（P1 断点几何连续化）
 
 - 1480–1591：主行宽度、右栏 margin、无右栏主行宽度都改为按视口连续插值，

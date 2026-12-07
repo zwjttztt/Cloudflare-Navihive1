@@ -82,7 +82,12 @@ export function useGroupActions(deps: GroupActionsDeps) {
             try {
                 if (updatedGroup.id) {
                     const saved = await api.updateGroup(updatedGroup.id, updatedGroup);
-                    const nextGroup = saved && saved.id !== undefined ? saved : updatedGroup;
+                    if (!saved) {
+                        // 服务端没回显 = 分组不存在/已无权修改；不能拿本地对象冒充成功
+                        handleError("更新分组失败：分组不存在或没有权限");
+                        return;
+                    }
+                    const nextGroup = saved.id !== undefined ? saved : updatedGroup;
                     setGroups(prev => {
                         const idx = prev.findIndex(group => group.id === updatedGroup.id);
                         if (idx === -1) return prev;

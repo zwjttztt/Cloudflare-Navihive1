@@ -557,6 +557,9 @@ async function handleGroupUpdate(ctx: RouteCtx): Promise<Response> {
     }
 
     const result = await api.updateGroup(id, validation.sanitizedData as Partial<Group>);
+    // updateGroup 返回 null = 分组不存在或不属于当前账号；不能回 200 的 null，
+    // 否则客户端会把「没改成」当成功（跨账号/并发删除时尤其误导）。
+    if (!result) throw ApiError.notFound("分组不存在");
     return Response.json(result);
 }
 
