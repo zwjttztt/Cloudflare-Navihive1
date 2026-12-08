@@ -219,7 +219,7 @@ jobs:
       # ⚠️ 缓存 scope 按平台分开：共用一个 scope 时两边会互相覆盖缓存条目，
       #    命中率反而下降（层内容一样但平台不同，buildx 会判为不同）。
       - id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: ${{ matrix.platform }}
