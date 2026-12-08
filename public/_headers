@@ -43,7 +43,11 @@
   # AI / WebDAV / 图标抓取全部在 Worker 侧出网，不占浏览器 connect-src。
   # 收紧后即使出现 XSS，也少一条「把数据 fetch 到任意 https」的外带通道。
   # img-src 仍保留 https:：用户自定义图标 / 缩略图是运行时任意域名，必须能显示。
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; media-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self'; worker-src 'self'; manifest-src 'self'; require-trusted-types-for 'script'; trusted-types navihive-sw; report-uri /api/csp-report
+  # frame-src 必须留 blob:：笔记「导出 PDF」用隐藏 iframe 装 blob: URL 再调 print()，
+  # 只写 'self' 时部分浏览器会按方案不匹配拦截，表现就是「点导出 PDF 没反应」。
+  # iframe 自身仍带 sandbox（allow-same-origin allow-modals、不给 allow-scripts），
+  # 所以放开的只是「本站脚本创建的 blob 页面」这一种导航目标。
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; media-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' blob:; worker-src 'self'; manifest-src 'self'; require-trusted-types-for 'script'; trusted-types navihive-sw; report-uri /api/csp-report
   # 别让浏览器去猜 MIME 类型（把 txt 当 js 执行那一类问题）
   X-Content-Type-Options: nosniff
   # 老的点击劫持防护；现代浏览器看 CSP 的 frame-ancestors，两条一起给，兼容旧客户端

@@ -12,6 +12,21 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-08 · v40.1.1（修复笔记导出 PDF 没反应）
+
+- `修复`：`printNoteAsPdf` 原先先赋 `iframe.src` 再挂 `load` 监听，blob: iframe 的
+  load 若在同一拍触发就会被漏掉 —— 表现是点「导出 PDF」毫无反应。现在**先挂监听、
+  再赋 src**，并等待 load 后才调用 `contentWindow.print()`。
+- `修复`：CSP `frame-src` 增加 `blob:`。笔记导出用隐藏 iframe 装 blob: HTML 再打印，
+  只写 `'self'` 时部分浏览器按方案不匹配静默拦截；iframe 仍保留 sandbox
+  （`allow-same-origin allow-modals`，不给 `allow-scripts`）。
+- `修复`：打印页加载增加 10 秒超时与 error 监听；加载失败 / 浏览器不支持打印时
+  抛错，菜单会弹「打印失败」提示，不再出现「点了没反应、控制台也没声」。
+- `测试`：新增 `tests/notePdfExport.dom.test.tsx`（load 监听必须先于 src、print 必须被调用）；
+  `serverStatic` 增加 CSP `frame-src 'self' blob:` 断言。
+- 验证：全量单测 **4447 pass + 1 skip**；typecheck / lint / 构建 / 预算 / e2e / 冒烟 /
+  a11y / 对比度 / 性能 / 覆盖率 / 边缘探测 / 视觉回归 / 真实拖拽全绿。
+
 ## 2026-12-08 · v40.1.0（站点密码按需取）
 
 - `安全`：`bootstrap` 与站点列表不再下发站点密码明文，只回 `hasPassword`；

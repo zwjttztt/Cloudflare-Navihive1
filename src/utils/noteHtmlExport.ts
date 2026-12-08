@@ -159,23 +159,64 @@ export async function printNoteAsPdf(title: string, content: string): Promise<vo
     frame.style.height = "0";
     frame.style.border = "0";
     frame.style.visibility = "hidden";
+    frame.setAttribute("aria-hidden", "true");
     // 装进同源 iframe 的内容必须有边界（理由见函数头那段）
     frame.setAttribute("sandbox", "allow-same-origin allow-modals");
-    frame.src = url;
-    frame.addEventListener("load", async () => {
-        try {
-            const images = Array.from(frame.contentDocument?.images ?? []);
-            await Promise.all(images.map(image => image.decode?.().catch(() => undefined)));
-            frame.contentWindow?.focus();
-            frame.contentWindow?.print();
-        } finally {
-            // 打印对话框是同步阻塞的（Chrome），关掉后iframe就没用了；
-            // Safari 的 print 可能异步，多留一拍再清理
-            setTimeout(() => {
-                frame.remove();
-                URL.revokeObjectURL(url);
-            }, 60_000);
-        }
+
+    let cleaned = false;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        frame.remove();
+        URL.revokeObjectURL(url);
+    };
+
+    await new Promise<void>((resolve, reject) => {
+        // ⚠️ 监听必须先于 src：blob: iframe 的 load 可能在 src 赋值后的同一拍触发，
+        // 先赋 src 再 addEventListener 会漏掉这一次 load —— 表现就是「点导出 PDF 没反应」。
+        const timer = window.setTimeout(() => {
+            cleanup();
+            reject(new Error("打印页面加载超时，请检查浏览器是否拦截了打印"));
+        }, 10_000);
+        frame.addEventListener(
+            "load",
+            () => {
+                void (async () => {
+                    try {
+                        const images = Array.from(frame.contentDocument?.images ?? []);
+                        await Promise.all(images.map(image => image.decode?.().catch(() => undefined)));
+                        const win = frame.contentWindow;
+                        if (!win || typeof win.print !== "function") {
+                            throw new Error("当前浏览器不支持打印");
+                        }
+                        win.focus();
+                        // Chrome 会同步阻塞到打印对话框关闭；Safari 可能异步。
+                        win.print();
+                        window.clearTimeout(timer);
+                        resolve();
+                        // 多留一拍再清理：Safari 的 print 返回时对话框可能还没关。
+                        const cleanupTimer = window.setTimeout(cleanup, 60_000);
+                        // Node 测试环境里别让这个定时器把进程吊住；浏览器里没有 unref
+                        (cleanupTimer as unknown as { unref?: () => void }).unref?.();
+                    } catch (error) {
+                        window.clearTimeout(timer);
+                        cleanup();
+                        reject(error);
+                    }
+                })();
+            },
+            { once: true }
+        );
+        frame.addEventListener(
+            "error",
+            () => {
+                window.clearTimeout(timer);
+                cleanup();
+                reject(new Error("打印页面加载失败，请重试"));
+            },
+            { once: true }
+        );
+        frame.src = url;
+        document.body.appendChild(frame);
     });
-    document.body.appendChild(frame);
 }

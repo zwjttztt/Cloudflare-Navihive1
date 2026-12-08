@@ -409,6 +409,8 @@ test("真 _headers：CSP 的总闸与 SW 通行证都还在（少一条都不报
     assert.ok(csp.includes("require-trusted-types-for 'script'"), "CSP 少了 require-trusted-types-for：DOM XSS sink 总闸没了");
     assert.ok(csp.includes("trusted-types navihive-sw"), "CSP 少了 trusted-types navihive-sw：Service Worker 注册会静默失败");
     assert.ok(csp.includes("default-src 'self'"));
+    // 笔记导出 PDF 用 blob: iframe 打印，frame-src 少了 blob: 会被浏览器静默拦掉
+    assert.ok(csp.includes("frame-src 'self' blob:"), "CSP 的 frame-src 必须含 blob:");
     assert.ok(csp.includes("report-uri /api/csp-report"));
 
     // 入口 HTML 的 60 秒短缓存（发版窗口的既定取舍，见文件里的长注释）。
