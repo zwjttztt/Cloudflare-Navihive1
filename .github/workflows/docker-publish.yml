@@ -201,7 +201,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # ⚠️ 必须用门禁吐出来的 sha：workflow_run 触发时 github.sha 是 main 的
           # 当前 HEAD（甚至可能是那次 workflow 文件所在 commit），不是 CI 验过的那个
@@ -253,7 +253,7 @@ jobs:
       actions: read
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # 与 build 同理：必须 checkout 门禁吐出的那个 commit，读的才是被发布代码的版本号
           ref: ${{ needs.gate.outputs.sha }}
