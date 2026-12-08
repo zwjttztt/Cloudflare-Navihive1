@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v40.1.1**（2026-12-08）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v40.2.0**（2026-12-09）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v40.2.0**：「导出 PDF」直接生成并下载 .pdf 文件（html2canvas + jsPDF A4 分页，CJK 零字体配置），失败时回退打印对话框；jspdf/html2canvas 及全部传递依赖走懒块，首屏顺带瘦回 855.9/270.5 KB。
 - **v40.1.1**：修复「笔记导出 PDF 没反应」——先挂 iframe load 监听再赋 blob src，CSP `frame-src` 放行 `blob:`，并补超时/错误提示。
 - **v40.1.0**：站点密码改为按需取——bootstrap / 列表只回 `hasPassword`，复制密码或打开设置时才走 `GET /api/sites/secret/{id}`；设置弹窗在密码取回前保存不会用空串覆盖原密码。
 - **v40.0.0**：自托管迁移前自动 `VACUUM INTO` 快照 + 迁移后结构自检；新增真实 Chrome 20 轮跨组拖拽回归（`npm run dnd:e2e`）；分享鉴权 SQL 收进 API 层；图标默认不再请求第三方服务，设置预览与卡片共用同一状态机；CSP `connect-src` 收紧为同源；新增 `/metrics`、`backup:drill`、`bundle:report`。
@@ -198,7 +199,7 @@ docker compose up -d --build
 
 ## ✅ 质量与验证
 
-- **全量单测**：4447 pass + 1 skip（node:test + jsdom）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
+- **全量单测**：4450 pass + 1 skip（node:test + jsdom）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
 - **真实账号矩阵**：`npm run e2e` 覆盖 owner / 普通账号 / guest、邀请码一次性、跨账号数据隔离（40 项）
 - **500 站点压力**：`npm run stress -- 500` 验证懒挂载、搜索与横向溢出
 - **浏览器审计**：a11y / 亮暗对比度 / 视觉回归 / 首屏体感 / 边界探测

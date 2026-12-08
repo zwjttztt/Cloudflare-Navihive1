@@ -124,43 +124,41 @@ export async function exportNoteAsHtml(title: string, content: string): Promise<
 }
 
 /**
- * 打印 / 另存为 PDF：把渲染好的 HTML 装进一个**隐藏 iframe**（blob: URL），
- * 调起浏览器打印对话框 —— 用户在目的地里选「另存为 PDF」。
+ * 把渲染好的 HTML 装进一个**离屏 iframe**（blob: URL），等样式/图片都就绪后
+ * 把 body 交给调用方。导出 PDF 与打印回退共用这一套，避免两份加载逻辑漂移。
  *
- * 为什么不用 window.open + document.write：弹出窗口会被拦截器吃掉，
- * 而且 document.write 本身就是 Trusted Types 盯的 sink；iframe.src 走 blob URL
- * 是导航而不是注入，两条约束都不碰。
+ * 为什么用 iframe 而不是直接 innerHTML：本站 CSP 开了
+ * `require-trusted-types-for 'script'`，innerHTML 是被封死的 sink；iframe.src 走
+ * blob URL 是导航而不是注入。iframe 还让导出样式与页面样式天然隔离。
  *
- * ⚠️ iframe 必须带 sandbox（S12）：blob URL 继承创建者的源，于是这个 iframe
+ * ⚠️ iframe 必须带 sandbox：blob URL 继承创建者的源，于是这个 iframe
  * **与本站同源** —— 笔记内容里的 <script> / 自动提交的表单 / 指向外站的 img
  * 都能以本站身份跑起来（读同源数据、带着本站 cookie 出网）。
  * 取值是**最小可用组合**而不是 `sandbox=""`：
  *   - `allow-same-origin`：必须留。没有它 iframe 是透明源，父页面访问
- *     contentDocument / contentWindow 会被当成跨域直接抛 SecurityError，
- *     下面那段「等图片 decode 完再打印」和 contentWindow.print() 全废；
- *   - `allow-modals`：打印对话框本身是模态的，沙箱里不给这条 print() 打不开；
- *   - 刻意**不给** `allow-scripts`：这才是这次要挡的东西 —— 笔记里就算夹了
- *     <script>，在沙箱里也是死的，既碰不到 DOM 也发不出请求（同源也白搭）；
- *   - 刻意**不给** `allow-forms` / `allow-popups` / `allow-top-navigation`：
- *     表单提交、window.open、顶栏跳转一律失效，堵掉「导出一份笔记点开就外带数据」。
- * 用 setAttribute 而不是 `frame.sandbox = "..."`：DOM 里 sandbox 是 DOMTokenList，
- * 直接赋字符串过不了类型检查。
+ *     contentDocument / contentWindow 会被当成跨域直接抛 SecurityError；
+ *   - `allow-modals`：打印回退要用 contentWindow.print()；
+ *   - 刻意**不给** `allow-scripts`：笔记里就算夹了 <script>，在沙箱里也是死的；
+ *   - 刻意**不给** `allow-forms` / `allow-popups` / `allow-top-navigation`。
  */
-export async function printNoteAsPdf(title: string, content: string): Promise<void> {
-    const body = await renderNoteHtmlBody(content);
-    const html = wrapHtmlDocument(title, body);
+async function mountRenderedFrame(
+    html: string,
+    width = 820
+): Promise<{ frame: HTMLIFrameElement; cleanup: () => void }> {
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const frame = document.createElement("iframe");
     frame.style.position = "fixed";
-    frame.style.right = "0";
-    frame.style.bottom = "0";
-    frame.style.width = "0";
-    frame.style.height = "0";
+    // 不能 visibility:hidden —— html2canvas 会按计算样式把内容画成空白。
+    // 移到视口外 + opacity:0 既看不见，也保留完整布局。
+    frame.style.left = "-10000px";
+    frame.style.top = "0";
+    frame.style.width = `${width}px`;
+    frame.style.height = "600px";
     frame.style.border = "0";
-    frame.style.visibility = "hidden";
+    frame.style.opacity = "0";
+    frame.style.pointerEvents = "none";
     frame.setAttribute("aria-hidden", "true");
-    // 装进同源 iframe 的内容必须有边界（理由见函数头那段）
     frame.setAttribute("sandbox", "allow-same-origin allow-modals");
 
     let cleaned = false;
@@ -171,52 +169,160 @@ export async function printNoteAsPdf(title: string, content: string): Promise<vo
         URL.revokeObjectURL(url);
     };
 
-    await new Promise<void>((resolve, reject) => {
-        // ⚠️ 监听必须先于 src：blob: iframe 的 load 可能在 src 赋值后的同一拍触发，
-        // 先赋 src 再 addEventListener 会漏掉这一次 load —— 表现就是「点导出 PDF 没反应」。
-        const timer = window.setTimeout(() => {
-            cleanup();
-            reject(new Error("打印页面加载超时，请检查浏览器是否拦截了打印"));
-        }, 10_000);
-        frame.addEventListener(
-            "load",
-            () => {
-                void (async () => {
-                    try {
-                        const images = Array.from(frame.contentDocument?.images ?? []);
-                        await Promise.all(images.map(image => image.decode?.().catch(() => undefined)));
-                        const win = frame.contentWindow;
-                        if (!win || typeof win.print !== "function") {
-                            throw new Error("当前浏览器不支持打印");
+    try {
+        await new Promise<void>((resolve, reject) => {
+            // ⚠️ 监听必须先于 src：blob: iframe 的 load 可能在 src 赋值后的同一拍触发，
+            // 先赋 src 再 addEventListener 会漏掉这一次 load —— 表现就是「点导出 PDF 没反应」。
+            const timer = window.setTimeout(() => {
+                reject(new Error("导出页面加载超时，请重试"));
+            }, 10_000);
+            frame.addEventListener(
+                "load",
+                () => {
+                    void (async () => {
+                        try {
+                            const doc = frame.contentDocument;
+                            if (!doc) throw new Error("无法读取导出页面（浏览器拦截了 iframe）");
+                            const images = Array.from(doc.images ?? []);
+                            await Promise.all(images.map(image => image.decode?.().catch(() => undefined)));
+                            // html2canvas 需要真实高度；先把 iframe 撑到内容高度再交出去
+                            const height = Math.max(
+                                doc.documentElement?.scrollHeight ?? 0,
+                                doc.body?.scrollHeight ?? 0,
+                                1
+                            );
+                            frame.style.height = `${height}px`;
+                            // 给布局一帧时间稳定（图片 decode 后高度可能刚变）
+                            await new Promise(resolveLayout => window.setTimeout(resolveLayout, 30));
+                            window.clearTimeout(timer);
+                            resolve();
+                        } catch (error) {
+                            window.clearTimeout(timer);
+                            reject(error);
                         }
-                        win.focus();
-                        // Chrome 会同步阻塞到打印对话框关闭；Safari 可能异步。
-                        win.print();
-                        window.clearTimeout(timer);
-                        resolve();
-                        // 多留一拍再清理：Safari 的 print 返回时对话框可能还没关。
-                        const cleanupTimer = window.setTimeout(cleanup, 60_000);
-                        // Node 测试环境里别让这个定时器把进程吊住；浏览器里没有 unref
-                        (cleanupTimer as unknown as { unref?: () => void }).unref?.();
-                    } catch (error) {
-                        window.clearTimeout(timer);
-                        cleanup();
-                        reject(error);
-                    }
-                })();
-            },
-            { once: true }
-        );
-        frame.addEventListener(
-            "error",
-            () => {
-                window.clearTimeout(timer);
-                cleanup();
-                reject(new Error("打印页面加载失败，请重试"));
-            },
-            { once: true }
-        );
-        frame.src = url;
-        document.body.appendChild(frame);
-    });
+                    })();
+                },
+                { once: true }
+            );
+            frame.addEventListener(
+                "error",
+                () => {
+                    window.clearTimeout(timer);
+                    reject(new Error("导出页面加载失败，请重试"));
+                },
+                { once: true }
+            );
+            frame.src = url;
+            document.body.appendChild(frame);
+        });
+    } catch (error) {
+        cleanup();
+        throw error;
+    }
+
+    return { frame, cleanup };
+}
+
+/** 把一张长画布按 A4 高度切片写进 PDF（同一张图用负 y 偏移续页）。
+ *  导出是为了 tests/notePdfExport.dom.test.tsx 的分页回归——纯几何计算，不碰 DOM。 */
+export function addCanvasToPdf(
+    pdf: import("jspdf").jsPDF,
+    canvas: HTMLCanvasElement,
+    margin = 24
+): void {
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const contentWidth = pageWidth - margin * 2;
+    const contentHeight = pageHeight - margin * 2;
+    const imageHeight = (canvas.height * contentWidth) / canvas.width;
+    const data = canvas.toDataURL("image/jpeg", 0.92);
+
+    let rendered = 0;
+    while (rendered < imageHeight) {
+        if (rendered > 0) pdf.addPage();
+        pdf.addImage(data, "JPEG", margin, margin - rendered, contentWidth, imageHeight);
+        rendered += contentHeight;
+    }
+}
+
+/**
+ * 直接下载 PDF 文件（不是打开打印对话框）。
+ *
+ * 用 html2canvas 把离屏 iframe 的 body 画成位图，再交给 jsPDF 分页写 A4。
+ * 走位图而不是 jsPDF.text() 的原因：笔记是中文，jsPDF 内置字体不含 CJK，
+ * 要嵌字体得额外带几 MB 字体文件；html2canvas 直接用浏览器字体渲染，零字体配置。
+ *
+ * 两个依赖都**动态 import**：只在用户点「导出 PDF」时下载，不进首屏包。
+ * 失败（浏览器不支持 canvas / 内存不足）时回退到打印对话框，至少不会静默失败。
+ */
+export interface PdfExportResult {
+    fileName: string;
+    method: "download" | "print";
+}
+
+export async function exportNoteAsPdf(title: string, content: string): Promise<PdfExportResult> {
+    const body = await renderNoteHtmlBody(content);
+    const html = wrapHtmlDocument(title, body);
+    const fileName = `${safeFileName(title)}.pdf`;
+    const { frame, cleanup } = await mountRenderedFrame(html);
+
+    try {
+        const doc = frame.contentDocument;
+        if (!doc?.body) throw new Error("导出页面没有可渲染的内容");
+        const height = Math.max(doc.body.scrollHeight, 1);
+        const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+            import("html2canvas"),
+            import("jspdf"),
+        ]);
+        const canvas = await html2canvas(doc.body, {
+            backgroundColor: "#ffffff",
+            scale: Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)),
+            useCORS: true,
+            logging: false,
+            width: 820,
+            height,
+            windowWidth: 820,
+            windowHeight: height,
+        });
+        if (!canvas.width || !canvas.height) throw new Error("导出的页面是空的");
+        const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4", compress: true });
+        addCanvasToPdf(pdf, canvas);
+        pdf.save(fileName);
+        return { fileName, method: "download" };
+    } catch (error) {
+        // 直接生成失败时退回浏览器打印（用户在打印目的地里仍可选「另存为 PDF」）。
+        // 不在这里吞掉原因：控制台留一条，便于判断是 canvas 被禁用还是内存不足。
+        console.warn("PDF 生成失败，回退打印对话框:", error);
+        await printNoteAsPdf(title, content);
+        return { fileName, method: "print" };
+    } finally {
+        cleanup();
+    }
+}
+
+/**
+ * 打印回退：把 HTML 装进离屏 iframe 后调 contentWindow.print()。
+ *
+ * 主路径已经改成直接下载 PDF；这个函数只在 html2canvas/jsPDF 不可用时兜底，
+ * 或者被用户显式要求「打印」时使用。
+ */
+export async function printNoteAsPdf(title: string, content: string): Promise<void> {
+    const body = await renderNoteHtmlBody(content);
+    const html = wrapHtmlDocument(title, body);
+    const { frame, cleanup } = await mountRenderedFrame(html);
+    try {
+        const win = frame.contentWindow;
+        if (!win || typeof win.print !== "function") {
+            throw new Error("当前浏览器不支持打印");
+        }
+        win.focus();
+        // Chrome 会同步阻塞到打印对话框关闭；Safari 可能异步。
+        win.print();
+    } catch (error) {
+        cleanup();
+        throw error;
+    }
+    // 多留一拍再清理：Safari 的 print 返回时对话框可能还没关。
+    const cleanupTimer = window.setTimeout(cleanup, 60_000);
+    (cleanupTimer as unknown as { unref?: () => void }).unref?.();
 }

@@ -12,6 +12,28 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.2.0（导出 PDF 直接下载文件，不再打开打印对话框）
+
+- `新增`：「导出 PDF」改为**直接生成并下载 .pdf 文件**：笔记渲染进离屏 blob: iframe
+  后用 html2canvas 画成位图，再交 jsPDF 按 A4 分页写出（同一张长图用负 y 偏移续页）。
+  走位图而非 jsPDF.text() 的原因：内置字体不含 CJK，位图直接用浏览器字体渲染，
+  零字体配置。html2canvas / jspdf 均**动态 import**，只在真正导出时下载。
+- `修复`：html2canvas / jsPDF 生成失败（canvas 被禁用、内存不足）时**回退到打印
+  对话框**并如实提示「已打开打印对话框」，不再静默失败；菜单反馈区分「已下载」
+  与「回退打印」两种结果。
+- `性能`：jspdf（400KB）+ html2canvas（199KB）及其**全部传递依赖**（fflate /
+  fast-png / canvg / dompurify / core-js / regenerator-runtime 等）按动态导入边界
+  落独立懒块，不进首屏 —— 期间发现 manualChunks 兜底规则把 canvg/dompurify 扫进
+  了首屏 vendor（+150KB），已修。顺带把 pinyin-match 词典（~28KB）从首屏 vendor
+  挪回懒块。首屏实测 **877.0/288.2 → 855.9/270.5 KB**（真实回收，预算基线照实
+  下调，余量回到 7.8% / 11.6%）。
+- `依赖`：新增 `jspdf@^4.2.1`（3.x 有 CVE，直接上 4.x）与 `html2canvas@^1.4.1`。
+- `测试`：`tests/notePdfExport.dom.test.tsx` 增加分页几何回归（单页不追加新页 /
+  长内容切片负偏移 / 略超一页不得出现空白第三页）；硬编码颜色守卫豁免 cap 6→7
+  （html2canvas 画布白底，导出产物不进主题）。
+- 验证：全量单测 **4450 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  a11y / 对比度 / strict-idx / brand 全绿。
+
 ## 2026-12-08 · v40.1.1（修复笔记导出 PDF 没反应）
 
 - `修复`：`printNoteAsPdf` 原先先赋 `iframe.src` 再挂 `load` 监听，blob: iframe 的

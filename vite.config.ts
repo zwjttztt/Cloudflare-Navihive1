@@ -492,6 +492,24 @@ export default defineConfig({
             // （MathNode 里那句 import("katex") 只在渲染公式时才跑，但块已经提前下来了）。
             // 拆开后：没公式的笔记少下 235 KB JS + 29 KB CSS，
             // 有公式的笔记多一个请求（换这 264 KB 不必每次都付，很划算）。
+            // jspdf / html2canvas 只被「导出 PDF」动态 import，**不能**被下面的
+            // vendor 兜底扫进首屏（实测会把 vendor 从 78KB 撑到 843KB，预算直接红）。
+            // 连同它们的传递依赖一起交回 rolldown，按动态导入边界自然落懒块。
+            // 传递依赖逐个核对过 package.json（2026-12-09）：
+            //   jspdf → @babel/runtime / fflate / fast-png，
+            //   jspdf 内部 import("canvg") / import("dompurify")（可选能力）→
+            //     canvg → core-js / raf / regenerator-runtime / rgbcolor /
+            //     stackblur-canvas / svg-pathdata，dompurify 无依赖；
+            //   html2canvas → css-line-break / text-segmentation。
+            // pinyin-match 也在此列：它的词典（~28KB）只被 utils/pinyin.ts 动态 import，
+            // 混进 vendor 会让不开拼音搜索的用户白下载。
+            if (
+                /node_modules[\\/](jspdf|html2canvas|fflate|fast-png|iobuffer|pako|css-line-break|text-segmentation|utrie|pinyin-match|@babel[\\/]runtime|canvg|dompurify|core-js|raf|regenerator-runtime|rgbcolor|stackblur-canvas|svg-pathdata)[\\/]/.test(
+                    id
+                )
+            ) {
+                return;
+            }
             if (/node_modules[\\/]katex[\\/]/.test(id)) return "katex";
             if (/node_modules[\\/](markdown-it|mdurl|uc\.micro|entities|linkify-it)[\\/]/.test(id)) {
                 return "markdown";

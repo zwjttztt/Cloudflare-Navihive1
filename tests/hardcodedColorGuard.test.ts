@@ -122,8 +122,8 @@ const EXEMPT: Record<string, { reason: string; cap: number }> = {
         cap: 8,
     },
     "src/utils/noteHtmlExport.ts": {
-        reason: "导出成**独立 .html 文件**的内嵌 CSS —— 那个文件脱离本站运行，拿不到任何 token",
-        cap: 6,
+        reason: "导出成**独立 .html / PDF** 的内嵌 CSS 与画布底色 —— 导出产物脱离本站运行，拿不到任何 token；2026-12-09 +1：html2canvas 的 backgroundColor 白底（PDF 页面底色，导出产物不进主题）",
+        cap: 7,
     },
     "src/utils/markdownToReact.tsx": {
         // 2026-11-01 UX-3：callout 四色（NOTE/TIP/IMPORTANT/WARNING）+ 中性/折叠 + 高亮

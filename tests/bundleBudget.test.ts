@@ -401,8 +401,14 @@ const FIRST_SCREEN_BUDGET_GZIP_KB = 306;
 // 自 27.0.0（852.4 / 280.1 → 858.5 / 283.2）之后，v28→v33.0.2 的依赖升级把 gzip 推到
 // 285.8；index 应用块仅 256.7（vs 255.67 基线）几乎未涨，确认是依赖而非代码进场。
 // 870.8 / 286.9 —— 2026-11-08 四项需求批次照实更新（理由见 gzip 预算上方那段）。
-const FIRST_SCREEN_BASELINE_RAW_KB = 877.0;
-const FIRST_SCREEN_BASELINE_GZIP_KB = 288.2;
+// 855.9 / 270.5 —— 2026-12-09（v40.2.0）照实**下调**，不是口径变化：
+//   vite.config.ts 的 manualChunks 兜底规则此前把 pinyin-match 词典（~28KB raw）
+//   扫进了首屏 vendor；本轮为引入 jspdf/html2canvas 梳理传递依赖时把它一并排除，
+//   词典回到懒块（只在用户开启拼音搜索后才下载）。jspdf/html2canvas 及其传递
+//   依赖均按动态导入边界落在独立懒块，首屏构成逐块核对过（index/mui-core/react/
+//   vendor/css 均未变），这是**真实回收**而非指标美化。
+const FIRST_SCREEN_BASELINE_RAW_KB = 855.9;
+const FIRST_SCREEN_BASELINE_GZIP_KB = 270.5;
 
 /** 首屏测量结果的别名（字段形状由 script/bundleBudgetGate.mjs 定义，这里不重复声明） */
 type FirstScreen = FirstScreenMeasure;

@@ -6,7 +6,7 @@ import { type EditorDraft } from "../../hooks/useEditorTools";
 import { reportError } from "../../utils/errorReporter";
 import type { CompletionSources } from "../../utils/noteCompletion";
 import { exportNoteAsMarkdown } from "../../utils/noteExport";
-import { exportNoteAsHtml, printNoteAsPdf } from "../../utils/noteHtmlExport";
+import { exportNoteAsHtml, exportNoteAsPdf } from "../../utils/noteHtmlExport";
 import { toggleTaskLine } from "../../utils/noteTasks";
 import { noteTemplateDraft, type NoteTemplateId } from "../../utils/noteTemplates";
 import { getSiteIndex } from "../../utils/siteIndex";
@@ -247,10 +247,16 @@ export function useNotesRowMenuActions(deps: Pick<NotesRowMenuActionsDeps, "note
                 const full = (note.content_truncated && typeof note.id === "number"
                     ? await onEnsureFullNote?.(note.id)
                     : null) ?? note;
-                await printNoteAsPdf(full.title, full.content);
+                const result = await exportNoteAsPdf(full.title, full.content);
+                onNotify?.(
+                    result.method === "download"
+                        ? `已导出「${result.fileName}」`
+                        : "已打开打印对话框，请在目的地里选择「另存为 PDF」",
+                    "success"
+                );
             } catch (error) {
                 reportError(error, { source: "note-export-pdf" });
-                onNotify?.("打印失败：" + (error instanceof Error ? error.message : "未知错误"), "error");
+                onNotify?.("导出失败：" + (error instanceof Error ? error.message : "未知错误"), "error");
             }
         },
         [onNotify, onEnsureFullNote]

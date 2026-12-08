@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { printNoteAsPdf } from "../src/utils/noteHtmlExport";
+import { printNoteAsPdf, addCanvasToPdf } from "../src/utils/noteHtmlExport";
 
 const waitFor = async (check: () => boolean, timeoutMs = 3000) => {
     const deadline = Date.now() + timeoutMs;
@@ -83,4 +83,80 @@ test("导出 PDF：load 监听先于 src，且最终调用 print()", async () =>
         URL.revokeObjectURL = realRevokeObjectURL;
         window.setTimeout = realSetTimeout;
     }
+});
+
+// ---------------------------------------------------------------------------
+// addCanvasToPdf 分页回归：jsPDF 只被「导出 PDF」动态 import，真实 new jsPDF()
+// 在测试环境里跑不动，这里用形状一致的假 pdf 验证分页几何 —— A4 pt 口径
+// （595×842，margin 24）下切片数量与每页负 y 偏移必须与公式一致。
+// ---------------------------------------------------------------------------
+type AddImageCall = {
+    format: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+};
+
+function makeFakePdf() {
+    const addImageCalls: AddImageCall[] = [];
+    let pages = 1;
+    const pdf = {
+        internal: { pageSize: { getWidth: () => 595, getHeight: () => 842 } },
+        addPage() {
+            pages += 1;
+        },
+        addImage(_data: string, format: string, x: number, y: number, width: number, height: number) {
+            addImageCalls.push({ format, x, y, width, height });
+        },
+    };
+    return { pdf: pdf as unknown as import("jspdf").jsPDF, calls: addImageCalls, pageOf: () => pages };
+}
+
+function makeFakeCanvas(height: number) {
+    return {
+        width: 820,
+        height,
+        toDataURL: () => "data:image/jpeg;base64,ZmFrZQ==",
+    } as unknown as HTMLCanvasElement;
+}
+
+test("分页：短内容一页放得下，不追加新页", () => {
+    const { pdf, calls, pageOf } = makeFakePdf();
+    // imageHeight = 1000 × 547 / 820 ≈ 667 < contentHeight 794
+    addCanvasToPdf(pdf, makeFakeCanvas(1000));
+    assert.equal(calls.length, 1, "单页内容只画一次");
+    assert.equal(pageOf(), 1, "不追加新页");
+    assert.equal(calls[0].format, "JPEG");
+    assert.equal(calls[0].x, 24);
+    assert.equal(calls[0].y, 24);
+    // 宽度按内容宽铺满：595 - 24×2 = 547
+    assert.ok(Math.abs(calls[0].width - 547) < 0.01, `内容宽应为 547，实际 ${calls[0].width}`);
+});
+
+test("分页：长内容按 A4 高度切片，第二页用负 y 偏移续接", () => {
+    const { pdf, calls, pageOf } = makeFakePdf();
+    // imageHeight = 2000 × 547 / 820 ≈ 1334 > 794 → 两页
+    addCanvasToPdf(pdf, makeFakeCanvas(2000));
+    assert.equal(calls.length, 2, "超出 A4 高度必须切片");
+    assert.equal(pageOf(), 2, "追加一个新页");
+    const imageHeight = (2000 * 547) / 820;
+    // 第一页：y = margin - 0
+    assert.ok(Math.abs(calls[0].y - 24) < 0.01, `第一页 y 应为 24，实际 ${calls[0].y}`);
+    // 第二页：y = margin - contentHeight（负偏移把画布往上顶）
+    assert.ok(Math.abs(calls[1].y - (24 - 794)) < 0.01, `第二页 y 应为 ${24 - 794}，实际 ${calls[1].y}`);
+    // 两页画的是同一张图（同一 data URL），高度都是整张图映射后的高度
+    assert.ok(Math.abs(calls[0].height - imageHeight) < 0.01);
+    assert.ok(Math.abs(calls[1].height - imageHeight) < 0.01);
+});
+
+test("分页：恰好略超一页高度时只多一页，不多出空白页", () => {
+    const { pdf, calls, pageOf } = makeFakePdf();
+    // imageHeight 略超 contentHeight 794（浮点上取 794.5）→ 恰好 2 页：
+    // 第 1 页画 0~794、第 2 页只画 0.5 的尾巴；实现是 while (rendered < imageHeight)，
+    // 此时 rendered=1588 ≥ imageHeight 退出，不得产生只有空白的第三页。
+    const height = (794.5 * 820) / 547;
+    addCanvasToPdf(pdf, makeFakeCanvas(height));
+    assert.equal(calls.length, 2);
+    assert.equal(pageOf(), 2, "略超一页只得两页，不得出现空白第三页");
 });
