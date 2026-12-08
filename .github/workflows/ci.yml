@@ -248,6 +248,12 @@ jobs:
       - name: 首屏体积预算
         run: npm run check:budget
 
+      # 真实 DndContext 拖拽回归（2026-12-08）：20 轮同组/跨组交替，真实指针事件。
+      # 现有 sortController 单测只调 handler，jsdom 模拟不了传感器；React #185 恰恰
+      # 只在真实布局 + 指针拖拽下出现。这一步需要 dist，所以放在 check:budget 之后。
+      - name: 真实拖拽回归
+        run: npm run dnd:e2e
+
       # 后端 API 的真实端到端：起一个 wrangler dev（本地 D1），按人手操作的顺序
       # 打 20 条断言。前面几步（单测 / 构建）都碰不到真实后端 —— 而「新库首次登录
       # 必须先改密」「改密会使当前令牌失效」「/api/init 不返回数据」这类契约，

@@ -8,9 +8,12 @@ async function requestAsset(cookie = "", token = "share-a", hash = "hash-a") {
     const request = new Request(`https://example.com/api/note-shares/attachments/asset-id?share=${token}`, { headers: { Cookie: cookie } });
     const ctx = {
         request, url: new URL(request.url), path: "note-shares/attachments/asset-id", method: "GET",
-        api: { getPublicAttachment: async () => ({ note_id: 1, object_key: "key", storage: "kv", mime: "image/png" }) },
+        api: {
+            getPublicAttachment: async () => ({ note_id: 1, object_key: "key", storage: "kv", mime: "image/png" }),
+            // 分享鉴权 SQL 已收进 NavigationAPI；路由只拿结果
+            getActiveNoteSharesForNote: async () => [{ token: "share-a", password: hash }],
+        },
         env: {
-            DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: [{ token: "share-a", password: hash }] }) }) }) },
             FILES_KV: { get: async () => new Uint8Array([1, 2]).buffer },
         },
     } as unknown as RouteCtx;
@@ -32,8 +35,11 @@ test("口令通过后签发 HttpOnly 短时 cookie，失败不签发", async () 
         const request = new Request("https://example.com/api/note-shares/share-a", { method: "POST", body: JSON.stringify({ password: "secret" }) });
         const response = await handlePublicRoutes({
             request, url: new URL(request.url), path: "note-shares/share-a", method: "POST", secureCookie: true,
-            api: { getPublicNote: async () => success ? { status: "ok", note: { title: "public" } } : { status: "need-password" } },
-            env: { DB: { prepare: () => ({ bind: () => ({ first: async () => ({ password: "hash-a" }) }) }) } },
+            api: {
+                getPublicNote: async () => success ? { status: "ok", note: { title: "public" } } : { status: "need-password" },
+                getNoteSharePassword: async () => "hash-a",
+            },
+            env: {},
         } as unknown as RouteCtx);
         assert.equal(response?.status, success ? 200 : 401);
         const cookie = response?.headers.get("Set-Cookie");

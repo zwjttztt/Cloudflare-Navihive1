@@ -12,6 +12,32 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-08 · v40.0.0（迁移安全 + 真实拖拽回归 + 隐私收口）
+
+- `安全`：自托管结构版本变化时，启动前先用 `VACUUM INTO` 生成迁移前快照，校验
+  `integrity_check` 与表数量，只保留最近 3 份；快照失败默认**拒绝启动**
+  （`NAVIHIVE_MIGRATION_SNAPSHOT=0` 可跳过）。新增 `server/preMigrationBackup.ts`。
+- `修复`：迁移后新增 `verifySchema()` —— 核对关键表 / 列 / 索引；缺表缺列时**不写**
+  `schema.version` 并清空 `schema.steps` 让下一次重试；`core-tables` / 补列步骤不再
+  吞掉「非已存在」错误。堵住「迁移失败仍被记成完成」的路径。
+- `测试`：新增 `script/dnd-e2e.mjs`（`npm run dnd:e2e`），真实 Chrome + 真实指针事件
+  跑 20 轮同组/跨组交替拖拽，监听 React #185，验证取消回滚与保存退出；已加入 CI
+  `build_and_e2e`。现有 jsdom 测试无法模拟 DndContext 传感器，这条补上真实布局回归。
+- `重构`：公开分享的口令 / 过期 / 账号存活 SQL 收进 `NavigationAPI`
+  （`getActiveNoteSharesForNote` / `getNoteSharePassword`），`worker/routes/public.ts`
+  不再直接拼 `note_share` 查询。
+- `隐私`：`site.iconApi` 默认改为空，不再默认把域名发给 faviconextractor / Google；
+  兜底只取站点自己的 `/favicon.ico`，需要聚合服务的人在设置里显式填
+  （占位提示 `SUGGESTED_ICON_API`）。设置页图标预览复用卡片同一套 `useSiteIcon`
+  状态机，避免「设置有图标、卡片首字母」的双管线。
+- `安全`：CSP `connect-src` 从 `'self' https:` 收紧为 `'self'`（前端唯一 fetch 是同源
+  API）；`npm audit` 全量 0 漏洞（`overrides` 新增 `ws@8.23.0`）。
+- `运维`：自托管新增可选的 Prometheus `GET /metrics`（`NAVIHIVE_METRICS_TOKEN`，
+  不配则 404）；新增 `npm run backup:drill`（复制备份到临时目录做完整性 / 外键 /
+  关键表行数演练）与 `npm run bundle:report`（首屏逐 chunk raw/gzip 报告）。
+- 验证：typecheck / lint / 全量单测 **4443 pass + 1 skip** / 构建 / 预算 / 全部 e2e /
+  浏览器审计 / 真实拖拽回归全绿；真实 Chrome 20 轮跨组拖拽无 React #185。
+
 ## 2026-12-08 · v39.18.8（依赖安全告警清零）
 
 - `安全`：通过 `overrides` 把三个仅开发期、传递依赖的包钉到已修复版本：

@@ -29,6 +29,7 @@ import {
 import StarIcon from "@mui/icons-material/Star";
 import StarBorderIcon from "@mui/icons-material/StarBorder";
 import { useUIPrefsPrefs, useUIPrefsStable } from "../context/uiPrefsStore";
+import { useSiteIcon } from "../hooks/useSiteIcon";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import SaveIcon from "@mui/icons-material/Save";
@@ -150,7 +151,7 @@ export default function SiteSettingsModal({
     // 星标 / 标签走 prefs 那份，写操作走 stable（引用恒定）：
     // 这个弹窗开着时点卡片记访问，不该让它整个重渲染
     const { isStarred, tags, allTags } = useUIPrefsPrefs();
-    const { toggleStar, setSiteTags } = useUIPrefsStable();
+    const { toggleStar, setSiteTags, iconPrivacy } = useUIPrefsStable();
     const starred = isStarred(site.id);
     const siteTags = tags[String(site.id)] ?? [];
     const [tagInput, setTagInput] = useState("");
@@ -193,6 +194,17 @@ export default function SiteSettingsModal({
     // 存储字符串形式的group_id，与Material-UI的Select兼容
     const [formData, setFormData] = useState(buildInitialForm);
 
+    // 设置页的图标预览**复用卡片同一套状态机**（候选源、代理、失败负缓存、隐私模式全一致）。
+    // 以前这里单独维护 iconPreview + 裸 <img>，会出现「设置里有图标、卡片上只有首字母」
+    // 的两套结果；现在两边只可能一起成功或一起回退。
+    const { currentIcon, iconError, iconObjectUrl, handleIconError, handleImageLoad } = useSiteIcon({
+        icon: formData.icon,
+        url: formData.url,
+        iconApi,
+        privacy: iconPrivacy,
+    });
+    const iconPreview = iconError ? "" : iconObjectUrl || currentIcon;
+
     // 备注的放大编辑弹窗。备注是这一屏里唯一「可能写很长」的字段，
     // 两行框里改长文本很难受（要拖着框边角拉），所以给一个和本弹窗同尺寸的
     // 大输入框。共用同一份 formData.notes —— 不做两份再同步，少一处能写错的地方。
@@ -225,10 +237,6 @@ export default function SiteSettingsModal({
         key => formData[key] !== initialRef.current![key]
     );
 
-    // 用于预览图标
-    const [iconPreview, setIconPreview] = useState<string | null>(
-        site.icon || resolveIconApiUrl(iconApi, site.url || "") || null
-    );
     // 「图标地址」输入框是否展开。图标预览并进「网站名称」那行之后，手动改地址
     // 变成按需展开（点左侧图标）—— 默认收起，否则又回到「多一行」的老样子。
     const [iconEditing, setIconEditing] = useState(false);
@@ -307,7 +315,6 @@ export default function SiteSettingsModal({
         }
 
         setFormData(prev => ({ ...prev, icon: resolved }));
-        setIconPreview(resolved);
         // 小面板可能已经被收起（比如用户先手动填了再点按钮），这里保持它展开，
         // 否则点了按钮看不到到底拿到了什么，只能靠猜
         setIconEditing(true);
@@ -369,35 +376,17 @@ export default function SiteSettingsModal({
         }
 
         setFormData(prev => ({ ...prev, url: value, icon: autoIcon }));
-        setIconPreview(autoIcon || null);
     };
 
     // 图标地址的统一写入口：手动输入、一键获取、清空都走这里。
-    // 只有一份预览状态要维护，三处各写一遍迟早不一致。
+    // 预览由 useSiteIcon 按 formData.icon 自动重算，不再单独维护一份状态。
     const applyIconValue = (value: string) => {
         setFormData(prev => ({ ...prev, icon: value }));
-
-        // 只把「看起来像图片地址」的值喂给预览：favicon 服务类的地址常常没有扩展名，
-        // 所以不做扩展名判断；真加载不出来时 onError 会把预览清掉。
-        const looksLikeImage = (() => {
-            try {
-                new URL(value);
-                return /^https?:\/\//i.test(value) || /^data:image\//i.test(value);
-            } catch {
-                return false;
-            }
-        })();
-        setIconPreview(value && looksLikeImage ? value : null);
     };
 
     // 图标地址输入框的 onChange
     const handleIconChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         applyIconValue(e.target.value);
-    };
-
-    // 处理图标加载错误
-    const handleIconError = () => {
-        setIconPreview(null);
     };
 
     // 提交表单
@@ -605,6 +594,7 @@ export default function SiteSettingsModal({
                                                             slotProps={{
                                                                 img: {
                                                                     onError: handleIconError,
+                                                                    onLoad: handleImageLoad,
                                                                     style: { objectFit: "cover" },
                                                                 },
                                                             }}

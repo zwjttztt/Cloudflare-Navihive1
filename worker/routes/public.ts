@@ -122,11 +122,14 @@ export async function handlePublicRoutes(ctx: RouteCtx): Promise<Response | null
         const id = path.slice("note-shares/attachments/".length);
         const found = await api.getPublicAttachment(id);
         const shareToken = ctx.url.searchParams.get("share");
-        const shares = found ? await env.DB.prepare(
-            "SELECT token, password FROM note_share WHERE note_id = ? AND (expires_at IS NULL OR expires_at > ?)"
-        ).bind(found.note_id, Date.now()).all<{ token: string; password: string | null }>() : { results: [] };
+        // 分享鉴权的 SQL 收在 NavigationAPI（getActiveNoteSharesForNote），
+        // 路由只拿结果做判定 —— 过期 / 归属 / 账号停用三条件不会再和 getPublicNote 漂移。
+        const shares =
+            found && typeof found.note_id === "number"
+                ? await api.getActiveNoteSharesForNote(found.note_id)
+                : [];
         let authorized = false;
-        for (const share of shares.results ?? []) {
+        for (const share of shares) {
             if (shareToken && share.token !== shareToken) continue;
             if (!share.password) { authorized = true; break; }
             if (shareToken === share.token && await verifyShareAssetSession(
@@ -212,7 +215,9 @@ export async function handlePublicRoutes(ctx: RouteCtx): Promise<Response | null
         }
         // 防刷去重：cookie 当日戳还在就跳过计数（见 getPublicNote 的 countView 参数）。
         const viewedToday = readCookie(request, shareViewCookieName("note", token)) === utcDayStamp();
-        const verifiedHash = password ? await env.DB.prepare("SELECT password FROM note_share WHERE token = ?").bind(token).first<{ password: string | null }>() : null;
+        // 口令哈希也走 NavigationAPI：与 getPublicNote 共用同一套过期 / 归属 / 账号存活条件。
+        // null = 无分享 / 无口令；非空 = 这条分享确实受口令保护。
+        const verifiedPassword = password ? await api.getNoteSharePassword(token) : null;
         const result = await api.getPublicNote(token, password, !viewedToday);
         if (result.status === "not-found") {
             return errorResponse(ApiError.notFound("分享不存在、已过期或已撤销"), {
@@ -248,13 +253,11 @@ export async function handlePublicRoutes(ctx: RouteCtx): Promise<Response | null
             // 防刷当日戳：活到 UTC 换天；Path=/api/ 覆盖取笔记与取附件两类请求
             headers.append("Set-Cookie", `${shareViewCookieName("note", token)}=${utcDayStamp()}; HttpOnly; SameSite=Strict; Path=/api/; Max-Age=${secondsUntilUtcMidnight()}${secureCookie ? "; Secure" : ""}`);
         }
-        if (password) {
-            const share = await env.DB.prepare("SELECT password FROM note_share WHERE token = ?").bind(token).first<{ password: string | null }>();
-            if (share?.password && share.password === verifiedHash?.password) {
-                const session = await issueShareAssetSession(token, share.password);
-                // ⚠️ append 不是 set：上面可能已经签了防刷当日戳，set 会把它冲掉
-                headers.append("Set-Cookie", `${shareAssetCookieName(token)}=${session}; HttpOnly; SameSite=Strict; Path=/api/note-shares/; Max-Age=1800${secureCookie ? "; Secure" : ""}`);
-            }
+        if (password && verifiedPassword) {
+            // 口令已在上面的 getPublicNote 里校验通过；这里用同一份哈希签附件会话。
+            const session = await issueShareAssetSession(token, verifiedPassword);
+            // ⚠️ append 不是 set：上面可能已经签了防刷当日戳，set 会把它冲掉
+            headers.append("Set-Cookie", `${shareAssetCookieName(token)}=${session}; HttpOnly; SameSite=Strict; Path=/api/note-shares/; Max-Age=1800${secureCookie ? "; Secure" : ""}`);
         }
         return Response.json(result.note, { status: 200, headers });
     }

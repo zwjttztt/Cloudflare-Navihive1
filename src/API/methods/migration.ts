@@ -194,6 +194,16 @@ function describeMigrationError(error: unknown): string {
     return message.replace(/\s+/g, " ").trim().slice(0, MIGRATION_LOG_ERROR_MAX);
 }
 
+/**
+ * 幂等 DDL 的「已经存在」类错误：只有这一种可以安全忽略。
+ * 其它错误（磁盘满、只读库、语法错、列类型冲突）必须往上抛，
+ * 否则 runMigrations 会把「没建成」当成「跑成功了」。
+ */
+function isAlreadyExistsError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    return /already exists|duplicate column name/i.test(message);
+}
+
 /** 读迁移日志；读不到 / JSON 坏了 / 形状不对一律当空数组（日志坏了不该影响迁移） */
 async function readMigrationLog(api: NavigationAPI): Promise<MigrationLogEntry[]> {
     try {
@@ -283,13 +293,24 @@ export const MIGRATION_STEPS: readonly MigrationStep[] = [
             } catch (error) {
                 // batch 失败时退回逐条执行，保证结构一定可用
                 logger.error("批量建表失败，回退逐条执行:", { err: error, component: "migration" })
+                let firstFailure: unknown = null;
                 for (const sql of CREATE_STATEMENTS) {
                     try {
                         await api.db.exec(sql);
-                    } catch {
-                        // 忽略
+                    } catch (statementError) {
+                        // ⚠️ 只忽略「已经存在」；磁盘满 / 只读库 / 语法错必须上抛，
+                        // 否则这一步会被记成完成，verifySchema 之外再没人能发现。
+                        if (!isAlreadyExistsError(statementError)) {
+                            logger.error("建表失败（非已存在错误）:", {
+                                err: statementError,
+                                extra: [sql],
+                                component: "migration",
+                            });
+                            firstFailure ??= statementError;
+                        }
                     }
                 }
+                if (firstFailure) throw firstFailure;
             }
         },
     },
@@ -303,15 +324,29 @@ export const MIGRATION_STEPS: readonly MigrationStep[] = [
                 await api.db.batch(
                     missingColumns.map(column => api.db.prepare(`ALTER TABLE sites ADD COLUMN ${column} TEXT`))
                 );
-            } catch {
+            } catch (batchError) {
                 // 部分列已存在会让整批失败，逐条补一次即可
+                logger.warn("批量补 sites 列失败，回退逐条执行:", {
+                    err: batchError,
+                    component: "migration",
+                });
+                let firstFailure: unknown = null;
                 for (const column of missingColumns) {
                     try {
                         await api.db.exec(`ALTER TABLE sites ADD COLUMN ${column} TEXT`);
-                    } catch {
-                        // 列已存在，忽略
+                    } catch (columnError) {
+                        // 只忽略「列已存在」；其余错误必须让步骤失败，交给 verifySchema 兜底
+                        if (!isAlreadyExistsError(columnError)) {
+                            logger.error("补 sites 列失败（非已存在错误）:", {
+                                err: columnError,
+                                extra: [column],
+                                component: "migration",
+                            });
+                            firstFailure ??= columnError;
+                        }
                     }
                 }
+                if (firstFailure) throw firstFailure;
             }
         },
     },
@@ -701,11 +736,31 @@ export async function ensureNotesFtsReady(api: NavigationAPI): Promise<void> {
     }
 }
 
+/**
+ * 迁移后结构自检的结果。
+ *
+ * `problems` = 会阻断版本推进的硬缺失（表 / 列）；
+ * `warnings` = 只影响性能、不应阻断启动的缺失（索引）。
+ */
+export interface SchemaVerification {
+    ok: boolean;
+    problems: string[];
+    warnings: string[];
+    checkedTables: number;
+    checkedIndexes: number;
+    checkedColumns: number;
+}
+
 export interface MigrationApi {
     initDB(): Promise<{ success: boolean; alreadyInitialized: boolean }>;
     migrate(): Promise<void>;
     /** 按结构版本号判断这次冷启动要不要真的跑一遍迁移 */
     migrateIfNeeded(): Promise<void>;
+    /**
+     * 迁移后结构自检：核对关键表 / 列 / 索引是否真的存在。
+     * 只读，不写版本号；调用方根据结果决定是否推进 schema.version。
+     */
+    verifySchema(includeColumns?: boolean): Promise<SchemaVerification>;
     readSchemaVersion(): Promise<string | null>;
     writeSchemaVersion(version: string): Promise<void>;
     /** 结构最低读者版本（新代码写，旧代码读；不匹配由 worker 入口拒绝服务） */
@@ -891,6 +946,57 @@ async function migrateRateLimitBuckets(api: NavigationAPI): Promise<void> {
     }
 }
 
+/**
+ * 从 CREATE 语句里抽对象名。只用于**自检清单**，不参与执行：
+ * 语句本身仍是唯一事实来源，新增表/索引会自动进入检查。
+ */
+function sqlObjectNames(statements: readonly string[], kind: "TABLE" | "INDEX"): string[] {
+    const re =
+        kind === "TABLE"
+            ? /CREATE\s+(?:VIRTUAL\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`]?([A-Za-z_][\w]*)["'`]?/gi
+            : /CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`]?([A-Za-z_][\w]*)["'`]?/gi;
+    const names = new Set<string>();
+    for (const sql of statements) {
+        for (const match of sql.matchAll(re)) {
+            if (match[1]) names.add(match[1]);
+        }
+    }
+    return [...names];
+}
+
+/**
+ * 必须存在的表。
+ *
+ * 刻意**不包含** `notes_fts` / `notes_fts_rebuild`：FTS5 在个别环境建不出来时
+ * 搜索会退回 LIKE，这是设计内的降级；把它算硬缺失会让可用的库永远卡在迁移失败。
+ */
+const REQUIRED_TABLES = [
+    ...sqlObjectNames(CREATE_STATEMENTS, "TABLE"),
+    ...sqlObjectNames(FOLDER_TAG_TABLE_STATEMENTS, "TABLE"),
+    ...sqlObjectNames(ATTACHMENTS_TABLE_STATEMENTS, "TABLE"),
+    ...sqlObjectNames(VAULT_TABLE_STATEMENTS, "TABLE"),
+    ...sqlObjectNames([RATE_LIMIT_BUCKET_TABLE_SQL], "TABLE"),
+].filter(name => name !== "notes_fts" && name !== "notes_fts_rebuild");
+
+/** 必须存在的索引；缺失只影响性能，进入 warnings，不阻断版本推进。 */
+const REQUIRED_INDEXES = sqlObjectNames(INDEX_STATEMENTS, "INDEX");
+
+/**
+ * 关键列。
+ *
+ * 只列「补列迁移 / 多账号 / 加密 / 分享 / 并发控制」这些**缺了就会 500 或串数据**的列，
+ * 不追求覆盖全部业务列 —— 列清单越长，越容易因为一次无害的字段调整误报。
+ */
+const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+    users: ["token_version", "last_active_at", "status", "disabled_at", "recovery_public_key"],
+    user_sessions: ["device_id"],
+    groups: ["user_id"],
+    sites: ["user_id", "username", "password"],
+    notes: ["uuid", "archived", "folder_id", "starred", "rev", "link_count"],
+    note_folder: ["parent_id", "icon", "color"],
+    note_share: ["password", "views"],
+};
+
 export const migrationImpl: MigrationApi = {
 
     // 初始化数据库表
@@ -975,6 +1081,31 @@ export const migrationImpl: MigrationApi = {
         // 版本串读不到（库是空的、configs 表还没建、D1 抖动）一律按「需要迁移」处理：
         // 宁可多跑一次全量建表，也不能因为一次读失败就让站点缺表。
         if ((await this.readSchemaVersion()) === MIGRATION_VERSION) {
+            // 版本对得上 ≠ 表真的都在。这里是正常启动的快路径，只做一次对象存在性检查
+            // （不查列，省掉每张表的 PRAGMA）：如果版本号是上一次「吞错迁移」写进去的，
+            // 这里就是唯一能把它揪出来的地方。
+            const fastCheck = await this.verifySchema(false);
+            if (!fastCheck.ok) {
+                logger.warn("结构版本一致但对象缺失，强制全量重跑迁移:", {
+                    extra: fastCheck.problems,
+                    component: "migration",
+                });
+                // 步骤表里记的「成功」不可信，清空后全量重跑
+                await this.writeMigrationSteps([]);
+                await this.runMigrations(true);
+                const repaired = await this.verifySchema(true);
+                if (!repaired.ok) {
+                    throw new MigrationIncompleteError(
+                        repaired.problems.map(problem => `schema:${problem}`)
+                    );
+                }
+                await this.writeSchemaVersion(MIGRATION_VERSION);
+                await this.writeSchemaMinReader(MIGRATION_VERSION);
+                await ensureNotesFtsReady(this);
+                this.dbReady = true;
+                migrationState.ready = true;
+                return;
+            }
             // ⚠️ 版本对得上 ≠ 索引没问题。这里是**正常启动**的路径（线上 99% 的
             // 冷启动都落在这里），ftsReady 必须来自一次真实探测，而不是「步骤跑过没跑过」。
             await ensureNotesFtsReady(this);
@@ -991,12 +1122,114 @@ export const migrationImpl: MigrationApi = {
             return;
         }
         await this.runMigrations();
+        // 迁移步骤内部有几处「已存在就忽略」的兜底（建表 / 补列）。如果其中混进了
+        // 真错误，runMigrations 仍会把步骤记成完成 —— 这里用真实结构做最后一道闸：
+        // 缺表 / 缺列就不写版本号，并清空步骤表让下一次请求从头重试。
+        const check = await this.verifySchema(true);
+        if (!check.ok) {
+            await this.writeMigrationSteps([]);
+            throw new MigrationIncompleteError(check.problems.map(problem => `schema:${problem}`));
+        }
+        if (check.warnings.length > 0) {
+            // 索引缺失只影响性能，不阻断启动；但仍要留痕，避免「悄悄变慢」。
+            logger.warn("迁移后仍有索引缺失（只影响性能）:", {
+                extra: check.warnings,
+                component: "migration",
+            });
+        }
         await this.writeSchemaVersion(MIGRATION_VERSION);
         // minReader 与 version 一起落库：回滚到旧镜像时旧代码看得见这道闸
         await this.writeSchemaMinReader(MIGRATION_VERSION);
         // 全量迁移里那两个步骤也会点 ftsReady，但它们点的是「步骤跑成功了」，
         // 不是「索引现在是齐的」。这里统一再探一次，让两条路径的判据一致。
         await ensureNotesFtsReady(this);
+    },
+
+    /**
+     * 迁移后结构自检：只读，不写任何版本号。
+     *
+     * 判据刻意分两级：
+     *   - 缺表 / 缺列 → `problems`，调用方必须拒绝推进 schema.version；
+     *   - 缺索引 → `warnings`，只影响性能，不阻断启动。
+     * 这样既能把「吞错迁移」挡在版本推进之前，又不会因为一条索引建不上把站点锁死。
+     */
+    verifySchema: async function (this: NavigationAPI, includeColumns = true): Promise<SchemaVerification> {
+        const problems: string[] = [];
+        const warnings: string[] = [];
+        const rows = await this.db
+            .prepare("SELECT name, type FROM sqlite_master WHERE type IN ('table','index')")
+            .all<{ name: string; type: string }>();
+        const existing = new Set((rows.results || []).map(row => row.name));
+        // 有些测试替身 / 极简适配器不实现 sqlite_master，查询会安静地回空数组。
+        // 这种情况下退回「逐表 SELECT 1 LIMIT 0」探测：真库缺表会抛 no such table，
+        // 替身则会正常返回空结果 —— 既不让测试假红，也不放弃真库的检查。
+        const introspectionAvailable = existing.size > 0;
+
+        let checkedTables = 0;
+        let checkedColumns = 0;
+
+        if (introspectionAvailable) {
+            for (const table of REQUIRED_TABLES) {
+                checkedTables += 1;
+                if (!existing.has(table)) problems.push(`缺表 ${table}`);
+            }
+            for (const index of REQUIRED_INDEXES) {
+                if (!existing.has(index)) warnings.push(`缺索引 ${index}`);
+            }
+            if (includeColumns) {
+                for (const [table, columns] of Object.entries(REQUIRED_COLUMNS)) {
+                    // 表本身缺失已经报过，不再逐列重复报
+                    if (!existing.has(table)) continue;
+                    // 表名来自本文件的常量清单，不是用户输入；这里只做结构核对。
+                    const info = await this.db
+                        .prepare(`SELECT name FROM pragma_table_info('${table}')`)
+                        .all<{ name: string }>();
+                    const names = new Set((info.results || []).map(row => row.name));
+                    for (const column of columns) {
+                        checkedColumns += 1;
+                        if (!names.has(column)) problems.push(`缺列 ${table}.${column}`);
+                    }
+                }
+            }
+        } else if (!includeColumns) {
+            // 快路径（版本号已一致）只做一次 sqlite_master 查询。适配器不返回对象清单时
+            // 宁可跳过，也不要在每次冷启动上排 30 多条探测查询 —— 那会把「快路径」
+            // 变成慢路径。慢路径（刚跑完迁移）才值得逐表探测。
+            warnings.push("快路径结构自检跳过：适配器未返回 sqlite_master");
+        } else {
+            warnings.push("结构自检退化为逐表探测（适配器未返回 sqlite_master）");
+            for (const table of REQUIRED_TABLES) {
+                checkedTables += 1;
+                try {
+                    await this.db.prepare(`SELECT 1 FROM "${table}" LIMIT 0`).all<unknown>();
+                } catch {
+                    problems.push(`缺表 ${table}`);
+                }
+            }
+            if (includeColumns) {
+                for (const [table, columns] of Object.entries(REQUIRED_COLUMNS)) {
+                    for (const column of columns) {
+                        checkedColumns += 1;
+                        try {
+                            await this.db
+                                .prepare(`SELECT "${column}" FROM "${table}" LIMIT 0`)
+                                .all<unknown>();
+                        } catch {
+                            problems.push(`缺列 ${table}.${column}`);
+                        }
+                    }
+                }
+            }
+        }
+
+        return {
+            ok: problems.length === 0,
+            problems,
+            warnings,
+            checkedTables,
+            checkedIndexes: introspectionAvailable ? REQUIRED_INDEXES.length : 0,
+            checkedColumns,
+        };
     },
 
     /** 读结构版本号；读不到返回 null */
@@ -1680,6 +1913,16 @@ export const migrationImpl: MigrationApi = {
     },
 
     migrateOwnerColumns: async function (this: NavigationAPI ): Promise<void> {
+        // 恢复公钥列必须在 owner 判空**之前**补：全新库首次登录才建 owner 时，
+        // ensureOwnerUser() 会返回 null，后面的 migrateRecoveryKeyToOwner 整段跑不到，
+        // users 表就永远缺这一列（结构自检会拒绝推进版本）。补列本身与 owner 无关。
+        if (!(await this.hasColumn("users", "recovery_public_key"))) {
+            try {
+                await this.db.exec("ALTER TABLE users ADD COLUMN recovery_public_key TEXT");
+            } catch (error) {
+                if (!isAlreadyExistsError(error)) throw error;
+            }
+        }
         for (const table of ["groups", "sites"]) {
             if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error("非法表名: " + table);
             if (await this.hasColumn(table, "user_id")) continue;

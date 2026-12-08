@@ -454,13 +454,14 @@ export function iconCandidates(
  * 兜底图标源：只有前面两个主源都加载不出来时才用。
  * 拆出来是为了避免每张卡片一上来就排 4 个请求 —— 几百张卡片时，
  * 光是排队等 favicon 超时就能把首屏拖慢好几秒。
+ *
+ * ⚠️ 默认**只取站点自己的 /favicon.ico**，不再回退 Google s2。
+ * 后者会把域名发给第三方，且与「默认不启用第三方图标服务」的隐私口径冲突。
+ * 站点没有根 favicon 时宁可显示首字母；需要更高覆盖率就在设置里显式填图标 API。
  */
 export function iconFallbackCandidates(site: { url?: string }): string[] {
     const raw: string[] = [];
     const domain = getDomainFromUrl(site.url || "");
-    if (domain) {
-        raw.push(`https://${domain}/favicon.ico`);
-        raw.push(`https://www.google.com/s2/favicons?domain=${domain}&sz=64`);
-    }
+    if (domain) raw.push(`https://${domain}/favicon.ico`);
     return raw.map(proxied);
 }

@@ -2,7 +2,17 @@
 // 图标 API 地址解析：把配置里的模板（含 {domain} 等占位符）与站点链接组合成可直接使用的图标 URL
 
 // 默认图标 API：不填时用这个
-export const DEFAULT_ICON_API =
+/**
+ * 默认**不启用**第三方图标服务。
+ *
+ * 原因与 DEFAULT_THUMB_API 同一条：取图标会把「用户保存了哪些域名」发给第三方。
+ * 默认路径只走「站点自带图标 → 同源 /api/icon 代理抓站点自己的 favicon」，
+ * 想用聚合服务的人在设置里显式填模板（输入框占位提示就是 SUGGESTED_ICON_API）。
+ */
+export const DEFAULT_ICON_API = "";
+
+/** 设置页输入框的占位提示：想让用户直接照填的推荐模板，不是默认值 */
+export const SUGGESTED_ICON_API =
     "https://www.faviconextractor.com/favicon/{domain}?larger=true";
 
 // 缩略图 API 的推荐模板：**不是默认值**，只作为设置里那一栏的占位提示，
@@ -44,10 +54,11 @@ export function getDomainFromUrl(siteUrl: string): string {
  *   {origin}          → 协议 + 主机名（如 https://www.yunso.net）
  *   {url}             → 站点完整链接
  *
- * 模板为空时回退到 DEFAULT_ICON_API；站点链接非法时返回空字符串。
+ * 模板为空 = 不启用第三方图标服务（返回空字符串）；站点链接非法同样返回空。
  */
 export function resolveIconApiUrl(template: string, siteUrl: string): string {
-    const tpl = (template || "").trim() || DEFAULT_ICON_API;
+    const tpl = (template || "").trim();
+    if (!tpl) return "";
     const domain = getDomainFromUrl(siteUrl);
     if (!domain) return "";
 

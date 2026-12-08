@@ -34,7 +34,7 @@ import {
 import LinkOffIcon from "@mui/icons-material/LinkOff";
 import VersionUpgradeSection from "./VersionUpgradeSection";
 import { dialogContentSx } from "./dialogShell";
-import { DEFAULT_ICON_API, DEFAULT_THUMB_API } from "../utils/iconApi";
+import { DEFAULT_THUMB_API, SUGGESTED_ICON_API } from "../utils/iconApi";
 import type { FontScale, RadiusStyle } from "../context/uiPrefsStore";
 
 // 内置壁纸预设：既可以是渐变（直接作为 CSS background-image），也可以留空表示不用
@@ -599,7 +599,7 @@ export function ConfigPanel({
                                     variant='outlined'
                                     value={tempConfigs["site.iconApi"]}
                                     onChange={onConfigInputChange}
-                                    placeholder={DEFAULT_ICON_API}
+                                    placeholder={SUGGESTED_ICON_API}
                                     helperText='域名字符串用 {domain} 占位，例：https://www.faviconextractor.com/favicon/{domain}'
                                     // 帮助文字里带长 URL，不断行会伸出输入框
                                     // （375 视口下实测溢出 16px，见 docs/dialogs-audit-2026-10-16.md）

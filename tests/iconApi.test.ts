@@ -71,12 +71,10 @@ test("占位符大小写不敏感（{DOMAIN} 也得认）", () => {
     );
 });
 
-test("模板没填时用默认图标 API", () => {
-    assert.equal(resolveIconApiUrl("", "https://example.com/"), DEFAULT_ICON_API.replace("{domain}", "example.com"));
-    assert.equal(
-        resolveIconApiUrl("   ", "https://example.com/"),
-        DEFAULT_ICON_API.replace("{domain}", "example.com")
-    );
+test("模板没填时不启用第三方图标 API（隐私默认）", () => {
+    assert.equal(DEFAULT_ICON_API, "", "默认必须是空：不能把域名默认发给第三方");
+    assert.equal(resolveIconApiUrl("", "https://example.com/"), "");
+    assert.equal(resolveIconApiUrl("   ", "https://example.com/"), "");
 });
 
 test("站点链接非法时返回空串 —— 卡片靠这个判断「没有图标」", () => {

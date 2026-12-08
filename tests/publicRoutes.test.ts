@@ -105,6 +105,10 @@ interface Options {
     publicNote?: Record<string, unknown>;
     /** api.getPublicGroupShare 的返回 */
     publicGroupShare?: Record<string, unknown>;
+    /** api.getNoteSharePassword 的返回（null = 无口令） */
+    noteSharePassword?: string | null;
+    /** api.getActiveNoteSharesForNote 的返回（附件鉴权用） */
+    noteShares?: { token: string; password: string | null }[];
 }
 
 /** 从 guard store 的 JSON 里取出**指定桶**的 count */
@@ -176,6 +180,8 @@ function makeApi(log: Log, o: Options, bucket: string): NavigationAPI {
             log.publicShareReads.push({ kind: "group", token, password: password ?? null });
             return o.publicGroupShare ?? { status: "need-password" };
         },
+        getNoteSharePassword: async () => o.noteSharePassword ?? null,
+        getActiveNoteSharesForNote: async () => o.noteShares ?? [],
         login: async (data: { username?: string; remember?: boolean }) => {
             log.logins.push(data);
             return (

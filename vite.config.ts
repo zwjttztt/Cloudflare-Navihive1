@@ -414,6 +414,12 @@ export default defineConfig({
           // 右栏「最近访问」复用卡片图标状态机后，rolldown 会把 iconApi 抽成第 9 个首屏块；
           // 它很小，并回 vendor，避免多一次往返（预算用例按块数卡 8）。
           if (/src[\\/]utils[\\/]iconApi\.ts$/.test(id)) return "vendor";
+          // 2026-12-08：设置页复用 useSiteIcon 后，rolldown 又把三个 <2KB 的共享小模块
+          // 抽成独立首屏块（accountScope / configKeys / url），块数从 8 涨到 9。
+          // 它们都是纯常量/纯函数，并回 vendor 只多 ~2KB，换少两次往返 —— 与 iconApi 同一条取舍。
+          if (/src[\\/]utils[\\/]accountScope\.ts$/.test(id)) return "vendor";
+          if (/src[\\/]API[\\/]configKeys\.ts$/.test(id)) return "vendor";
+          if (/src[\\/]utils[\\/]url\.ts$/.test(id)) return "vendor";
           if (!id.includes("node_modules")) return;
 
           /**

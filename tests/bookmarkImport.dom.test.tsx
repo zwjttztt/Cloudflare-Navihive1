@@ -209,12 +209,15 @@ test("卡片字段：标题截断到 60、带图标、带排序号", async () =>
     );
 });
 
-test("没配图标 API 时回落到默认服务，而不是留空", async () => {
+test("没配图标 API 时不伪造第三方图标地址（隐私默认）", async () => {
     mount({ groups: [existingGroup(3, "G")], iconApi: "" });
     await run([folder("G", [{ title: "A", url: "https://a.example.com/x" }])]);
 
-    assert.ok(rec.createdSites[0].icon, "留空的话卡片就没有图标了");
-    assert.ok(rec.createdSites[0].icon.includes("a.example.com"));
+    assert.equal(
+        rec.createdSites[0].icon,
+        "",
+        "默认应留空，由卡片走同源 favicon 兜底；不能把域名发给第三方图标服务"
+    );
 });
 
 test("并发有上限：几百条书签不会同一时刻全发出去", async () => {

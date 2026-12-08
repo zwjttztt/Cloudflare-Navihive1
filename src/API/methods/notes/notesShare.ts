@@ -10,7 +10,8 @@ import { hashPassword, verifyPassword } from "../../crypto";
 
 export const shareMethods: Pick<NotesApi,
     "listNoteShares" | "getNoteShare" | "createNoteShare" | "revokeNoteShare" |
-    "updateNoteShare" | "getPublicNote" | "notesStats"> = {
+    "updateNoteShare" | "getPublicNote" | "getActiveNoteSharesForNote" |
+    "getNoteSharePassword" | "notesStats"> = {
     listNoteShares: async function (this: NavigationAPI) {
         await this.migrate();
         // JOIN notes 是必须的：光看 note_share 拿不到标题，而「分享列表」要一眼认出
@@ -114,6 +115,47 @@ export const shareMethods: Pick<NotesApi,
             views,
         };
     },
+    /**
+     * 公开附件鉴权：按 note_id 取当前有效的分享。
+     *
+     * 与 getPublicNote 用同一套「JOIN notes + 过期 + 账号存活」条件 —— 以前这段
+     * SQL 直接写在 worker/routes/public.ts 里，改分享规则要改两处，账号隔离也容易漏。
+     * 只返回路由内部需要的 token / 口令哈希，不对外暴露。
+     */
+    getActiveNoteSharesForNote: async function (this: NavigationAPI, noteId: number) {
+        await this.migrate();
+        const result = await this.db
+            .prepare(
+                `SELECT s.token AS token, s.password AS password
+                   FROM note_share s
+                   JOIN notes n ON n.id = s.note_id AND n.uuid = s.note_uuid AND n.user_id IS s.user_id
+                  WHERE s.note_id = ? AND (s.expires_at IS NULL OR s.expires_at > ?)
+                    AND (s.user_id IS NULL OR EXISTS (
+                        SELECT 1 FROM users u WHERE u.id = s.user_id AND COALESCE(u.status, 'active') = 'active'))`
+            )
+            .bind(noteId, Date.now())
+            .all<{ token: string; password: string | null }>();
+        return result.results || [];
+    },
+
+    /** 公开笔记鉴权：按 token 取当前有效分享的口令哈希；无分享 / 无口令都返回 null。 */
+    getNoteSharePassword: async function (this: NavigationAPI, token: string) {
+        if (!/^[a-f0-9]{64}$/.test(token)) return null;
+        await this.migrate();
+        const row = await this.db
+            .prepare(
+                `SELECT s.password AS password
+                   FROM note_share s
+                   JOIN notes n ON n.id = s.note_id AND n.uuid = s.note_uuid AND n.user_id IS s.user_id
+                  WHERE s.token = ? AND (s.expires_at IS NULL OR s.expires_at > ?)
+                    AND (s.user_id IS NULL OR EXISTS (
+                        SELECT 1 FROM users u WHERE u.id = s.user_id AND COALESCE(u.status, 'active') = 'active'))`
+            )
+            .bind(token, Date.now())
+            .first<{ password: string | null }>();
+        return row?.password ?? null;
+    },
+
     notesStats: async function (this: NavigationAPI): Promise<NoteStats> {
         await this.migrate();
         return this.withSchemaRetry(async () => {

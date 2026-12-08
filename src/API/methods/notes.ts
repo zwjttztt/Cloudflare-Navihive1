@@ -55,6 +55,13 @@ export interface NotesApi {
      */
     updateNoteShare(id: number, days: number | null, password?: string | null): Promise<NoteShare | null>;
     getPublicNote(token: string, password?: string | null, countView?: boolean): Promise<PublicNoteAccess>;
+    /**
+     * 公开附件鉴权：按 note_id 取「当前有效」的分享 token / 口令哈希。
+     * 只给路由内部用，不返回给前端；把 SQL 收在这里，路由不再直接拼 note_share 查询。
+     */
+    getActiveNoteSharesForNote(noteId: number): Promise<{ token: string; password: string | null }[]>;
+    /** 公开笔记鉴权：按 token 取当前有效分享的口令哈希（无分享 / 无口令都返回 null） */
+    getNoteSharePassword(token: string): Promise<string | null>;
     /** 数据页概览「双链 / 版本历史」两格的全站计数（后端现算，前端不持有全量正文） */
     notesStats(): Promise<NoteStats>;
     /**

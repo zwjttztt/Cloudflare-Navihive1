@@ -35,6 +35,8 @@ import { readSpoolState, reportRollbackOnce, requestUpgradeViaSpool, spoolEnable
 import { cleanupUpgraderContainer, dockerEnsureRunning, dockerUpgradeSelf, upgradeStatus } from "./upgrade/selfUpgrade";
 import { classifyHelperExitCode, rollbackTerminalEvent } from "./upgradeHealth";
 import { NavigationAPI } from "../src/API/navigationApi";
+import { MIGRATION_VERSION } from "../src/API/methods/migration";
+import { readSchemaVersionFromFile, snapshotBeforeMigration } from "./preMigrationBackup";
 import { isPublicHost, normalizeRemoteAddress } from "./net";
 import { setEgressResolver, setFetchImpl } from "../worker/safeFetch";
 import { installEgressDispatcher } from "./egressDispatch";
@@ -42,6 +44,7 @@ import { isBlockedHost } from "../worker/util";
 import { REAL_IP_HEADER } from "../worker/httpUtils";
 import { REQUEST_ID_HEADER, REQUEST_ID_LEN } from "../shared/requestId";
 import { logger, setRidProvider } from "../shared/logger";
+import { metricsSnapshot } from "../shared/metrics";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Env } from "../worker/types";
 // 透传白名单的唯一真源在 shared/env.ts（worker 侧也要能读到同一份约束）。
@@ -63,6 +66,8 @@ const STATIC_DIR = path.resolve(env("NAVIHIVE_STATIC_DIR", "./dist/client"));
 const CRON_IN_PROCESS = env("NAVIHIVE_CRON", "1") !== "0";
 /** POST /__cron 的 bearer token。不配 = 该端点关闭 */
 const CRON_TOKEN = process.env.NAVIHIVE_CRON_TOKEN ?? "";
+/** GET /metrics 的 bearer token。不配 = 该端点关闭（避免把指标暴露成公开端点） */
+const METRICS_TOKEN = process.env.NAVIHIVE_METRICS_TOKEN ?? "";
 /** 与 wrangler.jsonc 的 triggers.crons 保持一致（各任务在代码里自判是否到点） */
 const CRON_EXPR = "0 * * * *";
 /**
@@ -183,6 +188,32 @@ await mkdir(path.dirname(path.resolve(DB_FILE)), { recursive: true });
 await mkdir(path.resolve(FILES_DIR), { recursive: true });
 
 const db = makeSqliteD1(DB_FILE);
+
+// 迁移前快照：版本不一致时先把现役库备一份，再让 lazy migration 去改结构。
+// Cloudflare D1 有平台时间点恢复；自托管 SQLite 没有，这一步就是最后一道数据保护。
+// 失败默认拒绝启动（见 preMigrationBackup.ts 的说明）；逃生舱是显式设 0。
+if (env("NAVIHIVE_MIGRATION_SNAPSHOT", "1") !== "0") {
+    try {
+        const fromVersion = readSchemaVersionFromFile(DB_FILE);
+        if (fromVersion !== MIGRATION_VERSION) {
+            await snapshotBeforeMigration({
+                dbFile: DB_FILE,
+                fromVersion,
+                toVersion: MIGRATION_VERSION,
+                backupDir:
+                    process.env.NAVIHIVE_BACKUP_DIR || path.dirname(path.resolve(DB_FILE)),
+            });
+        }
+    } catch (error) {
+        console.error(
+            "[migration] 迁移前快照失败，已拒绝启动。修复磁盘/权限后重试；" +
+                "确需跳过请显式设 NAVIHIVE_MIGRATION_SNAPSHOT=0。"
+        );
+        console.error(error);
+        process.exit(1);
+    }
+}
+
 const kv = makeFileKv(FILES_DIR);
 
 const passthrough: Record<string, string> = {};
@@ -496,6 +527,54 @@ const server = createServer((req, res) => {
         /* 保持 "/" */
     }
     const isApi = pathname === "/api" || pathname.startsWith("/api/");
+
+    // Prometheus 文本指标（自托管专属）。默认关闭：不配 NAVIHIVE_METRICS_TOKEN 就是 404，
+    // 避免把请求量/错误数暴露成公开端点。只绑 127.0.0.1 的部署可放心给本机 Prometheus 抓。
+    if (pathname === "/metrics" && method === "GET") {
+        if (!METRICS_TOKEN) {
+            res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+            res.end("not found\n");
+            return;
+        }
+        const expected = `Bearer ${METRICS_TOKEN}`;
+        const actual = String(req.headers.authorization || "");
+        const a = Buffer.from(actual);
+        const b = Buffer.from(expected);
+        if (a.length !== b.length || !timingSafeEqual(a, b)) {
+            res.writeHead(401, {
+                "WWW-Authenticate": "Bearer",
+                "Content-Type": "text/plain; charset=utf-8",
+                "Cache-Control": "no-store",
+            });
+            res.end("unauthorized\n");
+            return;
+        }
+        const m = metricsSnapshot();
+        const mem = process.memoryUsage();
+        const lines = [
+            "# HELP navihive_requests_total HTTP requests handled by this process.",
+            "# TYPE navihive_requests_total counter",
+            `navihive_requests_total ${m.requests}`,
+            "# TYPE navihive_server_errors_total counter",
+            `navihive_server_errors_total ${m.serverErrors}`,
+            "# TYPE navihive_rate_limited_total counter",
+            `navihive_rate_limited_total ${m.rateLimited}`,
+            "# TYPE navihive_slow_requests_total counter",
+            `navihive_slow_requests_total ${m.slowRequests}`,
+            "# TYPE navihive_uptime_seconds gauge",
+            `navihive_uptime_seconds ${Math.max(0, Math.round((Date.now() - m.startedAt) / 1000))}`,
+            "# TYPE navihive_process_resident_memory_bytes gauge",
+            `navihive_process_resident_memory_bytes ${mem.rss}`,
+            "# TYPE navihive_nodejs_heap_used_bytes gauge",
+            `navihive_nodejs_heap_used_bytes ${mem.heapUsed}`,
+        ];
+        res.writeHead(200, {
+            "Content-Type": "text/plain; version=0.0.4; charset=utf-8",
+            "Cache-Control": "no-store",
+        });
+        res.end(lines.join("\n") + "\n");
+        return;
+    }
 
     // 响应头也回写 rid：浏览器端 errorReporter 从响应头读它，才能把「用户看到的这句
     // 报错」和这份日志 / 审计里的同一行对上。⚠️ 必须在 writeHead 之前设 ——

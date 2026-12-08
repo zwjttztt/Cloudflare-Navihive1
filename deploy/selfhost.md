@@ -92,6 +92,9 @@ npm run smoke:selfhost -- http://127.0.0.1:8787
 | `NAVIHIVE_TRUST_X_REAL_IP` | `0` | 是否信任反代**覆盖写入**的 `X-Real-IP`（限速分桶优先读它）。**默认 0**，与上一个开关独立：`TRUST_XFF=1` 只说明反代老实写 XFF，不代表它写了 `X-Real-IP`（Caddy / Traefik 默认不写），那种部署里客户端自带的 `X-Real-IP` 会原样透传、每请求换一个就是全新空桶。只有反代确实写了 `proxy_set_header X-Real-IP $remote_addr`（本仓 Nginx 模板）才与 `TRUST_XFF` 一起设 `1`；两个开关都为真时才会读这个头 |
 | `NAVIHIVE_CRON` | `1` | 进程内每小时跑一次定时任务。多副本部署必须设 `0`（否则每个副本各跑一遍），改用 `POST /__cron` |
 | `NAVIHIVE_CRON_TOKEN` | 空 | `POST /__cron` 的 bearer token。**不配 = 该端点 404** |
+| `NAVIHIVE_MIGRATION_SNAPSHOT` | `1` | 结构版本变化时先 `VACUUM INTO` 快照再迁移；快照失败默认**拒绝启动**。确需跳过（只读演示环境）才设 `0` |
+| `NAVIHIVE_BACKUP_DIR` | 数据库同目录 | 备份/迁移前快照目录；`backup-sqlite.mjs` 与启动自检也用这个目录 |
+| `NAVIHIVE_METRICS_TOKEN` | 空 | `GET /metrics` 的 bearer token（Prometheus 文本格式）。**不配 = 该端点 404** |
 
 ### 密钥与业务开关（按需）
 
@@ -594,6 +597,18 @@ tar tzf files-2026-10-28.tgz | head -5
 ⚠️ `integrity_check` 回 `ok` **只说明文件结构没问题**，不说明内容对：一个 0 行的库也是
 `ok`。所以第 2 条必须一起做 —— 行数断崖式下跌（比如 sites 从 200 变成 3）说明备份
 取的是某个空档期，或者备错了文件。
+
+**一条命令做恢复演练（2026-12-08）**：仓库自带 `script/backup-drill.mjs`，把备份**复制到临时目录**再按只读打开，跑 `integrity_check`、`foreign_key_check`、关键表行数检查，用完自动删临时副本，不碰原备份。
+
+```bash
+# 自动找 NAVIHIVE_BACKUP_DIR / 数据库同目录下最新的 .db
+npm run backup:drill
+
+# 指定文件，并断言 notes 行数（防止备到空档期）
+node script/backup-drill.mjs --file /backup/navihive-2026-12-08.db --expect-notes 42
+```
+
+建议每月跑一次并把输出留档；它只证明「备份文件能读、结构完整」，真正的整站恢复仍按 7.3 在停机窗口做。
 
 ### 7.3 恢：真出事时按这个顺序
 
@@ -1146,6 +1161,24 @@ DNS、Cloudflare、宿主反代、证书这几层 —— 也就是说下面这�
 - 域名解析被改坏。
 
 而这几种故障的共同点是：**用户先知道，你后知道**。所以需要一条从机器外面打进来的拨测。
+
+### 可选：Prometheus `/metrics`
+
+自托管进程内置一个最小指标端点（请求数 / 5xx / 429 / 慢请求 / 进程内存）。默认关闭：
+
+```bash
+# .env 或 systemd EnvironmentFile
+NAVIHIVE_METRICS_TOKEN=<openssl rand -hex 24>
+```
+
+配了 token 后：
+
+```bash
+curl -H "Authorization: Bearer $NAVIHIVE_METRICS_TOKEN" http://127.0.0.1:8787/metrics
+```
+
+输出是 Prometheus 文本格式；不配 token 时该路径 404。指标是**本进程自启动以来**的累计值，
+重启即清零，语义与 `/api/ops/metrics` 一致。
 
 ### 脚本
 

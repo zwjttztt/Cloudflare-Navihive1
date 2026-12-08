@@ -329,7 +329,10 @@ export const CREATE_STATEMENTS = [
     // 账号表：从「单管理员」升级为「多账号」。
     // 首个账号（owner）就是升级前那套 configs 里的管理员，历史数据全部挂在它名下，
     // 老部署升上来不会「数据凭空消失」。
-    `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`,
+    // recovery_public_key 在新库里直接建出来：老库由 migrateOwnerColumns / migrateRecoveryKeyToOwner 补，
+    // 但「全新库 + 首次登录才建 owner」这条路径上，owner 不存在时补列步骤会整段跳过，
+    // 结果 users 表永远缺这一列（2026-12-08 结构自检实测抓到）。
+    `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user', recovery_public_key TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`,
     // 邀请码：已登录用户生成，新用户注册时用掉。时间戳一律存秒，避免 SQLite 时区歧义。
     `CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, created_by INTEGER, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_by INTEGER, used_at INTEGER);`,
     // 每账号一份的配置（WebDAV 备份凭据等）。与 configs 分开存：
