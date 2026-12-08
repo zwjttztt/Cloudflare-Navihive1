@@ -12,7 +12,7 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
-## 2026-12-09 · v40.2.0（导出 PDF 直接下载文件，不再打开打印对话框）
+## 2026-12-08 · v40.2.0（导出 PDF 直接下载文件，不再打开打印对话框）
 
 - `新增`：「导出 PDF」改为**直接生成并下载 .pdf 文件**：笔记渲染进离屏 blob: iframe
   后用 html2canvas 画成位图，再交 jsPDF 按 A4 分页写出（同一张长图用负 y 偏移续页）。
