@@ -8,12 +8,24 @@
 ![Material UI](https://img.shields.io/badge/Material_UI-9.6-0081cb)
 ![Cloudflare](https://img.shields.io/badge/Cloudflare-Workers_+_D1-f38020)
 ![Docker](https://img.shields.io/badge/Docker-selfhost-2496ed)
+[![Release](https://img.shields.io/github/v/release/zwjttztt/Cloudflare-Navihive1?label=release)](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)
+[![CI](https://github.com/zwjttztt/Cloudflare-Navihive1/actions/workflows/ci.yml/badge.svg)](https://github.com/zwjttztt/Cloudflare-Navihive1/actions/workflows/ci.yml)
 
 **一套代码，两种形态**：部署到 Cloudflare 全球边缘网络（Workers + D1），或用 Docker 自托管（Node + SQLite），功能完全一致。
 
 ![NaviHive 主页（亮色）](docs/screenshots/home-light.png)
 
 </div>
+
+## 🚀 最近更新
+
+当前版本 **v39.18.7**（2026-12-07）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+
+- **v39.18.7**：站点更新错误码拆分（404 不存在/无权限、409 密码清空冲突），不再返回 `200 + null`；修复 Windows CRLF 导致的品牌/对比度测试假红。
+- **v39.18.4**：真实账号权限矩阵 40/40（owner / 普通账号 / guest、邀请码、跨账号分组/站点/笔记隔离）；分组越权更新改 404。
+- **v39.18.3**：1480–1591 主行/右栏连续插值，消除 1592 断点约 58px 的几何跳变。
+- **v39.18.0**：版本历史错误态、切笔记请求隔离、恢复前自动保存未提交草稿。
+- **v39.17.2**：修复版本单条读取的 `ambiguous user_id` 与 SQL bind 顺序问题。
 
 ## ✨ 功能总览
 
@@ -179,6 +191,14 @@ docker compose up -d --build
 | `NAVIHIVE_UPGRADE_DIR` | — | **已废弃，代码不再读取**。它要求用户手填 compose 目录，是早期网页升级一律 501 的根因，现由容器标签 + `NAVIHIVE_COMPOSE_DIR` 取代 | 不用设；看到旧文档让你设它，说明那份文档过期了 |
 
 完整清单（端口 / 路径 / 定时任务 / 限速 / 会话等全部 `NAVIHIVE_*`）见 [`deploy/selfhost.md`](deploy/selfhost.md) 第三节。
+
+## ✅ 质量与验证
+
+- **全量单测**：4432 pass + 1 skip（node:test + jsdom）
+- **真实账号矩阵**：`npm run e2e` 覆盖 owner / 普通账号 / guest、邀请码一次性、跨账号数据隔离（40 项）
+- **500 站点压力**：`npm run stress -- 500` 验证懒挂载、搜索与横向溢出
+- **浏览器审计**：a11y / 亮暗对比度 / 视觉回归 / 首屏体感 / 边界探测
+- **双形态 e2e**：Cloudflare Workers（wrangler + D1）与 Docker 自托管（Node + SQLite）共用同一套路由
 
 ## 🛠️ 技术栈
 
