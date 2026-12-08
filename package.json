@@ -70,7 +70,7 @@
     "katex": "^0.19.1",
     "markdown-it": "^14.3.3",
     "markdown-it-footnote": "^4.0.0",
-    "mermaid": "^12.1.0",
+    "mermaid": "^12.4.1",
     "pinyin-match": "^1.2.10",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
