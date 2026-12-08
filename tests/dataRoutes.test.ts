@@ -66,6 +66,8 @@ interface Options {
     /** 让单查 getSite / getGroup 返回 null（验证 404） */
     siteNull?: boolean;
     groupNull?: boolean;
+    /** 单查 getSite 返回的密码（按需取密端点用） */
+    siteSecret?: string;
 }
 
 function makeApi(log: Log, o: Options, bucket: string): NavigationAPI {
@@ -94,7 +96,8 @@ function makeApi(log: Log, o: Options, bucket: string): NavigationAPI {
             return { success: true, recycleId: 5 };
         },
         getSites: async (groupId?: number) => [{ id: 1, group_id: groupId ?? 1 }],
-        getSite: async (id: number) => (o.siteNull ? null : { id }),
+        getSite: async (id: number) =>
+            o.siteNull ? null : { id, password: o.siteSecret ?? "" },
         // 越权校验用：默认 1/2 是自己的，其它 id 不认
         filterOwnedGroupIds: async (ids: readonly number[]) =>
             new Set(ids.filter(id => log.ownedGroupIds.has(id))),
@@ -456,6 +459,15 @@ test("单查不存在的站点/分组回 404（以前是 200 + null，与笔记�
     assert.equal(site.res?.status, 404);
     const group = await call("groups/999", "GET", { groupNull: true });
     assert.equal(group.res?.status, 404);
+});
+
+test("GET sites/secret/{id}：只回密码字段，且必须排在 sites/{id} 之前", async () => {
+    const { res } = await call("sites/secret/7", "GET", { siteSecret: "hunter2" });
+    assert.equal(res?.status, 200);
+    assert.deepEqual(await res!.json(), { password: "hunter2" });
+
+    const missing = await call("sites/secret/999", "GET", { siteNull: true });
+    assert.equal(missing.res?.status, 404);
 });
 
 test("sites?groupId 不是数字回 400（NaN 进 bind 的行为未定义）", async () => {

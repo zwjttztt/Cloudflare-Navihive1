@@ -85,7 +85,7 @@ const SiteCard = memo(function SiteCard({
     onToggleSelect,
 }: SiteCardProps) {
     const theme = useTheme();
-    const { thumbApi, iconApi, notesBridge } = useAppConfig();
+    const { thumbApi, iconApi, notesBridge, getSiteSecret } = useAppConfig();
     const notify = useNotify();
     // 卡片不显示访问次数，所以只订阅「设置 + 写操作」和「星标 / 标签 / 死链」两份，
     // 不订阅访问统计 —— 以前每点一次卡片，几百张卡片都会因为那份状态变化重渲染一遍
@@ -225,15 +225,26 @@ const SiteCard = memo(function SiteCard({
     const handleQuickCopy = async (
         e: React.MouseEvent,
         label: string,
-        value?: string
+        value?: string,
+        siteId?: number
     ) => {
         e.stopPropagation(); // 不要把点击冒泡给 CardActionArea，否则会顺带打开网页
         e.preventDefault();
-        if (!value) {
+        let text = value;
+        // 密码不在首屏里：只有用户真的点「复制密码」时才取一次
+        if (!text && label === "密码" && siteId && getSiteSecret) {
+            try {
+                text = (await getSiteSecret(siteId)) || "";
+            } catch {
+                notify("密码读取失败，请打开设置查看", "error");
+                return;
+            }
+        }
+        if (!text) {
             notify(`没有可复制的${label}`, "info");
             return;
         }
-        const ok = await copyText(value);
+        const ok = await copyText(text);
         notify(ok ? `${label}已复制` : `复制失败，请手动复制`, ok ? "success" : "error");
     };
 
@@ -291,7 +302,7 @@ const SiteCard = memo(function SiteCard({
 
     // 只在真的存了账号/密码时才显示对应按钮
     const hasUsername = Boolean(site.username);
-    const hasPassword = Boolean(site.password);
+    const hasPassword = Boolean(site.hasPassword || site.password);
 
     // 图标：加载失败或没有地址时，退化成按名称哈希配色的首字母块
     // 图标那一块整套搬到了 components/SiteCardAvatar.tsx（两个分支形状完全不同，
@@ -780,7 +791,7 @@ const SiteCard = memo(function SiteCard({
                     <IconButton
                         size='small'
                         aria-label='复制密码'
-                        onClick={e => handleQuickCopy(e, "密码", site.password)}
+                        onClick={e => handleQuickCopy(e, "密码", site.password, site.id)}
                         sx={{ ...quickCopyBtnSx }}
                     >
                         <KeyIcon sx={{ fontSize: 16 }} />

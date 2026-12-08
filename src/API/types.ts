@@ -24,7 +24,17 @@ export interface Site {
     notes: string;
     // 站点登录凭据（可选，保存在数据库中，备份时会一起导出）
     username?: string;
+    /**
+     * 站点密码。
+     *
+     * ⚠️ 首屏 / 站点列表返回的 `password` 恒为空串：只回 `hasPassword`，
+     * 用户点「复制密码」或打开设置时才走 `getSiteSecret(id)` 按需取。
+     * 这样 bootstrap 里不再带一批明文凭据（XSS / 会话失守时爆炸半径更小）。
+     * 备份导出仍走服务端 queryExportBundle，不受这里影响。
+     */
     password?: string;
+    /** 只读：这条站点是否存了密码（首屏据此决定显不显示「复制密码」） */
+    hasPassword?: boolean;
     order_num: number;
     created_at?: string;
     updated_at?: string;

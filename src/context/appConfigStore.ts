@@ -15,6 +15,11 @@ export interface AppConfigContextValue {
     /** 背景蒙版透明度 0~1 */
     backgroundMaskOpacity: string;
     /**
+     * 按需取站点密码（bootstrap 只回 hasPassword，不回密码本体）。
+     * 可选：没接上时卡片 / 设置只显示已有的 `site.password`，行为退化为旧版。
+     */
+    getSiteSecret?: (siteId: number) => Promise<string | null>;
+    /**
      * 与**记事本**打交道的桥（D2 站点↔笔记双向绑定）。
      *
      * 站点卡片要显示「关于它的笔记」，需要两件记事本的能力：搜一下、跳过去。

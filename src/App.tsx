@@ -1657,6 +1657,8 @@ function App() {
             thumbApi: (configs["site.thumbApi"] || "").trim(),
             backgroundImage: (configs["site.backgroundImage"] || "").trim(),
             backgroundMaskOpacity: configs["site.backgroundMaskOpacity"] || "0.15",
+            // 首屏只回 hasPassword；卡片复制 / 设置回填时按需取这一条的明文
+            getSiteSecret: (siteId: number) => api.getSiteSecret(siteId),
             // D2 双向绑定：给深层组件（站点设置）用的记事本桥 —— 搜一下 / 跳过去。
             // 走 context 而不是 props：App → GroupCard → SiteCard → SiteSettingsModal
             // 五层透传只为两个函数不划算。

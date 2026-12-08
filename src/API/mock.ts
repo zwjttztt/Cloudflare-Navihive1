@@ -1102,6 +1102,11 @@ export class MockNavigationClient {
         return site ? withBoundNote(site) : null;
     }
 
+    async getSiteSecret(id: number): Promise<string | null> {
+        await new Promise(resolve => setTimeout(resolve, 120));
+        return mockSites.find(s => s.id === id)?.password || null;
+    }
+
     async createSite(site: Site): Promise<Site> {
         await new Promise(resolve => setTimeout(resolve, 200));
         const newSite = {

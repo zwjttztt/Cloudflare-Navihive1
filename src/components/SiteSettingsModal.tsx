@@ -146,7 +146,7 @@ export default function SiteSettingsModal({
     notesOnly = false,
 }: SiteSettingsModalProps) {
     // 全局「网站设置」里的获取图标 API 模板
-    const { iconApi } = useAppConfig();
+    const { iconApi, getSiteSecret } = useAppConfig();
     // 星标与标签存本机（不在数据库表里），但会随备份文件一起导出/恢复
     // 星标 / 标签走 prefs 那份，写操作走 stable（引用恒定）：
     // 这个弹窗开着时点卡片记访问，不该让它整个重渲染
@@ -236,6 +236,36 @@ export default function SiteSettingsModal({
     const isDirty = (Object.keys(formData) as (keyof typeof formData)[]).some(
         key => formData[key] !== initialRef.current![key]
     );
+
+    // 密码不在 bootstrap 里：只有这条站点确实存过密码时才按需取一次。
+    // - 取回来要同步写 initialRef，否则 isDirty 会把它当成「用户改了密码」；
+    // - 用户已经动过密码框（passwordTouched）就不再覆盖他的输入；
+    // - 取失败时 passwordLoaded 保持 false，提交时**不带 password 字段**，
+    //   绝不拿空串把库里的密码清掉。
+    const passwordTouchedRef = useRef(false);
+    const [passwordLoaded, setPasswordLoaded] = useState(
+        !site.hasPassword || Boolean(site.password)
+    );
+    useEffect(() => {
+        if (passwordLoaded || !site.hasPassword || !getSiteSecret || site.id == null) return;
+        let cancelled = false;
+        void getSiteSecret(site.id)
+            .then(secret => {
+                if (cancelled) return;
+                if (!passwordTouchedRef.current) {
+                    const value = secret || "";
+                    setFormData(prev => ({ ...prev, password: value }));
+                    if (initialRef.current) initialRef.current.password = value;
+                }
+                setPasswordLoaded(true);
+            })
+            .catch(() => {
+                // 保持 false：提交时省略 password，避免误清空
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [passwordLoaded, site.hasPassword, site.id, site.password, getSiteSecret]);
 
     // 「图标地址」输入框是否展开。图标预览并进「网站名称」那行之后，手动改地址
     // 变成按需展开（点左侧图标）—— 默认收起，否则又回到「多一行」的老样子。
@@ -351,7 +381,9 @@ export default function SiteSettingsModal({
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
         // name 为避浏览器识别改叫 site-account / site-secret，状态里的键仍是 username / password
-        setFormData(prev => ({ ...prev, [formDataKey(name)]: value }));
+        const key = formDataKey(name);
+        if (key === "password") passwordTouchedRef.current = true;
+        setFormData(prev => ({ ...prev, [key]: value }));
     };
 
     // 处理下拉列表变化
@@ -401,11 +433,15 @@ export default function SiteSettingsModal({
         }
 
         // 更新网站信息，将group_id转为数字
-        onUpdate({
+        const payload: Site = {
             ...site,
             ...formData,
             group_id: Number(formData.group_id),
-        });
+        };
+        // 密码还没取回来、用户也没动过密码框：整个字段不带，
+        // 否则会用空串把库里原有的密码覆盖掉（这是按需取密码最容易踩的坑）。
+        if (!passwordLoaded && !passwordTouchedRef.current) delete payload.password;
+        onUpdate(payload);
 
         onClose();
     };

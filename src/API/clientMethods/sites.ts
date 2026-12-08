@@ -69,6 +69,11 @@ export const sitesImpl = {
     async getSite(this: ClientThis, id: number): Promise<Site> {
         return this.request<Site>(`sites/${id}`);
     },
+    /** 按需取站点密码：bootstrap 只回 hasPassword，用户点复制/打开设置时才调 */
+    async getSiteSecret(this: ClientThis, id: number): Promise<string | null> {
+        const res = await this.request<{ password: string | null }>(`sites/secret/${id}`);
+        return res?.password ?? null;
+    },
     async siteChanges(this: ClientThis, since?: string): Promise<{ deleted: number[]; since: string }> {
         const endpoint = since
             ? `sites/changes?since=${encodeURIComponent(since)}`

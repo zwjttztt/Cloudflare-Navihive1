@@ -1289,6 +1289,22 @@ async function handleSiteGet(ctx: RouteCtx): Promise<Response> {
     return Response.json(site);
 }
 
+/**
+ * `GET sites/secret/{id}`：按需取站点密码。
+ *
+ * 首屏 / 列表只回 `hasPassword`，明文密码只在这里取；调用方是已登录用户，
+ * `api.getSite` 自带账号隔离（别人的站点查到 null → 404）。
+ * 不返回整条站点，只回密码字段，避免这个端点被当成「绕过列表脱敏」的全量读。
+ */
+async function handleSiteSecret(ctx: RouteCtx): Promise<Response> {
+    const { path, api } = ctx;
+    const id = parseInt(path.slice("sites/secret/".length), 10);
+    if (isNaN(id)) throw ApiError.badRequest("无效的ID");
+    const site = await api.getSite(id);
+    if (!site) throw ApiError.notFound("站点不存在");
+    return Response.json({ password: site.password || null });
+}
+
 /** `POST sites`：新建站点 */
 async function handleSiteCreate(ctx: RouteCtx): Promise<Response> {
     const { request, api } = ctx;
@@ -1599,6 +1615,8 @@ const DATA_ROUTES: readonly DataRoute[] = [
     // ---- 站点 ----
     // ⚠️ 坑 1：sites/changes 必须排在 `path.startsWith("sites/")` 之前
     { test: (path, method) => path === "sites/changes" && method === "GET", run: handleSiteChanges },
+    // 必须排在 sites/{id} 之前：否则 "secret/12" 会被当成 id 去 parseInt
+    { test: (path, method) => path.startsWith("sites/secret/") && method === "GET", run: handleSiteSecret },
     { test: (path, method) => path === "sites" && method === "GET", run: handleSiteList },
     { test: (path, method) => path.startsWith("sites/") && method === "GET", run: handleSiteGet },
     { test: (path, method) => path === "sites" && method === "POST", run: handleSiteCreate },

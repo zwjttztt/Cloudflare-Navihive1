@@ -59,13 +59,13 @@ function makeSite(overrides: Partial<Site> = {}): Site {
 }
 
 /** 组件依赖 AppConfig（图标 API）与 UIPrefs（星标/标签），用真实 Provider 包一层 */
-function mount(ui: ReactElement) {
+function mount(ui: ReactElement, config: AppConfigContextValue = CONFIG) {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     act(() => {
         root!.render(
-            <AppConfigProvider value={CONFIG}>
+            <AppConfigProvider value={config}>
                 <UIPrefsProvider>{ui}</UIPrefsProvider>
             </AppConfigProvider>
         );
@@ -245,6 +245,46 @@ test("SiteSettingsModal：什么都不改点「保存」→ 只关闭，不写�
 
     assert.equal(close.count, 1, "应关闭弹窗");
     assert.equal(update.count, 0, "没改动就不该触发 onUpdate（否则会误弹「已更新」）");
+});
+
+test("按需取密码：打开设置才拉一次，保存时不会用空串覆盖库里的密码", async t => {
+    t.after(cleanup);
+    const update = counter<Site>();
+    let secretCalls = 0;
+    const config: AppConfigContextValue = {
+        ...CONFIG,
+        getSiteSecret: async () => {
+            secretCalls += 1;
+            return "hunter2";
+        },
+    };
+    mount(
+        <SiteSettingsModal
+            site={makeSite({ hasPassword: true, password: "" })}
+            onUpdate={update.fn}
+            onDelete={() => {}}
+            onClose={() => {}}
+        />,
+        config
+    );
+
+    // 等按需请求落地
+    await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    const pwd = document.querySelector<HTMLInputElement>('input[name="site-secret"]');
+    assert.ok(pwd, "密码框应存在");
+    assert.equal(pwd!.value, "hunter2", "打开设置后应回填按需取到的密码");
+    assert.equal(secretCalls, 1, "只在打开时取一次");
+
+    // 改一个无关字段再保存：密码必须原样带回去，不能被空串覆盖
+    const nameInput = inputByLabel("网站名称");
+    assert.ok(nameInput);
+    setInputValue(nameInput!, "改个名字");
+    click(buttonByText("保存")!);
+
+    assert.equal(update.count, 1);
+    assert.equal((update.calls[0] as Site).password, "hunter2");
 });
 
 test("SiteSettingsModal：改了名称再保存 → onUpdate 收到新值且 group_id 是数字", t => {

@@ -71,10 +71,13 @@ test("真实 SQLite：升级前的明文站点凭据会被加密写回，且能�
         .first<{ password: string }>();
     assert.ok(String(after?.password).startsWith("enc$"), "迁移后应是密文（enc$ 前缀）");
 
-    // 走真实读路径：解密回来还是原值
-    const sites = await api.getSites();
-    const site = sites.find(s => s.name === "老卡片一");
-    assert.equal(site?.password, "plain-secret-1", "读出来要还原成明文");
+    // 走真实单条读路径：解密回来还是原值（列表已按隐私口径脱敏，只回 hasPassword）
+    const listed = await api.getSites();
+    const listedSite = listed.find(s => s.name === "老卡片一");
+    assert.equal(listedSite?.password, "", "列表不该再回明文");
+    assert.equal(listedSite?.hasPassword, true);
+    const site = await api.getSite(listedSite!.id!);
+    assert.equal(site?.password, "plain-secret-1", "单条读出来要还原成明文");
 });
 
 test("真实 SQLite：已经是密文的行不受影响（不被二次加密）", async () => {
@@ -98,7 +101,8 @@ test("真实 SQLite：已经是密文的行不受影响（不被二次加密）"
     await replayMigration(api);
 
     const sites = await api.getSites();
-    const site = sites.find(s => s.name === "新卡片");
+    const listed = sites.find(s => s.name === "新卡片");
+    const site = await api.getSite(listed!.id!);
     assert.equal(
         site?.password,
         "new-secret",
@@ -126,6 +130,7 @@ test("真实 SQLite：迁移是幂等的 —— 连跑两次读出来的还是�
     await replayMigration(api);
 
     const sites = await api.getSites();
-    const site = sites.find(s => s.name === "老卡片二");
+    const listed = sites.find(s => s.name === "老卡片二");
+    const site = await api.getSite(listed!.id!);
     assert.equal(site?.password, "plain-secret-2");
 });

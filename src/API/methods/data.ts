@@ -83,6 +83,21 @@ const SITE_SELECT_WITH_NOTE = `SELECT
         ORDER BY n2.updated_at DESC, n2.id DESC LIMIT 1
     )`;
 
+/**
+ * 首屏 / 列表只回「有没有密码」，不回密码本体。
+ *
+ * 明文凭据只在用户点「复制密码」或打开站点设置时，走 `getSiteSecret` 按需取；
+ * 这样一份 bootstrap 被 XSS / 恶意扩展 / 调试快照拿到时，不会顺带交出全部站点密码。
+ * 真正的备份导出走 `queryExportBundle`，不受这里影响。
+ */
+function redactSitePassword(site: Site): Site {
+    return { ...site, password: "", hasPassword: Boolean(site.password) };
+}
+
+function redactSitePasswords(sites: Site[]): Site[] {
+    return sites.map(redactSitePassword);
+}
+
 export interface DataApi {
     getGroups(): Promise<Group[]>;
     queryGroups(): Promise<Group[]>;
@@ -191,7 +206,7 @@ export const dataImpl: DataApi = {
             groups: (groupsResult.results || []) as Group[],
             // 站点密码同样是密文落库，首屏必须和 querySites / querySite 一样解密还原：
             // 不解密的话刷新后「复制密码」复制出去的是 enc$...，改站点再保存就变双重加密
-            sites: await this.decryptSitePasswords((sitesResult.results || []) as Site[]),
+            sites: redactSitePasswords((sitesResult.results || []) as Site[]),
             configs,
         };
     },
@@ -379,7 +394,7 @@ export const dataImpl: DataApi = {
             .prepare(query)
             .bind(...this.scopeParams(params))
             .all<Site>();
-        return this.decryptSitePasswords(result.results || []);
+        return redactSitePasswords(result.results || []);
     },
     getSite: function (this: NavigationAPI, id: number): Promise<Site | null> {
         return delegate(this, this.querySite, id);
