@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "39.18.7",
+  "version": "39.18.8",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -79,6 +79,9 @@
   "overrides": {
     "source-map-js": "^1.2.2",
     "rolldown": "1.2.13",
+    "cross-spawn": "7.1.2",
+    "glob": "14.0.6",
+    "minimatch": "11.0.11",
     "mermaid": {
       "katex": "0.19.0"
     },

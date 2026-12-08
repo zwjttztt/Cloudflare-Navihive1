@@ -12,6 +12,18 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-08 · v39.18.8（依赖安全告警清零）
+
+- `安全`：通过 `overrides` 把三个仅开发期、传递依赖的包钉到已修复版本：
+  `cross-spawn` 7.0.6 → 7.1.2（3 条，含 1 条 critical + 2 条 high）、
+  `glob` 13.0.6 → 14.0.6（2 条 medium）、
+  `minimatch` 10.2.6 → 11.0.11（2 条 medium）；GitHub Dependabot 7 条告警全部关闭。
+- 只动 `package.json` / `package-lock.json`，不改产品代码；typecheck、lint、全量单测、
+  构建、预算与浏览器审计全部复跑通过。
+- Dependabot 的 9 个历史升级 PR 均基于 12/02–12/04 旧 main，与当前 HEAD 冲突，
+  其中 3 个 CI 红（TypeScript 7 / @types/node 26 / setup-node 7）；已逐一说明并关闭，
+  由本次 `overrides` 修复覆盖其安全诉求。
+
 ## 2026-12-07 · v39.18.7（站点更新错误码 + CRLF 测试守卫）
 
 - `PUT /api/sites/{id}` 的 null 拆成 404（不存在/无权限）与 409（已加密密码不能直接清空等冲突），
