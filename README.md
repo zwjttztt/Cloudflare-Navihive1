@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v39.18.7**（2026-12-07）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v39.18.8**（2026-12-08）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v39.18.8**：通过 `overrides` 把 `cross-spawn` / `glob` / `minimatch` 钉到已修复版本，7 条 Dependabot 告警（1 critical、2 high、4 medium）全部清零；清理 9 个过期的 Dependabot PR。
 - **v39.18.7**：站点更新错误码拆分（404 不存在/无权限、409 密码清空冲突），不再返回 `200 + null`；修复 Windows CRLF 导致的品牌/对比度测试假红。
 - **v39.18.4**：真实账号权限矩阵 40/40（owner / 普通账号 / guest、邀请码、跨账号分组/站点/笔记隔离）；分组越权更新改 404。
 - **v39.18.3**：1480–1591 主行/右栏连续插值，消除 1592 断点约 58px 的几何跳变。
