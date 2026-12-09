@@ -22,7 +22,10 @@
 - `CI`：静态检查新增 `npm run check:api`，重新生成并比对仓库里那份；改了路由忘了
   重跑生成就红。`docs/api.md` 顶部指向 openapi.json，保留人工说明（鉴权/错误/限速）。
 - `工程`：bump 脚本把 `docs/openapi.json` 排除出行数统计 —— 生成物不该把一次
-  「接入契约校验」的 minor 顶成 major（首次跑被判成 5 文件 5905 行 → v41.0.0）。
+  「接入契约校验」的 minor 顶成 major（首次跑被判成 5 文件 5905 行 → v41.0.0）；
+  同时在 bump 输出里提醒「跑过 bump 请执行 `npm run api:openapi`」——契约的
+  `info.version` 跟着 package.json 走，CI 的 `check:api` 正是靠这条抓到了漏重跑，
+  `--check` 现在会打印第一处差异行，不再只报一句「不一致」。
 - `测试`：`tests/apiContract.test.ts` —— 契约结构（3.1.0 / 模板形状 / 端点数下限 /
   不许裸 `/{id}`）、鉴权标注自洽、关键探针与登录端点必须在。
 - 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /

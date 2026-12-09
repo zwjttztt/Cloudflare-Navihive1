@@ -273,9 +273,15 @@ async function main() {
     if (CHECK) {
         const current = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
         if (current !== text) {
-            console.error(
-                "❌ docs/openapi.json 与路由源码不一致 —— 改了路由就重跑 `npm run api:openapi` 并一起提交。"
-            );
+            // 只报「不一致」没法排查（CI 与本机 Node 版本不同都可能），把第一处差异打出来
+            const a = current.split("\n");
+            const b = text.split("\n");
+            let i = 0;
+            while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
+            console.error("❌ docs/openapi.json 与路由源码不一致 —— 改了路由就重跑 `npm run api:openapi` 并一起提交。");
+            console.error(`   第一处差异在第 ${i + 1} 行（仓库 ${a.length} 行 / 生成 ${b.length} 行）：`);
+            console.error(`   仓库: ${JSON.stringify((a[i] ?? "<空>").slice(0, 160))}`);
+            console.error(`   生成: ${JSON.stringify((b[i] ?? "<空>").slice(0, 160))}`);
             process.exit(1);
         }
         console.log(`✅ OpenAPI 与源码一致：${stats.endpoints} 个端点`);

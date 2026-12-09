@@ -92,6 +92,8 @@ function main() {
     writeFileSync(pkgPath, applyVersionToPackageJson(raw, next));
     git("git add package.json");
     console.log(`版本跳变：v${base} -> v${next}（${level}：${files} 文件 / ${lines} 行）`);
+    // 契约里的 info.version 跟着 package.json 走；bump 完不重跑生成，CI 的 check:api 会红
+    console.log("提示：跑过 bump 后请执行 `npm run api:openapi` 同步 docs/openapi.json 的版本号");
 }
 
 // 只有被直接执行才跑主流程。这个守卫挡不住「被 esbuild 内联进测试 bundle」那种情况
