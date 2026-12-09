@@ -12,8 +12,33 @@ import { noteTemplateDraft, type NoteTemplateId } from "../../utils/noteTemplate
 import { getSiteIndex } from "../../utils/siteIndex";
 import type { NoteEmbedTarget } from "../NoteEmbedNode";
 import { noteExcerpt } from "./markdownToolbar";
+import { NOTE_SUMMARY_CHARS } from "../../utils/noteLimits";
 import type { NotesPageProps } from "./notesPageCtx";
 import type { RowMenuState } from "./useNotesRowActions";
+
+/**
+ * 导出的内容来源：摘要态必须补成全文，补不到就**报错**，不许静默导出前 200 字。
+ *
+ * 2026-12-09 用户反馈「导出内容不匹配」：列表/访客态下 note.content 只有前 200 字，
+ * 老逻辑 `?? note` 在补全文失败时继续导出残篇 —— 屏幕上（草稿）是全的，导出却是残的。
+ * 现在分三种情况：
+ *   1. 未截断 → 直接用；
+ *   2. 调用方已带完整草稿（content 比摘要长，说明来自编辑器的 draft）→ 直接用；
+ *   3. 摘要态 → 走 ensureFullNote；拿不到全文就抛错，由菜单提示原因。
+ */
+export async function resolveExportNote(
+    note: Note,
+    ensureFullNote?: (id: number) => Promise<Note | null>
+): Promise<Note> {
+    if (!note.content_truncated) return note;
+    if (note.content.length > NOTE_SUMMARY_CHARS) return { ...note, content_truncated: false };
+    if (typeof note.id !== "number") throw new Error("笔记正文未加载完整，无法导出");
+    const full = await ensureFullNote?.(note.id);
+    if (!full || full.content_truncated) {
+        throw new Error("笔记正文未加载完整（可能未登录或网络异常），请登录后重试");
+    }
+    return full;
+}
 
 export interface NotesRowMenuActionsDeps {
     notes: Note[];
@@ -127,14 +152,19 @@ export function useNotesRowMenuActions(deps: Pick<NotesRowMenuActionsDeps, "note
         });
     }, [setSideDraft]);
 
+    /**
+     * 导出的内容来源：摘要态必须补成全文，补不到就**报错**，不许静默导出前 200 字。
+     * 规则见文件顶部的 resolveExportNote（同一份逻辑，抽出去是为了能单测）。
+     */
+    const resolveExportSource = useCallback(
+        (note: Note) => resolveExportNote(note, onEnsureFullNote),
+        [onEnsureFullNote]
+    );
+
     const exportOne = useCallback(
         async (note: Note) => {
             try {
-                // 摘要档下 note.content 只有前 200 字：先补全文再导，否则导出的是残篇。
-                // 补不到（接口失败 / 没接这个能力）就退回入参，宁可导残篇也不能什么都不给。
-                const full = (note.content_truncated && typeof note.id === "number"
-                    ? await onEnsureFullNote?.(note.id)
-                    : null) ?? note;
+                const full = await resolveExportSource(note);
                 const name = exportNoteAsMarkdown(full.title, full.content);
                 onNotify?.(`已导出「${name}」`, "success");
             } catch (error) {
@@ -142,7 +172,7 @@ export function useNotesRowMenuActions(deps: Pick<NotesRowMenuActionsDeps, "note
                 onNotify?.("导出失败：" + (error instanceof Error ? error.message : "未知错误"), "error");
             }
         },
-        [onNotify, onEnsureFullNote]
+        [onNotify, resolveExportSource]
     );
 
     const copyText = useCallback(
@@ -226,10 +256,8 @@ export function useNotesRowMenuActions(deps: Pick<NotesRowMenuActionsDeps, "note
     const exportHtmlOne = useCallback(
         async (note: Note) => {
             try {
-                // 同 exportOne：摘要态先补全文，否则导出的单文件只有 200 字
-                const full = (note.content_truncated && typeof note.id === "number"
-                    ? await onEnsureFullNote?.(note.id)
-                    : null) ?? note;
+                // 同 exportOne：摘要态先补全文（补不到就报错），否则导出文件只有 200 字
+                const full = await resolveExportSource(note);
                 const name = await exportNoteAsHtml(full.title, full.content);
                 onNotify?.(`已导出「${name}」`, "success");
             } catch (error) {
@@ -237,16 +265,14 @@ export function useNotesRowMenuActions(deps: Pick<NotesRowMenuActionsDeps, "note
                 onNotify?.("导出失败：" + (error instanceof Error ? error.message : "未知错误"), "error");
             }
         },
-        [onNotify, onEnsureFullNote]
+        [onNotify, resolveExportSource]
     );
 
     const exportPdfOne = useCallback(
         async (note: Note) => {
             try {
-                // 同 exportOne：打印的是摘要态的话，PDF 里就只有开头 200 字
-                const full = (note.content_truncated && typeof note.id === "number"
-                    ? await onEnsureFullNote?.(note.id)
-                    : null) ?? note;
+                // 同 exportOne：摘要态先补全文（补不到就报错），否则 PDF 只有开头 200 字
+                const full = await resolveExportSource(note);
                 const result = await exportNoteAsPdf(full.title, full.content);
                 onNotify?.(
                     result.method === "download"
@@ -259,7 +285,7 @@ export function useNotesRowMenuActions(deps: Pick<NotesRowMenuActionsDeps, "note
                 onNotify?.("导出失败：" + (error instanceof Error ? error.message : "未知错误"), "error");
             }
         },
-        [onNotify, onEnsureFullNote]
+        [onNotify, resolveExportSource]
     );
     return { toggleChecked, closeRowMenu, boundSite, boundSiteMissing, onOpenBoundSite, exportTarget, completionSources, handleToggleTask, handleSideToggleTask, exportOne, copyText, noteLink, openInSide, closeSide, exportHtmlOne, exportPdfOne };
 }

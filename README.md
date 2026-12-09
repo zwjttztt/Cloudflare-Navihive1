@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v40.2.2**（2026-12-09）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v40.2.3**（2026-12-09）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v40.2.3**：导出内容与编辑器一致——单换行保留为 `<br>`（不再揉成一行），摘要态补不到全文就明确报错、不再导出前 200 字残篇；PDF 的 SVG 容器补回字体/边距并修掉底部裁切。
 - **v40.2.2**：修复「导出 PDF 仍弹打印框」根因——html2canvas 内部 `document.write` 被本站 CSP Trusted Types 拦截；改用 SVG foreignObject 渲染 + jsPDF 分页，失败如实报错、不再回退打印对话框。
 - **v40.2.1**：CI 浏览器审计自愈——runner 新镜像上 Chrome 偶发起不来，`auditEnv` 的 `openBrowser` 改为最多 3 次启动重试（单次轮询 20s），不再靠手动重跑赌运气。
 - **v40.2.0**：「导出 PDF」直接生成并下载 .pdf 文件（html2canvas + jsPDF A4 分页，CJK 零字体配置），失败时回退打印对话框；jspdf/html2canvas 及全部传递依赖走懒块，首屏顺带瘦回 855.9/270.5 KB。
@@ -201,7 +202,7 @@ docker compose up -d --build
 
 ## ✅ 质量与验证
 
-- **全量单测**：4451 pass + 1 skip（node:test + jsdom）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
+- **全量单测**：4457 pass + 1 skip（node:test + jsdom）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
 - **真实账号矩阵**：`npm run e2e` 覆盖 owner / 普通账号 / guest、邀请码一次性、跨账号数据隔离（40 项）
 - **500 站点压力**：`npm run stress -- 500` 验证懒挂载、搜索与横向溢出
 - **浏览器审计**：a11y / 亮暗对比度 / 视觉回归 / 首屏体感 / 边界探测

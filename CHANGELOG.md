@@ -12,6 +12,24 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.2.3（导出内容与编辑器一致：保留逐行换行 + 不导残篇）
+
+- `修复`：用户截图反馈「导出内容不匹配」——笔记里逐行记的账号/链接（单换行）被
+  CommonMark 默认折叠成空格，导出后揉成一行。导出用的 markdown-it 改 `breaks: true`，
+  单换行渲染成 `<br>`，与编辑器所见一致。
+- `修复`：摘要态导出残篇。列表 / 访客态下 `note.content` 只有前 200 字，旧逻辑补全文
+  失败时 `?? note` 继续导出，屏幕上（草稿）是全的、导出却是残的。抽出
+  `resolveExportNote`：草稿已带全文直接用；摘要态必须补全，补不到就抛错，菜单提示
+  「导出失败：笔记正文未加载完整（可能未登录或网络异常），请登录后重试」。
+- `修复`：PDF 的 SVG 容器加 `#nh-pdf-root`，`body, #nh-pdf-root` 共用字体/边距/颜色
+  规则 —— 此前 SVG 里没有 body 元素，导出字体与边距全丢；高度改用
+  `documentElement.scrollHeight`，补上 body 上下 40px margin 造成的底部裁切。
+- `测试`：`tests/noteExportSource.test.ts`（未截断 / 草稿全文 / 补全成功 / 补全失败必须
+  报错）；导出换行保留 `<br>`、SVG 容器带 id 的回归。
+- 验证：全量单测 **4457 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 / a11y /
+  对比度 / strict-idx / brand 全绿；真实 Chrome + 真实 CSP 探针确认 40 段长笔记墨迹
+  铺满 48–1376px（无裁切）。
+
 ## 2026-12-09 · v40.2.2（导出 PDF 不再弹打印框：根因是 CSP Trusted Types）
 
 - `修复`：用户反馈「导出 PDF 还是打印弹窗」。用真实 CSP + 真实产物在 Chrome 复现抓到

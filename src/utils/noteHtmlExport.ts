@@ -29,7 +29,11 @@ function loadExporter(): Promise<import("markdown-it").default> {
             // 结构性不兼容（历史遗留），这里 cast 一下 —— 运行时 md.use 是同一个签名。
             import("markdown-it-footnote"),
         ]).then(([{ default: MarkdownItCtor }, { default: footnote }]) => {
-            const md = new MarkdownItCtor({ html: false, linkify: true, breaks: false });
+            // breaks: true —— 与编辑器所见一致：用户在笔记里逐行记账号/链接（单换行），
+            // CommonMark 默认会把单换行折叠成空格，导出后就揉成一行，与屏幕上的多行不符
+            // （2026-12-09 用户截图反馈）。注意：预览层 markdownToReact 仍是 breaks:false，
+            // 但导出属于「导出我看到的内容」，这里以用户输入行为为准。
+            const md = new MarkdownItCtor({ html: false, linkify: true, breaks: true });
             return md.use(footnote as unknown as Parameters<MarkdownIt["use"]>[0]);
         });
     }
@@ -86,7 +90,9 @@ function wrapHtmlDocument(title: string, body: string): string {
 <meta charset="utf-8">
 <title>${safeTitle}</title>
 <style>
-  body { max-width: 820px; margin: 40px auto; padding: 0 24px;
+  /* 同时认 body（.html 文件）和 #nh-pdf-root（PDF 的 SVG foreignObject 容器）——
+     SVG 里没有 body 元素，只写 body 会把字体/边距/颜色全丢掉，导出与预览长得不一样。 */
+  body, #nh-pdf-root { max-width: 820px; margin: 40px auto; padding: 0 24px;
          font: 16px/1.75 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
          color: #1f2328; }
   h1, h2, h3, h4, h5, h6 { line-height: 1.35; font-weight: 600; margin: 1.2em 0 0.4em; }
@@ -284,11 +290,17 @@ export function buildNoteSvg(doc: Document, width = 820): { svg: string; height:
     const css = Array.from(doc.querySelectorAll("style"))
         .map(style => style.textContent ?? "")
         .join("\n");
-    const height = Math.max(doc.body.scrollHeight, 1);
+    // 高度用 documentElement 兜底：body 有 40px 上下 margin，body.scrollHeight 不含
+    // 自身 margin，只取它会把顶部/底部裁掉（长笔记尤其明显）。
+    const height = Math.max(
+        doc.documentElement?.scrollHeight ?? 0,
+        doc.body.scrollHeight,
+        1
+    );
     const svg =
         `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
         `<foreignObject width="100%" height="100%">` +
-        `<div xmlns="http://www.w3.org/1999/xhtml">` +
+        `<div id="nh-pdf-root" xmlns="http://www.w3.org/1999/xhtml">` +
         `<style>${escapeXml(css)}</style>${markup}</div></foreignObject></svg>`;
     return { svg, height };
 }

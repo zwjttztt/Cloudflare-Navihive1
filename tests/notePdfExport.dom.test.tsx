@@ -186,3 +186,20 @@ test("渲染路径：body 序列化进 SVG foreignObject，绝不依赖 document
     assert.ok(svg.includes("&amp; &lt;tag&gt;"), "CSS 必须做 XML 转义");
     assert.ok(svg.includes("标题 &amp; 链接"), "正文 XML 序列化保留转义");
 });
+
+test("导出渲染：单换行必须保留为 <br>（与编辑器逐行书写一致）", async () => {
+    const { renderNoteHtmlBody } = await import("../src/utils/noteHtmlExport");
+    const html = await renderNoteHtmlBody("webdav阿里云导入.json\n百度网盘导入.json\n\n第二段\n第三行");
+    assert.ok(html.includes("<br"), `单换行必须转成 <br>，实际输出：${html}`);
+    assert.ok(!html.includes("webdav阿里云导入.json\n百度网盘导入.json"), "不得把两行折叠成带换行的同一段");
+});
+
+test("导出渲染：SVG 容器带 #nh-pdf-root，body 样式才能作用到 foreignObject 里", () => {
+    const doc = document.implementation.createHTMLDocument("笔记");
+    doc.head.appendChild(Object.assign(document.createElement("style"), {
+        textContent: "body, #nh-pdf-root { font: 16px/1.75 sans-serif; }",
+    }));
+    doc.body.textContent = "正文";
+    const { svg } = buildNoteSvg(doc);
+    assert.ok(svg.includes('id="nh-pdf-root"'), "容器必须带 id，否则 SVG 里样式全丢");
+});
