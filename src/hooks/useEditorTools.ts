@@ -397,7 +397,9 @@ export function useEditorTools(
 
         let openLine = -1;
         for (let i = Math.min(cursorLine, lines.length - 1); i >= 0; i--) {
-            if (isFence(lines[i])) {
+            // i 在范围内，但严格层要求判空；取出来再判，别用 `!`
+            const line = lines[i];
+            if (line !== undefined && isFence(line)) {
                 openLine = i;
                 break;
             }
@@ -405,7 +407,8 @@ export function useEditorTools(
         let closeLine = -1;
         if (openLine >= 0) {
             for (let i = openLine + 1; i < lines.length; i++) {
-                if (isFence(lines[i])) {
+                const line = lines[i];
+                if (line !== undefined && isFence(line)) {
                     closeLine = i;
                     break;
                 }
@@ -422,7 +425,9 @@ export function useEditorTools(
         if (insideFence) {
             lines[openLine] = "```" + lang;
             next = lines.join("\n");
-            const delta = lines[openLine].length - value.split("\n")[openLine].length;
+            // insideFence 为真时 openLine 必然有效；?? "" 只是类型收窄
+            const delta =
+                (lines[openLine] ?? "").length - (value.split("\n")[openLine] ?? "").length;
             caret = Math.min(pos + delta, next.length);
             caretEnd = Math.min(end + delta, next.length);
         } else {
@@ -512,7 +517,8 @@ export function useEditorTools(
                 insertAtCursor(open, close, "公式");
                 return;
             }
-            const fence = tex ? ["\\[", "\\]"] : ["$$", "$$"];
+            // 各分支单独 as const（不能对三元整体断言）：固定元组，索引访问才不被判 undefined
+            const fence = tex ? (["\\[", "\\]"] as const) : (["$$", "$$"] as const);
             undoableInsert(`formula:${kind}`, value => {
                 const pos = textareaRef.current?.selectionStart ?? value.length;
                 const end = textareaRef.current?.selectionEnd ?? pos;

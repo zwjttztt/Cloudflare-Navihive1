@@ -219,17 +219,18 @@ export const transferImpl: TransferApi = {
             this.db.prepare("SELECT key, value FROM configs"),
         ]);
 
+        // batch 的三份结果逐个 ?. —— 数组元素本身可能缺（严格层要求）
         const configs: Record<string, string> = {};
-        for (const row of (configResult.results || []) as Config[]) {
+        for (const row of (configResult?.results || []) as Config[]) {
             // 管理员凭据永远不进备份文件（WebDAV 凭据这里先取出，稍后由 stripSecretConfigs 剔除）
             if (isAuthConfigKey(row.key)) continue;
             configs[row.key] = row.value;
         }
 
         return {
-            groups: (groupResult.results || []) as Group[],
+            groups: (groupResult?.results || []) as Group[],
             // 库里是密文，导出前解密成明文 JSON（备份文件整体再由 AES-GCM 加密一次）
-            sites: await this.decryptSitePasswords((siteResult.results || []) as Site[]),
+            sites: await this.decryptSitePasswords((siteResult?.results || []) as Site[]),
             configs,
         };
     },
@@ -481,7 +482,9 @@ export const transferImpl: TransferApi = {
                 const chunks = chunkStatements(commit);
                 let written = 0;
                 for (let i = 0; i < chunks.length; i++) {
+                    // i < chunks.length 已判；取出来收窄，batch 需要非空数组
                     const chunk = chunks[i];
+                    if (!chunk) continue;
                     const committed = await this.db.batch(chunk);
                     if (committed.some(result => !result.success)) {
                         throw new Error(

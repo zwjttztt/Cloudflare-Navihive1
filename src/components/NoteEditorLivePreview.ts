@@ -50,14 +50,17 @@ export function splitLiveBlocks(doc: string): LiveBlock[] {
     };
     for (let i = 0; i < lines.length; i++) {
         const text = lines[i];
+        if (text === undefined) continue; // 下标在范围内，严格层要求判空
         const m = /^\s{0,3}(`{3,}|~{3,})/.exec(text);
         if (m) {
-            const mark = m[1];
+            // 第 1 组是围栏记号（至少 3 个字符），取首字符判类型；?? 只是类型收窄
+            const mark = m[1] ?? "";
+            const markChar = mark[0] ?? mark;
             if (fence === null) {
                 flush(i);
                 start = i;
-                fence = mark[0];
-            } else if (mark[0] === fence) {
+                fence = markChar;
+            } else if (markChar === fence) {
                 fence = null;
             }
         }

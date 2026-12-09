@@ -115,8 +115,10 @@ export const authImpl: AuthApi = {
             this.db.prepare("SELECT value FROM configs WHERE key = ?").bind(AUTH_PASSWORD_KEY),
         ]);
 
-        const storedUsername = (userRow.results || [])[0]?.value;
-        const storedPassword = (passRow.results || [])[0]?.value;
+        // batch 返回的数组元素本身也可能是 undefined（D1 的 batch 形状）；
+        // ?. 之后仍然要判，否则严格层会把 userRow 当必存在
+        const storedUsername = (userRow?.results || [])[0]?.value;
+        const storedPassword = (passRow?.results || [])[0]?.value;
 
         // 两个值都在 → 以数据库为准，后续部署不再改动
         if (storedUsername && storedPassword) {

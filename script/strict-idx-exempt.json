@@ -7,18 +7,6 @@
             "due": "2026-12-31"
         },
         {
-            "path": "src/API/methods/accounts.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/API/methods/auth.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
             "path": "src/API/methods/data.ts",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
@@ -37,19 +25,7 @@
             "due": "2026-12-31"
         },
         {
-            "path": "src/API/methods/transfer.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
             "path": "src/API/mock.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/components/NoteEditorLivePreview.ts",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
             "due": "2026-12-31"
@@ -79,12 +55,6 @@
             "due": "2026-12-31"
         },
         {
-            "path": "src/hooks/useEditorTools.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
             "path": "src/utils/aiMeta.ts",
             "reason": "待收敛（分批 #2）",
             "owner": "tbd",
@@ -92,12 +62,6 @@
         },
         {
             "path": "src/utils/htmlToMarkdown.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
-            "path": "src/utils/lazyPrefetch.ts",
             "reason": "待收敛（分批 #2）",
             "owner": "tbd",
             "due": "2027-03-31"

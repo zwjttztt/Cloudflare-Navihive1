@@ -820,6 +820,7 @@ export const accountsImpl: AccountsApi = {
 
             for (let gi = 0; gi < STARTER_GROUPS.length; gi++) {
                 const group = STARTER_GROUPS[gi];
+                if (!group) continue; // 下标在范围内，严格层要求判空
                 const inserted = await this.db
                     .prepare(
                         "INSERT INTO groups (name, order_num, user_id) VALUES (?, ?, ?) RETURNING id"
@@ -831,6 +832,7 @@ export const accountsImpl: AccountsApi = {
 
                 for (let si = 0; si < group.sites.length; si++) {
                     const site = group.sites[si];
+                    if (!site) continue; // 同上
                     statements.push(
                         this.db
                             .prepare(

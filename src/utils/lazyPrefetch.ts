@@ -49,14 +49,17 @@ export function prefetchOnIdle(tasks: PrefetchTask[]): void {
     };
     const schedule = (i: number) => {
         if (i >= tasks.length) return;
+        // i < tasks.length 已判；取出来收窄，回调里不再按下标访问
+        const task = tasks[i];
+        if (!task) return;
         if (typeof w.requestIdleCallback === "function") {
             w.requestIdleCallback(() => {
-                prefetchChunk(tasks[i][0], tasks[i][1]);
+                prefetchChunk(task[0], task[1]);
                 schedule(i + 1);
             }, { timeout: 3000 });
         } else {
             window.setTimeout(() => {
-                prefetchChunk(tasks[i][0], tasks[i][1]);
+                prefetchChunk(task[0], task[1]);
                 schedule(i + 1);
             }, 600 * (i + 1));
         }

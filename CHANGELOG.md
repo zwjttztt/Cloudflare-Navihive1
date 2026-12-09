@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.7.0（R-14 分批 #4：严格下标豁免 30 → 24 个文件）
+
+- `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **6 个文件**，累计 62 → **24** 条
+  （基线上限 25），严格层报错 322 → **294 处**。依旧零 `!` 断言。
+- 覆盖：`API`（auth 的 batch 元素、transfer 的三份 results 与分批 chunk、accounts 的
+  种子分组/站点）、`utils/lazyPrefetch`（空闲任务元组）、`useEditorTools`（围栏行判定与
+  公式定界符元组）、`NoteEditorLivePreview`（逐行取 text、围栏记号首字符）。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  真实拖拽 20 轮 / 视觉回归 27/27 / a11y / 对比度 / strict-idx / check:api 全绿。
+
 ## 2026-12-09 · v40.6.0（R-14 分批 #3：严格下标豁免 43 → 30 个文件）
 
 - `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **13 个文件**，累计 62 → **30**
