@@ -69,11 +69,14 @@ export function extractOutline(source: string, maxLevel = 6): OutlineItem[] {
     let offset = 0;
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
+        if (line === undefined) continue; // 下标在范围内，严格层要求判空
         // 围栏行后面允许跟语言标注（```bash / ~~~js），正则不能要求行尾紧跟
         const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
         if (fenceMatch) {
-            const mark = fenceMatch[1][0];
-            const len = fenceMatch[1].length;
+            // 第 1 组是围栏记号（至少 3 个字符），取首字符判类型
+            const fenceRaw = fenceMatch[1] ?? "";
+            const mark = fenceRaw[0] ?? "";
+            const len = fenceRaw.length;
             if (fence === null) fence = { mark, len };
             else if (mark === fence.mark && len >= fence.len) fence = null;
         }
@@ -84,8 +87,8 @@ export function extractOutline(source: string, maxLevel = 6): OutlineItem[] {
             // 大纲里一片平级，缩进也跟着全错。
             const m = /^(\s{0,3})(#{1,6})(\s+|$)(.*)$/.exec(line);
             if (m) {
-                const level = m[2].length;
-                const text = plainTitle(m[4].replace(/\s+#+\s*$/, ""));
+                const level = (m[2] ?? "").length;
+                const text = plainTitle((m[4] ?? "").replace(/\s+#+\s*$/, ""));
                 if (level <= maxLevel && text) {
                     out.push({ level, text, offset, line: i });
                 }

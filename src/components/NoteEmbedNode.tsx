@@ -122,11 +122,16 @@ export function sliceBlock(source: string, blockId: string): string {
 
     // 往上吃掉连续的引用 / 列表前缀行（它们是同一个块的一部分）
     let start = idx;
-    while (start > 0 && /^(\s*(?:>\s*)?(?:[-*+]\s+|\d+\.\s+))/.test(lines[start - 1])) start--;
+    // 严格层要求判空：start > 0 时下标有效，?？ 只是收窄
+    while (start > 0 && /^(\s*(?:>\s*)?(?:[-*+]\s+|\d+\.\s+))/.test(lines[start - 1] ?? "")) start--;
 
     // 往下吃到空行 / 下一个块 ID 行为止
     let end = idx;
-    while (end + 1 < lines.length && lines[end + 1].trim() && !/\s\^[A-Za-z][\w-]{0,63}\s*$/.test(lines[end + 1])) {
+    while (
+        end + 1 < lines.length &&
+        (lines[end + 1] ?? "").trim() &&
+        !/\s\^[A-Za-z][\w-]{0,63}\s*$/.test(lines[end + 1] ?? "")
+    ) {
         end++;
     }
     // 行尾的 ` ^id` 本身不显示
@@ -154,9 +159,9 @@ export function sliceHeading(source: string, headingText: string): string {
     let level = 0;
     let idx = -1;
     for (let i = 0; i < lines.length; i++) {
-        const m = /^(#{1,6})\s+(.+?)\s*$/.exec(lines[i]);
-        if (m && m[2].toLowerCase() === key) {
-            level = m[1].length;
+        const m = /^(#{1,6})\s+(.+?)\s*$/.exec(lines[i] ?? "");
+        if (m && (m[2] ?? "").toLowerCase() === key) {
+            level = (m[1] ?? "").length;
             idx = i;
             break;
         }
@@ -164,8 +169,8 @@ export function sliceHeading(source: string, headingText: string): string {
     if (idx < 0) return source;
     let end = lines.length;
     for (let i = idx + 1; i < lines.length; i++) {
-        const m = /^(#{1,6})\s/.exec(lines[i]);
-        if (m && m[1].length <= level) {
+        const m = /^(#{1,6})\s/.exec(lines[i] ?? "");
+        if (m && (m[1] ?? "").length <= level) {
             end = i;
             break;
         }

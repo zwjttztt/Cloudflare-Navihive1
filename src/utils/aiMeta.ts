@@ -265,8 +265,9 @@ export function cosineSimilarity(a: readonly number[], b: readonly number[]): nu
     let na = 0;
     let nb = 0;
     for (let i = 0; i < a.length; i++) {
-        const x = a[i];
-        const y = b[i];
+        // 越界当 NaN（而不是 0）：保持「长度对不上就返回 0」的原语义
+        const x = a[i] ?? Number.NaN;
+        const y = b[i] ?? Number.NaN;
         if (!Number.isFinite(x) || !Number.isFinite(y)) return 0;
         dot += x * y;
         na += x * x;

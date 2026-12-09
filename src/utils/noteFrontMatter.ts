@@ -34,9 +34,10 @@ const FENCE = /^---[ \t]*$/;
 function parseEntry(line: string): FrontMatterEntry | null {
     const m = /^([^\s:#][^:#]*):[ \t]*(.*)$/.exec(line);
     if (!m) return null;
-    const key = m[1].trim();
+    // 两个分组都可能为空串，但不会是 undefined（正则已保证存在）
+    const key = (m[1] ?? "").trim();
     if (!key) return null;
-    const raw = m[2].trim();
+    const raw = (m[2] ?? "").trim();
     // 行内数组：[a, b, c]（允许空数组）
     if (raw.startsWith("[") && raw.endsWith("]")) {
         const list = raw
@@ -50,7 +51,7 @@ function parseEntry(line: string): FrontMatterEntry | null {
     // ⚠️ 必须先剥掉引号再砍：`url: "a # b"` 里的 `#` 在引号内，
     // 直接按 ` #` 找位置会把值砍成 `"a` —— 引号被劈开，剩下后半截还成了新行。
     const quoted = /^(["'])(.*)\1$/.exec(raw);
-    if (quoted) return { key, value: quoted[2] };
+    if (quoted) return { key, value: quoted[2] ?? "" };
     const hash = raw.indexOf(" #");
     const value = hash > 0 ? raw.slice(0, hash).trim() : raw;
     return { key, value };
@@ -74,7 +75,7 @@ export function splitFrontMatter(source: string): FrontMatter {
 
     let end = -1;
     for (let i = 1; i < lines.length; i++) {
-        if (FENCE.test(lines[i])) {
+        if (FENCE.test(lines[i] ?? "")) {
             end = i;
             break;
         }
@@ -85,7 +86,7 @@ export function splitFrontMatter(source: string): FrontMatter {
     const entries: FrontMatterEntry[] = [];
     for (let i = 1; i < end; i++) {
         const line = lines[i];
-        if (!line.trim()) continue;
+        if (line === undefined || !line.trim()) continue;
         const entry = parseEntry(line);
         // 不合式的行存在 → 整块都不是 front matter，退回当正文
         if (!entry) return passthrough(source, 0);

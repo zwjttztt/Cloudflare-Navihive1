@@ -13,12 +13,6 @@
             "due": "2026-12-31"
         },
         {
-            "path": "src/API/methods/notes/notesBackup.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
             "path": "src/API/methods/notes/notesNote.ts",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
@@ -26,12 +20,6 @@
         },
         {
             "path": "src/API/mock.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/components/NoteEmbedNode.tsx",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
             "due": "2026-12-31"
@@ -53,12 +41,6 @@
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
             "due": "2026-12-31"
-        },
-        {
-            "path": "src/utils/aiMeta.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
         },
         {
             "path": "src/utils/htmlToMarkdown.ts",
@@ -91,31 +73,7 @@
             "due": "2027-03-31"
         },
         {
-            "path": "src/utils/noteBlocks.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
             "path": "src/utils/noteDiff.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
-            "path": "src/utils/noteFrontMatter.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
-            "path": "src/utils/noteOutline.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
-            "path": "src/utils/passwordGenerator.ts",
             "reason": "待收敛（分批 #3）",
             "owner": "tbd",
             "due": "2027-06-30"
@@ -134,12 +92,6 @@
         },
         {
             "path": "src/utils/zip.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
-            "path": "worker/util.ts",
             "reason": "待收敛（分批 #3）",
             "owner": "tbd",
             "due": "2027-06-30"

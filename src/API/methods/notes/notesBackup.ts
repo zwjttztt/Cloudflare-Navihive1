@@ -593,10 +593,11 @@ export const backupMethods: Pick<NotesApi,
                     let resolved: number | null = null;
                     const urlHits = byUrl.get(canonicalUrl(ref.url));
                     if (urlHits && urlHits.length === 1) {
-                        resolved = urlHits[0];
+                        // length === 1 时必然有值；?? null 只是类型收窄
+                        resolved = urlHits[0] ?? null;
                     } else {
                         const nameHits = byName.get((ref.name || "").trim());
-                        if (nameHits && nameHits.length === 1) resolved = nameHits[0];
+                        if (nameHits && nameHits.length === 1) resolved = nameHits[0] ?? null;
                     }
                     siteResolve.set(ref.id, resolved);
                 }
@@ -769,6 +770,7 @@ export const backupMethods: Pick<NotesApi,
             let committedUnits = 0;
             for (let bi = 0; bi < batches.length; bi += 1) {
                 const batch = batches[bi];
+                if (!batch) continue; // bi < batches.length，这里是类型收窄
                 try {
                     // 空语句批（全是 skipped，例如备份导出后原样喂回）不调 db.batch([])，
                     // 直接视为「提交成功」把 skipped 计入 —— 它本来就没有 IO 会失败。

@@ -12,6 +12,19 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.8.0（R-14 分批 #5：严格下标豁免 24 → 16 个文件）
+
+- `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **8 个文件**，累计 62 → **16** 条
+  （基线上限 17），严格层报错 294 → **239 处**。零 `!` 断言。
+- 覆盖：`aiMeta`（向量越界当 NaN，保持「长度不符返回 0」语义）、`noteBlocks`
+  （块 ID / 隐藏注释 / 容器开行）、`noteFrontMatter`（键值分组、围栏行）、
+  `worker/util`（IPv6 末组与 mapped/NAT64 判定改为定长元组）、`notesBackup`
+  （链接解析命中项、导入分批）、`noteOutline`（围栏记号、标题分组）、
+  `passwordGenerator`（随机数、字符池、洗牌、强度标签）、`NoteEmbedNode`
+  （块/标题裁剪的逐行访问）。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  真实拖拽 20 轮 / 视觉回归 27/27 / a11y / 对比度 / strict-idx / check:api 全绿。
+
 ## 2026-12-09 · v40.7.0（R-14 分批 #4：严格下标豁免 30 → 24 个文件）
 
 - `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **6 个文件**，累计 62 → **24** 条

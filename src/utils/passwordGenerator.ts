@@ -38,7 +38,7 @@ export interface GenerateOptions {
 function randomUint32(): number {
     const a = new Uint32Array(1);
     crypto.getRandomValues(a);
-    return a[0];
+    return a[0] ?? 0;
 }
 
 /**
@@ -85,15 +85,21 @@ export function generatePassword(opts: GenerateOptions = {}): string {
     // 先保证每个池来一个（不超过目标长度）
     const guaranteed = Math.min(pools.length, length);
     for (let i = 0; i < guaranteed; i++) {
-        out.push(pools[i][randomIndex(pools[i].length)]);
+        // guaranteed 已按 pools.length 截断；取出来收窄，?? "" 只是兜底
+        const pool = pools[i];
+        if (!pool) continue;
+        out.push(pool[randomIndex(pool.length)] ?? "");
     }
     while (out.length < length) {
-        out.push(alphabet[randomIndex(alphabet.length)]);
+        out.push(alphabet[randomIndex(alphabet.length)] ?? "");
     }
     for (let i = out.length - 1; i > 0; i--) {
         const j = randomIndex(i + 1);
         const tmp = out[i];
-        out[i] = out[j];
+        const other = out[j];
+        // i/j 都在 out 范围内；判空只是类型收窄，缺了就不交换
+        if (tmp === undefined || other === undefined) continue;
+        out[i] = other;
         out[j] = tmp;
     }
     return out.join("");
@@ -168,7 +174,8 @@ export function passwordStrength(pw: string): StrengthResult {
     if (value.length < 6) score = 0;
 
     const labels: StrengthLabel[] = ["很弱", "弱", "中", "强", "很强"];
-    return { score, label: labels[score], entropyBits: Math.round(entropyBits), warnings };
+    // score 已被 clamp 在 0..4；?? 最弱那档只是类型收窄
+    return { score, label: labels[score] ?? "很弱", entropyBits: Math.round(entropyBits), warnings };
 }
 
 /** 是否存在长度 ≥ 4 的连续升/降序字符序列（按 charCode 相邻判断） */

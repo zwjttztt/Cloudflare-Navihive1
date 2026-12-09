@@ -37,14 +37,14 @@ export type ContainerKind = (typeof CONTAINER_KINDS)[number];
 /** 解析 `^abc`：命中返回 id，否则 null（不是每个段落都有块 ID） */
 export function parseBlockId(trailing: string): string | null {
     const m = BLOCK_ID_RE.exec(trailing);
-    return m ? m[1] : null;
+    return m?.[1] ?? null;
 }
 
 /** 掐掉行尾的 ` ^id`，剩下的才是正文（没 ID 就原样返回） */
 export function stripBlockId(text: string): { text: string; blockId: string | null } {
     const m = BLOCK_ID_RE.exec(text);
     if (!m) return { text, blockId: null };
-    return { text: text.slice(0, m.index), blockId: m[1] };
+    return { text: text.slice(0, m.index), blockId: m[1] ?? null };
 }
 
 /**
@@ -102,16 +102,18 @@ export function parseHiddenComment(src: string, start: number): { text: string; 
     if (src[start] !== "%" || src[start + 1] !== "%") return null;
     const rest = src.slice(start);
     const m = HIDDEN_COMMENT_RE.exec(rest);
-    return m ? { text: m[1], length: m[0].length } : null;
+    if (!m) return null;
+    // 第 1 组是注释正文；可能为空串，但不会是 undefined（正则已保证存在）
+    return { text: m[1] ?? "", length: m[0].length };
 }
 
 /** 容器开行：`:::tabs` → { kind: "tabs", arg: "" } */
 export function parseContainerOpen(line: string): { kind: ContainerKind; arg: string } | null {
     const m = CONTAINER_OPEN_RE.exec(line.trim());
     if (!m) return null;
-    const kind = m[1].toLowerCase();
+    const kind = (m[1] ?? "").toLowerCase();
     if (!(CONTAINER_KINDS as readonly string[]).includes(kind)) return null;
-    return { kind: kind as ContainerKind, arg: m[2].trim() };
+    return { kind: kind as ContainerKind, arg: (m[2] ?? "").trim() };
 }
 
 export function isContainerClose(line: string): boolean {
@@ -149,7 +151,7 @@ export function parseTabPages(body: string, fallbackTitle = ""): TabPage[] {
         const m = TAB_HEAD_RE.exec(raw.trim());
         if (m) {
             flush();
-            title = m[1];
+            title = m[1] ?? "";
             explicit = true;
             buf = [];
             continue;

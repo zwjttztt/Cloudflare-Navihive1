@@ -240,7 +240,8 @@ function canonicalizeIpv6(input: string): string | null {
     const right = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
 
     // 末尾那个 16 位组可能是 IPv4（::ffff:127.0.0.1 这种），折算成两个 16 位组
-    if (right.length > 0 && right[right.length - 1].includes(".")) {
+    const rightTail = right[right.length - 1];
+    if (right.length > 0 && rightTail !== undefined && rightTail.includes(".")) {
         const v4 = right.pop() as string;
         const octets = v4.split(".");
         if (octets.length !== 4) return null;
@@ -251,8 +252,9 @@ function canonicalizeIpv6(input: string): string | null {
             if (n > 255) return null;
             nums.push(n);
         }
-        right.push((((nums[0] << 8) | nums[1]) & 0xffff).toString(16));
-        right.push((((nums[2] << 8) | nums[3]) & 0xffff).toString(16));
+        // octets.length === 4 已判；?? 0 只是类型收窄
+        right.push(((((nums[0] ?? 0) << 8) | (nums[1] ?? 0)) & 0xffff).toString(16));
+        right.push(((((nums[2] ?? 0) << 8) | (nums[3] ?? 0)) & 0xffff).toString(16));
     }
 
     const words: number[] = [];
@@ -277,11 +279,14 @@ function canonicalizeIpv6(input: string): string | null {
     // 嵌着 IPv4 的两种前缀，还原成 `::ffff:a.b.c.d` 让下面现成的 IPv4 正则照旧命中：
     //   · IPv4-mapped ::ffff:0:0/96（常见写法写成 ::ffff:7f00:1 也能认出来）
     //   · NAT64 64:ff9b::/96
-    const isMapped =
-        all[0] === 0 && all[1] === 0 && all[2] === 0 && all[3] === 0 && all[4] === 0 && all[5] === 0xffff;
-    const isNat64 =
-        all[0] === 0x64 && all[1] === 0xff9b && all[2] === 0 && all[3] === 0 && all[4] === 0 && all[5] === 0;
-    if (isMapped || isNat64) return `::ffff:${v4FromWords(all[6], all[7])}`;
+    // 长度已由上面保证为 8；解构成定长元组，后面按下标访问就不会被判 undefined
+    const [w0, w1, w2, w3, w4, w5, w6, w7] = [
+        all[0] ?? 0, all[1] ?? 0, all[2] ?? 0, all[3] ?? 0,
+        all[4] ?? 0, all[5] ?? 0, all[6] ?? 0, all[7] ?? 0,
+    ] as const;
+    const isMapped = w0 === 0 && w1 === 0 && w2 === 0 && w3 === 0 && w4 === 0 && w5 === 0xffff;
+    const isNat64 = w0 === 0x64 && w1 === 0xff9b && w2 === 0 && w3 === 0 && w4 === 0 && w5 === 0;
+    if (isMapped || isNat64) return `::ffff:${v4FromWords(w6, w7)}`;
     return compressIpv6(all);
 }
 
