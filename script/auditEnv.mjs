@@ -613,6 +613,12 @@ export async function pickCdpPort(preferred, span = 40) {
  * 返回 { evaluate, done }：done(code) 会收掉浏览器并退出进程。
  *
  * ⚠️ cdpPort 现在只是**起点**：真正用哪个由 pickCdpPort 决定（见上面的说明）。
+ *
+ * ⚠️ 2026-12-09 加启动重试：GitHub runner 换 ubuntu-26.04 镜像（20261129.15.1）后，
+ * Chrome 偶发起不来（dbus 报错刷屏、调试端口 12 秒内不就绪），CI 上「真实拖拽回归 /
+ * 可访问性审计」连续随机挂 —— 同一个 commit 重跑又能过，纯属环境抖动。
+ * 与其每次推送赌重跑，不如在启动这里自愈：最多起 3 次，每次轮询 20 秒，
+ * 前一次失败的进程杀掉、端口重挑后再来。
  */
 export async function openBrowser({ cdpPort, windowSize = "1440,950", hideScrollbars = true }) {
     const chrome = findChrome();
@@ -620,52 +626,70 @@ export async function openBrowser({ cdpPort, windowSize = "1440,950", hideScroll
         console.error("没找到 Chrome，可用 CHROME_PATH 指定");
         process.exit(1);
     }
-    // 真正用哪个端口由这里决定：传进来那个只是起点（见 pickCdpPort 的说明）
-    const listenPort = await pickCdpPort(cdpPort);
-    if (listenPort !== cdpPort) {
-        console.log(`[audit] 调试端口 ${cdpPort} 被占用，改用 ${listenPort}`);
-    }
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cdp-audit-"));
-    // ⚠️ 这两条是照抄 ci-smoke 的：CI 容器里多半是 root，没有 --no-sandbox
-    // Chrome 根本起不来；/dev/shm 太小会让渲染进程随机崩。
-    const proc = spawn(
-        chrome,
-        [
-            "--headless=new",
-            `--remote-debugging-port=${listenPort}`,
-            `--user-data-dir=${profile}`,
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-gpu",
-            ...(hideScrollbars ? ["--hide-scrollbars"] : ["--disable-features=OverlayScrollbar"]),
-            "--no-sandbox",
-            "--disable-dev-shm-usage",
-            `--window-size=${windowSize}`,
-            "about:blank",
-        ],
-        // stderr 不能丢：Chrome 自己为什么起不来只写在这儿，丢了就只剩一句
-        // 「连不上调试端口」，排查时什么都看不到（ci-smoke 2026-10-08 撞过）
-        { stdio: ["ignore", "ignore", "pipe"] }
-    );
-    let chromeErr = "";
-    proc.stderr?.on("data", d => {
-        chromeErr += d.toString();
-    });
-
+    const MAX_ATTEMPTS = 3;
+    const POLL_ROUNDS = 66; // 66 × 300ms ≈ 20s / 次
+    let proc = null;
     let target = null;
-    for (let i = 0; i < 40 && !target; i++) {
-        await sleep(300);
-        try {
-            const list = await (await fetch(`http://127.0.0.1:${listenPort}/json/list`)).json();
-            target = list.find(t => t.type === "page");
-        } catch {
-            // 还没起来
+    let chromeErrAll = "";
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS && !target; attempt++) {
+        // 真正用哪个端口由这里决定：传进来那个只是起点（见 pickCdpPort 的说明）。
+        // 每次尝试重挑：上一次失败的进程刚被杀，旧端口可能还在 TIME_WAIT。
+        const listenPort = await pickCdpPort(cdpPort);
+        if (listenPort !== cdpPort) {
+            console.log(`[audit] 调试端口 ${cdpPort} 被占用，改用 ${listenPort}`);
+        }
+        // ⚠️ 这两条是照抄 ci-smoke 的：CI 容器里多半是 root，没有 --no-sandbox
+        // Chrome 根本起不来；/dev/shm 太小会让渲染进程随机崩。
+        proc = spawn(
+            chrome,
+            [
+                "--headless=new",
+                `--remote-debugging-port=${listenPort}`,
+                `--user-data-dir=${profile}`,
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-gpu",
+                ...(hideScrollbars ? ["--hide-scrollbars"] : ["--disable-features=OverlayScrollbar"]),
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                `--window-size=${windowSize}`,
+                "about:blank",
+            ],
+            // stderr 不能丢：Chrome 自己为什么起不来只写在这儿，丢了就只剩一句
+            // 「连不上调试端口」，排查时什么都看不到（ci-smoke 2026-10-08 撞过）
+            { stdio: ["ignore", "ignore", "pipe"] }
+        );
+        let chromeErr = "";
+        proc.stderr?.on("data", d => {
+            chromeErr += d.toString();
+            chromeErrAll += d.toString();
+        });
+
+        for (let i = 0; i < POLL_ROUNDS && !target; i++) {
+            await sleep(300);
+            try {
+                const list = await (await fetch(`http://127.0.0.1:${listenPort}/json/list`)).json();
+                target = list.find(t => t.type === "page");
+            } catch {
+                // 还没起来
+            }
+        }
+        if (!target) {
+            proc.kill();
+            if (attempt < MAX_ATTEMPTS) {
+                console.warn(
+                    `[audit] Chrome 第 ${attempt} 次启动没开出调试端口（20s），重试…\n` +
+                        chromeErr.slice(-600)
+                );
+                // 给系统一点时间回收子进程/端口，再来一次
+                await sleep(1500);
+            }
         }
     }
     if (!target) {
-        proc.kill();
         throw new Error(
-            `连不上 Chrome 的调试端口（${chrome}）\nChrome stderr:\n${chromeErr.slice(-1500)}`
+            `连不上 Chrome 的调试端口（${chrome}，重试 ${MAX_ATTEMPTS} 次）\nChrome stderr:\n${chromeErrAll.slice(-1500)}`
         );
     }
 
