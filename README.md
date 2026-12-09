@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v40.2.0**（2026-12-08）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v40.2.1**（2026-12-09）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v40.2.1**：CI 浏览器审计自愈——runner 新镜像上 Chrome 偶发起不来，`auditEnv` 的 `openBrowser` 改为最多 3 次启动重试（单次轮询 20s），不再靠手动重跑赌运气。
 - **v40.2.0**：「导出 PDF」直接生成并下载 .pdf 文件（html2canvas + jsPDF A4 分页，CJK 零字体配置），失败时回退打印对话框；jspdf/html2canvas 及全部传递依赖走懒块，首屏顺带瘦回 855.9/270.5 KB。
 - **v40.1.1**：修复「笔记导出 PDF 没反应」——先挂 iframe load 监听再赋 blob src，CSP `frame-src` 放行 `blob:`，并补超时/错误提示。
 - **v40.1.0**：站点密码改为按需取——bootstrap / 列表只回 `hasPassword`，复制密码或打开设置时才走 `GET /api/sites/secret/{id}`；设置弹窗在密码取回前保存不会用空串覆盖原密码。
