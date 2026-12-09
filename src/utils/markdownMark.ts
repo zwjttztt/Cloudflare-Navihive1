@@ -36,7 +36,7 @@ export function markInline(state: StateInline, silent: boolean): boolean {
         if (ch === "\n") break; // 行内高亮不跨行
         if (ch === "=" && state.src[pos + 1] === "=") {
             // 闭合的 `==` 前面不能是空白（`a== b==` 不认）
-            if (!/\s/.test(state.src[pos - 1])) end = pos;
+            if (!/\s/.test(state.src[pos - 1] ?? "")) end = pos;
             break;
         }
         pos++;

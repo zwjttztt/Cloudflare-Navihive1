@@ -525,6 +525,7 @@ export function FolderTagSection({
                                       const spec =
                                           FOLDER_ICONS.find(i => i.key === (item.icon || "")) ??
                                           FOLDER_ICONS[0];
+                                      if (!spec) return undefined; // 常量表非空，这里是类型收窄
                                       const Icon = spec.icon;
                                       return <Icon fontSize='inherit' sx={{ fontSize: 14 }} />;
                                   })()

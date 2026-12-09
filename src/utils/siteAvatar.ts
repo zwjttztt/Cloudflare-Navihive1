@@ -7,7 +7,8 @@ export interface AvatarTone {
     soft: string;
 }
 
-export const AVATAR_TONES: AvatarTone[] = [
+// 非空元组类型：toneForName 的「取模后兜底 AVATAR_TONES[0]」才不会被判成 undefined
+export const AVATAR_TONES: readonly [AvatarTone, ...AvatarTone[]] = [
     { strong: "#1565C0", soft: "#90CAF9" },
     { strong: "#6A1B9A", soft: "#CE93D8" },
     { strong: "#00695C", soft: "#80CBC4" },
@@ -24,5 +25,6 @@ export function toneForName(name: string): AvatarTone {
     for (let i = 0; i < str.length; i++) {
         hash = (hash * 31 + str.charCodeAt(i)) | 0;
     }
-    return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+    // 取模后必然命中；?? AVATAR_TONES[0] 只是让 noUncheckedIndexedAccess 满意
+    return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length] ?? AVATAR_TONES[0];
 }

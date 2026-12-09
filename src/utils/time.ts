@@ -33,7 +33,7 @@ export const recentVisitCount = (
     for (const key of keys) {
         const [y, m, d] = key.split("-").map(Number);
         if (!y || !m || !d) continue;
-        if (new Date(y, m - 1, d).getTime() >= from) total += days[key];
+        if (new Date(y, m - 1, d).getTime() >= from) total += days[key] ?? 0;
     }
     return total;
 };

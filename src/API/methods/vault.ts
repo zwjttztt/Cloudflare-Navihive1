@@ -118,7 +118,8 @@ export const vaultImpl: VaultApi = {
                     )
                     .bind(...this.scopeParams([input.ciphertext, input.iv, input.site_id ?? null, input.id]))
                     .all<VaultEntryRecord>();
-                if (row.results?.length) return row.results[0];
+                const updated = row.results?.[0];
+                if (updated) return updated;
                 throw new Error("保险库条目不存在或不属于当前账号");
             }
             const row = await this.db
@@ -129,8 +130,9 @@ export const vaultImpl: VaultApi = {
                 )
                 .bind(this.currentUserId, input.ciphertext, input.iv, input.site_id ?? null)
                 .all<VaultEntryRecord>();
-            if (!row.results?.length) throw new Error("保存保险库条目失败");
-            return row.results[0];
+            const created = row.results?.[0];
+            if (!created) throw new Error("保存保险库条目失败");
+            return created;
         });
     },
 

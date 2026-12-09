@@ -1,12 +1,13 @@
 // src/utils/groupColor.ts
 // 分组自动配色：按分组 id 稳定地映射到一组色相上，让分组之间一眼能分开。
 // 用哈希而不是「按序号取色」是因为分组会被删除、重排，序号一变颜色就跟着跳。
-const HUES = [4, 24, 42, 96, 142, 172, 199, 232, 262, 320];
+const HUES = [4, 24, 42, 96, 142, 172, 199, 232, 262, 320] as const;
 
 function hueOf(id: number): number {
     // 分组 id 可能为负（本地虚拟分组），取绝对值保证落在数组范围内
     const n = Math.abs(Math.trunc(id)) || 0;
-    return HUES[n % HUES.length];
+    // 取模后必然命中；?? HUES[0] 只是让 noUncheckedIndexedAccess 满意
+    return HUES[n % HUES.length] ?? HUES[0];
 }
 
 /** HSL → RGB（0~255），只用来算相对亮度 */

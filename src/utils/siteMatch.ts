@@ -46,7 +46,7 @@ export function siteUrlKey(url: string): string {
         s = `${u.hostname}${u.pathname}`;
     } catch {
         // 解析不了（写了奇怪的字符）就退回字符串处理，不因此判成「不相关」
-        s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split(/[?#]/)[0];
+        s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split(/[?#]/)[0] ?? "";
     }
     return s.replace(/^www\./i, "").replace(/\/+$/, "").toLowerCase();
 }

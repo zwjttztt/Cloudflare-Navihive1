@@ -286,7 +286,9 @@ export function useSiteSearch({
         if (renderGroups.length === 0) return [] as Site[];
         const picked =
             activeGroupId != null ? renderGroups.find(g => g.id === activeGroupId) : undefined;
-        return (picked ?? renderGroups[0]).sites;
+        // length === 0 已在上面返回；这里再收窄一次，别用 `!`
+        const group = picked ?? renderGroups[0];
+        return group ? group.sites : ([] as Site[]);
     }, [renderGroups, activeGroupId]);
 
     // 卡片很多时整体关掉入场动画：几百张同时跑 transform 动画，

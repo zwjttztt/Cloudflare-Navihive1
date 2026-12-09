@@ -47,8 +47,12 @@ export function useTagOpsActions({
                 label: "撤销",
                 onClick: () => {
                     applyTagOps(before);
+                    // from[0] 是被合并前的标签名；缺失时保持原样（不把 to 替换成 undefined）
+                    const original = moved.from[0];
                     setActiveTags(prev =>
-                        Array.from(new Set(prev.map(t => (t === moved.to ? moved.from[0] : t))))
+                        Array.from(
+                            new Set(prev.map(t => (t === moved.to && original ? original : t)))
+                        )
                     );
                     notify("已撤销", "success");
                 },

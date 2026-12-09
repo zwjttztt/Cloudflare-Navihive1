@@ -12,6 +12,23 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.5.0（R-14 分批 #2：严格下标豁免 62 → 43 个文件）
+
+- `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **19 个文件**，豁免清单 62 → **43**
+  条（基线上限同步下调到 44），严格层报错 362 → **350 处**。全部改法是「局部变量
+  收窄 + 早退」，**没有用 `!` 断言**——那等于关掉检查还留个会崩的运行时代码。
+- 覆盖：`utils`（bulkOps / groupColor / markdownMark / recoveryKey / siteAvatar /
+  siteMatch / tagTree / time / linkHealth）、`API`（notesFolder / notesTag / vault
+  的 `results[0]`）、组件（NoteEditor 附件正则组、NoteVersionHistoryDialog 版本列表、
+  sidebarSection 图标表）、hooks（useGroupActions / useSiteIcon / useSiteSearch /
+  useTagOpsActions）。
+- `工程`：`siteAvatar` 的调色板改成非空元组类型（`readonly [AvatarTone, ...]`），
+  取模后的兜底才不会被判成 undefined；README 的测试计数同步。
+- 说明：机械跳档按 21 个文件判成 major，但本次无任何破坏性变更，语义上属 minor，
+  版本号人工定为 v40.5.0（提交信息里注明）。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  视觉回归 27/27 / a11y / 对比度 / strict-idx / check:api 全绿。
+
 ## 2026-12-09 · v40.4.0（R-15：API 契约从路由源码生成，CI 校验不漂移）
 
 - `新增`：`docs/openapi.json`（OpenAPI 3.1，**87 个 path 模板 / 185 个 method+path**）

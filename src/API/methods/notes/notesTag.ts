@@ -47,10 +47,12 @@ export const tagMethods: Pick<NotesApi,
                     draft.color ?? null
                 )
                 .all<NoteTag>();
-            if (!result.results || result.results.length === 0) {
+            // 同 createFolder：局部变量收窄，不用 `!`
+            const created = result.results?.[0];
+            if (!created) {
                 throw new Error("创建标签失败");
             }
-            return result.results[0];
+            return created;
         });
     },
 

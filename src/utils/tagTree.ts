@@ -55,7 +55,8 @@ export function tagParent(tag: string): string | null {
 /** 末段（界面上子标签只显示这一截，否则一排全是「工作/…」前缀） */
 export function tagLeaf(tag: string): string {
     const segs = splitTagPath(tag);
-    return segs.length > 0 ? segs[segs.length - 1] : "";
+    // splitTagPath 在 length > 0 时末段必然存在；?? 是给 noUncheckedIndexedAccess 的兜底
+    return segs[segs.length - 1] ?? "";
 }
 
 /** 这一批标签里有没有层级（决定界面要不要按树排版） */

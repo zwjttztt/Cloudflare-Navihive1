@@ -31,31 +31,13 @@
             "due": "2026-12-31"
         },
         {
-            "path": "src/API/methods/notes/notesFolder.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
             "path": "src/API/methods/notes/notesNote.ts",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
             "due": "2026-12-31"
         },
         {
-            "path": "src/API/methods/notes/notesTag.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
             "path": "src/API/methods/transfer.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/API/methods/vault.ts",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
             "due": "2026-12-31"
@@ -68,12 +50,6 @@
         },
         {
             "path": "src/App.tsx",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/components/NoteEditor.tsx",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
             "due": "2026-12-31"
@@ -97,12 +73,6 @@
             "due": "2026-12-31"
         },
         {
-            "path": "src/components/NoteVersionHistoryDialog.tsx",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
             "path": "src/components/VersionUpgradeSection.tsx",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
@@ -110,12 +80,6 @@
         },
         {
             "path": "src/components/notes/importNotesFile.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/components/notes/sidebarSection.tsx",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
             "due": "2026-12-31"
@@ -133,43 +97,13 @@
             "due": "2027-03-31"
         },
         {
-            "path": "src/hooks/useGroupActions.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
-            "path": "src/hooks/useSiteIcon.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
-            "path": "src/hooks/useSiteSearch.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
             "path": "src/hooks/useSortController.ts",
             "reason": "待收敛（分批 #2）",
             "owner": "tbd",
             "due": "2027-03-31"
         },
         {
-            "path": "src/hooks/useTagOpsActions.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
             "path": "src/utils/aiMeta.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
-            "path": "src/utils/bulkOps.ts",
             "reason": "待收敛（分批 #2）",
             "owner": "tbd",
             "due": "2027-03-31"
@@ -187,12 +121,6 @@
             "due": "2027-03-31"
         },
         {
-            "path": "src/utils/groupColor.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
             "path": "src/utils/htmlToMarkdown.ts",
             "reason": "待收敛（分批 #2）",
             "owner": "tbd",
@@ -205,19 +133,7 @@
             "due": "2027-03-31"
         },
         {
-            "path": "src/utils/linkHealth.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
             "path": "src/utils/markdownCallout.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
-            "path": "src/utils/markdownMark.ts",
             "reason": "待收敛（分批 #2）",
             "owner": "tbd",
             "due": "2027-03-31"
@@ -295,24 +211,6 @@
             "due": "2027-06-30"
         },
         {
-            "path": "src/utils/recoveryKey.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
-            "path": "src/utils/siteAvatar.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
-            "path": "src/utils/siteMatch.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
             "path": "src/utils/siteMutations.ts",
             "reason": "待收敛（分批 #3）",
             "owner": "tbd",
@@ -326,18 +224,6 @@
         },
         {
             "path": "src/utils/syncScroll.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
-            "path": "src/utils/tagTree.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
-            "path": "src/utils/time.ts",
             "reason": "待收敛（分批 #3）",
             "owner": "tbd",
             "due": "2027-06-30"

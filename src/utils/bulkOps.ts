@@ -51,7 +51,8 @@ export function renumberMoved(
 ): Map<number, number> {
     const movedIds = new Set(updated);
     const map = new Map<number, number>();
-    const base = orders.length > 0 ? orders[0].order_num : 0;
+    // orders[0] 在 length > 0 时必然存在；noUncheckedIndexedAccess 下要显式兜底
+    const base = orders[0]?.order_num ?? 0;
     let cursor = base;
     for (const item of orders) {
         if (!movedIds.has(item.id)) continue;

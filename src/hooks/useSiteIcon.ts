@@ -141,7 +141,9 @@ export function useSiteIcon({ icon, url, iconApi, privacy }: UseSiteIconParams):
 
         (async () => {
             for (let i = 0; i < primaryIcons.length; i++) {
-                const record = await readIconRecord(primaryIcons[i]);
+                const primary = primaryIcons[i];
+                if (!primary) continue; // i < length 时必然存在，这里是类型收窄
+                const record = await readIconRecord(primary);
                 if (record && !record.ok) continue; // 这个源以前失败过，跳过
                 if (!cancelled) setIconIdx(i);
                 return;

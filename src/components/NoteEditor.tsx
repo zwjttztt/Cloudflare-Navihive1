@@ -713,7 +713,9 @@ export default function NoteEditor({
                                 const urlEnd = m.index + m[0].length - 1;
                                 const col = pos - line.from;
                                 if (col >= urlStart && col <= urlEnd) {
-                                    const id = m[1].slice("/api/notes/attachments/".length);
+                                    const matched = m[1];
+                                    if (!matched) continue; // 正则第 1 组必然存在，这里是类型收窄
+                                    const id = matched.slice("/api/notes/attachments/".length);
                                     event.preventDefault();
                                     openAttRef.current?.(id);
                                     return true;

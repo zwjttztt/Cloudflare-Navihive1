@@ -92,7 +92,10 @@ export function useGroupActions(deps: GroupActionsDeps) {
                         const idx = prev.findIndex(group => group.id === updatedGroup.id);
                         if (idx === -1) return prev;
                         const next = [...prev];
-                        next[idx] = { ...prev[idx], ...nextGroup };
+                        const current = prev[idx];
+                        // idx !== -1 时必然存在；局部变量收窄，别用 `!`
+                        if (!current) return prev;
+                        next[idx] = { ...current, ...nextGroup };
                         return next;
                     });
                 }

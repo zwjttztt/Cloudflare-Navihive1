@@ -178,7 +178,8 @@ function capEntries(map: Record<string, number>): Record<string, number> {
     if (keys.length <= MAX_ENTRIES) return map;
     const kept = keys.sort((a, b) => (map[b] ?? 0) - (map[a] ?? 0)).slice(0, MAX_ENTRIES);
     const out: Record<string, number> = {};
-    for (const k of kept) out[k] = map[k];
+    // kept 来自 map 自己的键，值必然存在；?? 0 只是类型收窄
+    for (const k of kept) out[k] = map[k] ?? 0;
     return out;
 }
 

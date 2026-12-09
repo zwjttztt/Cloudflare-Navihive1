@@ -72,7 +72,8 @@ export default function NoteVersionHistoryDialog({
         setPreview(null);
         setPreviewError(null);
         setBusy(false);
-        setSelectedId(revisions && revisions.length > 0 ? revisions[0].id : null);
+        // 有版本就选最新那条；?.[0] 同时满足「不越界」与类型收窄
+        setSelectedId(revisions?.[0]?.id ?? null);
     }, [open, revisions]);
 
     // 选中变了就单独拉这一版的正文（列表里那份是空串）。

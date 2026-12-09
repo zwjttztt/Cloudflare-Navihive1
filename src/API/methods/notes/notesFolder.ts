@@ -58,10 +58,13 @@ export const folderMethods: Pick<NotesApi,
                     ...scopeTail
                 )
                 .all<NoteFolder>();
-            if (!result.results || result.results.length === 0) {
+            // 取第一行再判空：noUncheckedIndexedAccess 下 results[0] 是 T | undefined，
+            // 用局部变量收窄，别用 `!` 断言把检查关掉
+            const created = result.results?.[0];
+            if (!created) {
                 throw new Error("创建文件夹失败");
             }
-            return result.results[0];
+            return created;
         });
     },
 
