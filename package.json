@@ -100,7 +100,7 @@
     }
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.0",
+    "@cloudflare/vite-plugin": "^1.72.1",
     "@cloudflare/workers-types": "^5.20261202.1",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.13.10",
