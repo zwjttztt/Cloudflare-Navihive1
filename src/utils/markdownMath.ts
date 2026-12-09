@@ -160,7 +160,9 @@ export function mathBlock(
     // ① 一行写完：`$$x=1$$` / `\[x=1\]`
     if (style) {
         if (!silent) {
-            pushBlock(state, line, line + 1, (dollarSingle ?? bracketSingle)![1].trim(),
+            // 两个正则至少有其一命中（style 非空），第 1 组就是公式体
+            const matched = dollarSingle ?? bracketSingle;
+            pushBlock(state, line, line + 1, (matched?.[1] ?? "").trim(),
                 style === "dollar" ? "$$" : "\\[");
         }
         state.line = line + 1;
@@ -174,8 +176,9 @@ export function mathBlock(
     const body: string[] = [];
     let closeLine = -1;
     for (let l = line + 1; l < endLine; l++) {
-        const from = state.bMarks[l] + state.tShift[l];
-        const lineText = state.src.slice(from, state.eMarks[l]);
+        // bMarks/eMarks/tShift 在 [line, endLine) 内必然存在；?? 0 只是类型收窄
+        const from = (state.bMarks[l] ?? 0) + (state.tShift[l] ?? 0);
+        const lineText = state.src.slice(from, state.eMarks[l] ?? from);
         if (dollar ? FENCE_CLOSE.test(lineText) : BRACKET_FENCE_CLOSE.test(lineText)) {
             closeLine = l;
             break;

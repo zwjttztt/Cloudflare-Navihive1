@@ -70,7 +70,8 @@ function pickNearest(
         });
 
     if (candidates.length === 0) return null;
-    return candidates
+    // 排完取最近的那个；slice() 后必然非空，?? null 只是类型收窄
+    const nearest = candidates
         .slice()
         .sort((a, b) => {
             const ra = a.getBoundingClientRect();
@@ -83,6 +84,7 @@ function pickNearest(
                 : -(axis === "x" ? rb.right : rb.bottom);
             return da - db;
         })[0];
+    return nearest ?? null;
 }
 
 /**
@@ -97,7 +99,8 @@ export function focusCardByDirection(dir: FocusDirection, env: CardFocusEnv): vo
 
     const current = active && active.getAttribute("data-nav-card") === "true" ? active : null;
     if (!current) {
-        cards[0].focus();
+        // cards.length === 0 已在上面返回；?. 只是类型收窄
+        cards[0]?.focus();
         return;
     }
 

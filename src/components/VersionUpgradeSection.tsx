@@ -56,7 +56,10 @@ function compareSemver(
     b: [number, number, number],
 ): number {
     for (let i = 0; i < 3; i++) {
-        if (a[i] !== b[i]) return a[i] - b[i];
+        // 长度固定 3，索引必然存在；?? 0 只是类型收窄
+        const av = a[i] ?? 0;
+        const bv = b[i] ?? 0;
+        if (av !== bv) return av - bv;
     }
     return 0;
 }

@@ -1158,7 +1158,7 @@ function App() {
         setGroups,
         upsertSiteLocally,
         guardDuplicate,
-        iconApi: configs["site.iconApi"],
+        iconApi: configs["site.iconApi"] ?? "",
         onError: handleError,
         onNotify: notify,
         onMenuClose: handleMenuClose,
@@ -1390,7 +1390,7 @@ function App() {
     const { importBookmarks } = useBookmarkImport({
         api,
         groups,
-        iconApi: configs["site.iconApi"],
+        iconApi: configs["site.iconApi"] ?? "",
         refresh: fetchData,
         onNotify: notify,
     });
@@ -1975,7 +1975,7 @@ function App() {
                             }}
                         >
                     <SiteListHeader
-                        siteName={configs["site.name"]}
+                        siteName={configs["site.name"] ?? ""}
                         headerCompact={headerCompact}
                         clock={<HeaderClock compact={headerCompact} />}
                         actions={

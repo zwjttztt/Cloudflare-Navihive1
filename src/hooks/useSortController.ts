@@ -103,9 +103,11 @@ export function useSortController({
                     const idx = prev.findIndex(g => g.id === groupId);
                     if (idx === -1) return prev;
                     const next = [...prev];
+                    const current = prev[idx];
+                    if (!current) return prev; // idx !== -1 时必然存在，这里是类型收窄
                     next[idx] = {
-                        ...prev[idx],
-                        sites: prev[idx].sites
+                        ...current,
+                        sites: current.sites
                             .map(site => {
                                 const order = orderMap.get(site.id as number);
                                 return order === undefined ? site : { ...site, order_num: order };

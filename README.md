@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v40.5.0**（2026-12-09）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v40.6.0**（2026-12-09）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v40.6.0**：R-14 分批 #3——严格下标豁免累计 62 → 30 个文件（报错 362 → 322 处），依旧零 `!` 断言。
 - **v40.5.0**：R-14 分批 #2——严格下标（`noUncheckedIndexedAccess`）豁免 62 → 43 个文件，全部用「局部变量收窄 + 早退」修，没有 `!` 断言。
 - **v40.4.0**：R-15——API 契约（`docs/openapi.json`，87 个 path / 185 个端点）从路由源码生成，CI 用 `check:api` 校验，文档不再漂。
 - **v40.3.1**：预览换行与编辑器、导出统一——单换行保留为 `<br>`（不再折叠成空格），三处同一套观感。

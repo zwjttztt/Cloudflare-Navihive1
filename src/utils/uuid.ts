@@ -13,8 +13,9 @@
 export function newUuid(): string {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     // 第 6 字节的高 4 位固定成 0100（版本 4），第 8 字节的高 2 位固定成 10（variant）
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    // 长度固定 16，这两处必然存在；?? 0 只是类型收窄
+    bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+    bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
     const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
     return [
         hex.slice(0, 8),

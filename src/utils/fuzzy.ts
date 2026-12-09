@@ -40,7 +40,7 @@ export function fuzzyMatch(text: string, query: string): FuzzyMatch | null {
     let streak = 0;
 
     for (let qi = 0; qi < needle.length; qi++) {
-        const ch = needle[qi];
+        const ch = needle[qi] ?? "";
         // 查询里的空格只当分隔符（用户可以打「数据 设计」跨词找）
         if (ch === " ") {
             streak = 0;
@@ -53,7 +53,7 @@ export function fuzzyMatch(text: string, query: string): FuzzyMatch | null {
             streak++;
             score += 12 + streak * 6;
             const last = ranges[ranges.length - 1];
-            last[1] = found + 1;
+            if (last) last[1] = found + 1;
         } else {
             streak = 0;
             score += found === 0 ? 40 : isBoundary(haystack, found) ? 22 : 4;
@@ -70,7 +70,7 @@ export function fuzzyMatch(text: string, query: string): FuzzyMatch | null {
 /** 前一个字符是分隔符 / 标点就算词边界（中外标点都算） */
 function isBoundary(text: string, index: number): boolean {
     if (index === 0) return true;
-    const prev = text[index - 1];
+    const prev = text[index - 1] ?? "";
     return /[\s\-_/.·、，（(【[]/.test(prev);
 }
 

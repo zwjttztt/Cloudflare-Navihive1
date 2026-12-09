@@ -152,8 +152,8 @@ export function requestIsSecure(request: Request, url: URL, trustProxy: boolean)
         }
     }
     if (trustProxy) {
-        const proto = (request.headers.get("X-Forwarded-Proto") || "")
-            .split(",")[0]
+        // 头里可能没有逗号分隔的多个值；?.[0] + ?? "" 收窄（没有值时落到下面的默认分支）
+        const proto = ((request.headers.get("X-Forwarded-Proto") || "").split(",")[0] ?? "")
             .trim()
             .toLowerCase();
         if (proto === "https" || proto === "http") return proto === "https";

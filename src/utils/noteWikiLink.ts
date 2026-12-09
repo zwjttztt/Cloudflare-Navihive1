@@ -23,7 +23,7 @@ export function registerWikiLink(md: MarkdownIt): void {
         if (!match) return false;
         // N6 别名语法 `[[目标|显示名]]`：只在**第一个** `|` 上切，
         // 目标名 / 显示名各自 trim。没有 `|` 就是普通双链（alias 空串）。
-        const raw = match[1].trim();
+        const raw = (match[1] ?? "").trim();
         const bar = raw.indexOf("|");
         const target = (bar >= 0 ? raw.slice(0, bar) : raw).trim();
         const alias = bar >= 0 ? raw.slice(bar + 1).trim() : "";
@@ -96,12 +96,14 @@ function registerNoteTagLikeRule(md: MarkdownIt): void {
     md.inline.ruler.before("escape", "note_tag", (state, silent) => {
         const start = state.pos;
         if (state.src[start] !== "#" || (state as typeof state & { linkLevel?: number }).linkLevel! > 0) return false;
-        if (start > 0 && /[\p{L}\p{N}_#\\/]/u.test(state.src[start - 1])) return false;
+        if (start > 0 && /[\p{L}\p{N}_#\\/]/u.test(state.src[start - 1] ?? "")) return false;
         const match = /^#([\p{L}\p{N}_][\p{L}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/u.exec(state.src.slice(start));
         if (!match) return false;
+        const tagName = match[1];
+        if (!tagName) return false; // 正则第 1 组必然非空，这里只是类型收窄
         if (!silent) {
             const token = state.push("note_tag", "", 0);
-            token.content = match[1];
+            token.content = tagName;
         }
         state.pos += match[0].length;
         return true;

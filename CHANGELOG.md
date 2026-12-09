@@ -12,6 +12,19 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.6.0（R-14 分批 #3：严格下标豁免 43 → 30 个文件）
+
+- `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **13 个文件**，累计 62 → **30**
+  条（基线上限 31），严格层报错 350 → **322 处**。依旧是「局部变量收窄 / `??` 兜底 /
+  早退」，零 `!` 断言。
+- 覆盖：`utils`（siteMutations 目标分组、url 协议组、uuid 字节、cardFocus 最近卡片、
+  fuzzy 前后字符、markdownMath 公式组与 bMarks、markdownNoteTags / noteWikiLink 的第 1 组、
+  noteTasks 当前行）、`worker/httpUtils`（X-Forwarded-Proto 分片）、组件
+  （VersionUpgradeSection 的三段版本号比较）、hooks（useSortController 分组重建）、
+  `App.tsx`（三个 `configs[...]` 传给必填字符串 prop）。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  真实拖拽 20 轮 / 视觉回归 27/27 / a11y / 对比度 / strict-idx / check:api / brand 全绿。
+
 ## 2026-12-09 · v40.5.0（R-14 分批 #2：严格下标豁免 62 → 43 个文件）
 
 - `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **19 个文件**，豁免清单 62 → **43**

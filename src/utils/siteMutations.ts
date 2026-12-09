@@ -34,8 +34,9 @@ export function upsertSite(groups: GroupWithSites[], site: Site): GroupWithSites
     const moved = fromIdx !== -1 && fromIdx !== targetIdx;
 
     let nextSite = site;
-    if (moved && targetIdx !== -1) {
-        const maxOrder = groups[targetIdx].sites.reduce(
+    const target = targetIdx >= 0 ? groups[targetIdx] : undefined;
+    if (moved && target) {
+        const maxOrder = target.sites.reduce(
             (max, item) => Math.max(max, item.order_num ?? 0),
             -1
         );

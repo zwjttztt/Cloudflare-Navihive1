@@ -59,7 +59,9 @@ export function normalizeUrl(input: string): NormalizeResult {
     // 显式写了 javascript: / data: / file: 之类 —— 一律拒绝，不给补 https:// 的机会
     // （没有 `//` 分隔的伪协议会命中这一条；`//evil.com` 是协议相对地址，合法）
     const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(raw);
-    const scheme = schemeMatch ? schemeMatch[1].toLowerCase() + ":" : "";
+    // 第 1 组就是协议名；?.[1] 同时满足「不越界」与类型收窄
+    const bareScheme = schemeMatch?.[1];
+    const scheme = bareScheme ? bareScheme.toLowerCase() + ":" : "";
     if (scheme && !ALLOWED_PROTOCOLS.has(scheme)) {
         return { ok: false, url: raw, reason: "bad-protocol" };
     }

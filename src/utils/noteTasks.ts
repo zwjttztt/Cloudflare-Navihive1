@@ -23,6 +23,7 @@ export function toggleTaskLine(source: string, line: number, checked: boolean): 
     const lines = source.split("\n");
     if (line < 0 || line >= lines.length) return null;
     const current = lines[line];
+    if (current === undefined) return null; // 上面已判范围，这里是类型收窄
     const m = TASK_LINE.exec(current);
     if (!m) return null;
     // 只替换方括号里那一个字符，行首的缩进与列表标记原样保留
