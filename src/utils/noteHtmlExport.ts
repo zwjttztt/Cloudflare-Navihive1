@@ -31,8 +31,8 @@ function loadExporter(): Promise<import("markdown-it").default> {
         ]).then(([{ default: MarkdownItCtor }, { default: footnote }]) => {
             // breaks: true —— 与编辑器所见一致：用户在笔记里逐行记账号/链接（单换行），
             // CommonMark 默认会把单换行折叠成空格，导出后就揉成一行，与屏幕上的多行不符
-            // （2026-12-09 用户截图反馈）。注意：预览层 markdownToReact 仍是 breaks:false，
-            // 但导出属于「导出我看到的内容」，这里以用户输入行为为准。
+            // （2026-12-09 用户截图反馈）。预览层 markdownToReact 已同步为 true
+            // （v40.3.1），三处（编辑器 / 预览 / 导出）现在是同一套换行观感。
             const md = new MarkdownItCtor({ html: false, linkify: true, breaks: true });
             return md.use(footnote as unknown as Parameters<MarkdownIt["use"]>[0]);
         });

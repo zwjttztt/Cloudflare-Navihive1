@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.3.1（预览换行与编辑器/导出统一）
+
+- `修复`：预览层 markdown-it 改 `breaks: true`，单换行渲染成 `<br>`。此前导出已
+  保留逐行换行（v40.2.3），预览仍是 CommonMark 默认的「单换行折叠成空格」，
+  出现「导出比预览更像编辑器」的不一致；现在编辑器 / 预览 / 导出三处同一套观感。
+- `测试`：新增 `tests/noteSoftBreak.dom.test.tsx` —— 单换行必须出 `<br>` 且仍是一段，
+  空行仍然分段（防止 breaks 把整篇揉成一段）。
+- 验证：全量单测 **4462 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  视觉回归 27/27 / a11y / 对比度 / strict-idx / brand 全绿。
+
 ## 2026-12-09 · v40.3.0（R-09 收尾：WebDAV / AI / 备份口令不再批量下发）
 
 - `安全`：`bootstrap` 与 `GET /api/configs` 不再解密下发 WebDAV 口令、备份口令、

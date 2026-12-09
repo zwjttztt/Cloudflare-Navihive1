@@ -122,7 +122,11 @@ function loadParser(): Promise<MarkdownIt> {
                 // 开了它就等于把不可信内容当标签处理，而我们要的正是「只出文本」。
                 html: false,
                 linkify: true,
-                breaks: false,
+                // breaks: true —— 与编辑器、导出保持同一套换行观感（2026-12-09）：
+                // 用户在笔记里逐行记账号/链接（单换行），CommonMark 默认会把这些换行
+                // 折叠成空格。导出侧已改 true（v40.2.3），预览若还是 false 会出现
+                // 「导出比预览更像编辑器」的不一致，所以这里统一。
+                breaks: true,
             });
             // 数学公式语法（$行内$ / $$块级$$）→ 自定义 token，渲染层再认。
             // 注册必须发生在 parse 之前，且整个实例只装一次（parserPromise 缓存了）。
