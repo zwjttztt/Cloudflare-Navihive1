@@ -178,6 +178,12 @@ await waitRendered(evaluate, { minButtons: 20 });
 await waitFor(`document.querySelectorAll('[data-group-anchor]').length >= 2`, {
     label: "至少两个分组",
 });
+// ⚠️ 还要等**卡片全部挂载**再拍初始快照：CI 比本机慢，group2 的卡片（13）可能还在
+//    异步渲染，这时 readOrder 读到的是空数组；20 轮后 13 出现，就被断言成
+//    「没回到初始结构」——纯竞态假红（2026-12-09 CI 撞到过一次，本地从没复现）。
+await waitFor(`document.querySelectorAll('[data-site-id]').length >= 3`, {
+    label: "三个站点卡片都挂载",
+});
 const initial = await readOrder();
 console.log("初始顺序：", JSON.stringify(initial));
 if (initial.length < 2) throw new Error("需要至少两个分组才能跑跨组拖拽");
