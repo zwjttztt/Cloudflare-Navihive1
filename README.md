@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v40.3.1**（2026-12-09）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v40.4.0**（2026-12-09）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v40.4.0**：R-15——API 契约（`docs/openapi.json`，87 个 path / 185 个端点）从路由源码生成，CI 用 `check:api` 校验，文档不再漂。
 - **v40.3.1**：预览换行与编辑器、导出统一——单换行保留为 `<br>`（不再折叠成空格），三处同一套观感。
 - **v40.3.0**：R-09 收尾——`bootstrap` / 全量配置读取不再下发明文 WebDAV / AI / 备份口令，一律空串占位；AI 设置打开时按需单条取回，凭据暴露面从「每次进站一次全给」缩到「打开设置且逐条定向取」。
 - **v40.2.3**：导出内容与编辑器一致——单换行保留为 `<br>`（不再揉成一行），摘要态补不到全文就明确报错、不再导出前 200 字残篇；PDF 的 SVG 容器补回字体/边距并修掉底部裁切。
@@ -204,7 +205,7 @@ docker compose up -d --build
 
 ## ✅ 质量与验证
 
-- **全量单测**：4462 pass + 1 skip（node:test + jsdom）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
+- **全量单测**：4466 pass + 1 skip（node:test + jsdom）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
 - **真实账号矩阵**：`npm run e2e` 覆盖 owner / 普通账号 / guest、邀请码一次性、跨账号数据隔离（40 项）
 - **500 站点压力**：`npm run stress -- 500` 验证懒挂载、搜索与横向溢出
 - **浏览器审计**：a11y / 亮暗对比度 / 视觉回归 / 首屏体感 / 边界探测

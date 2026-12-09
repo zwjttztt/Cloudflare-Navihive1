@@ -46,9 +46,11 @@ function stagedScope() {
     // ⚠️ 视觉回归基线是**生成物**（pretty-print 的 JSON，一次补 4 个场景 × 3 视口
     // 就是 5000+ 行）。按行数计会把「补基线」判成 major —— 版本号该反映「改了多少
     // 东西」，不是「机器写了多少行」。所以基线路径不参与档位计算（文件照常提交）。
+    // docs/openapi.json 同理：它由 script/openapi.mjs 生成，几百行 JSON 不该把
+    // 一次「接入契约校验」的 minor 顶成 major（2026-12-09 踩过：5 文件 5905 行 → v41.0.0）。
     // 与上面 package.json 的排除同一个理由：版本 diff 要能被人读懂。
     const out = git(
-        'git diff --cached --numstat HEAD -- . ":(exclude)package.json" ":(exclude)tests/visual-baseline"'
+        'git diff --cached --numstat HEAD -- . ":(exclude)package.json" ":(exclude)tests/visual-baseline" ":(exclude)docs/openapi.json"'
     );
     let files = 0;
     let lines = 0;

@@ -131,6 +131,12 @@ jobs:
       - name: 类型检查
         run: npm run typecheck
 
+      # API 契约（R-15）：docs/openapi.json 由 script/openapi.mjs 从路由源码生成。
+      # 这里只比对「仓库里那份与源码是否一致」——改了路由忘了重跑生成就会红，
+      # 不会再出现「文档写的端点早就改了名」这种漂移。
+      - name: API 契约与路由源码一致
+        run: npm run check:api
+
       # 严格下标守卫（Q-3 棘轮）：跑 tsconfig.strict-idx.json（noUncheckedIndexedAccess
       # 全开、include 覆盖全部 src），断言所有报错文件都登记在 script/strict-idx-exempt.json。
       # 「新文件默认进严格层」靠这条机械保证 —— 新写的文件只要漏判空下标就红，不靠人记；

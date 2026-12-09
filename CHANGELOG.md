@@ -12,6 +12,22 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.4.0（R-15：API 契约从路由源码生成，CI 校验不漂移）
+
+- `新增`：`docs/openapi.json`（OpenAPI 3.1，**87 个 path 模板 / 185 个 method+path**）
+  与生成器 `script/openapi.mjs`：先扫 `worker/routes/*.ts` 的路径字面量
+  （`path === "x"` / `path.startsWith("x/")`），再拿**真实路由模块**逐个探测
+  「谁认领」，假组合自动过滤；`security` 按模块标注（public 公开、其余 cookieAuth）。
+  不再手写端点快照 —— 契约的事实来源就是路由代码本身。
+- `CI`：静态检查新增 `npm run check:api`，重新生成并比对仓库里那份；改了路由忘了
+  重跑生成就红。`docs/api.md` 顶部指向 openapi.json，保留人工说明（鉴权/错误/限速）。
+- `工程`：bump 脚本把 `docs/openapi.json` 排除出行数统计 —— 生成物不该把一次
+  「接入契约校验」的 minor 顶成 major（首次跑被判成 5 文件 5905 行 → v41.0.0）。
+- `测试`：`tests/apiContract.test.ts` —— 契约结构（3.1.0 / 模板形状 / 端点数下限 /
+  不许裸 `/{id}`）、鉴权标注自洽、关键探针与登录端点必须在。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  a11y / 对比度 / strict-idx / check:api 全绿。
+
 ## 2026-12-09 · v40.3.1（预览换行与编辑器/导出统一）
 
 - `修复`：预览层 markdown-it 改 `breaks: true`，单换行渲染成 `<br>`。此前导出已
