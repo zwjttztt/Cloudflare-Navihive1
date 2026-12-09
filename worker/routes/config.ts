@@ -2,7 +2,7 @@
 //
 // 从 worker/index.ts 拆出来。这里最要紧的是那道「全站外观只有站点所有者能改」的门槛，
 // 三个写分支各判了一次 —— 拆出来之后三处挨在一起，改一处不容易漏掉另两处。
-import { isUserScopedConfigKey } from "../../src/API/http";
+import { isEncryptedConfigKey, isUserScopedConfigKey } from "../../src/API/http";
 import { ApiError, errorResponse } from "../lib/apiError";
 import { enforceConfigGuard, endpointBucket } from "../loginGuard";
 import type { ConfigInput } from "../types";
@@ -37,6 +37,13 @@ export async function handleConfigRoutes(ctx: RouteCtx): Promise<Response | null
     // 配置相关API
     if (path === "configs" && method === "GET") {
         const configs = await api.getConfigs();
+        // ⚠️ 2026-12-09（R-09 收尾）：对**浏览器响应**脱敏 —— 加密键（WebDAV / AI /
+        // 备份口令）只回空串占位。裸的 getConfigs 是服务端内部读取（自动备份、
+        // WebDAV 客户端都要真口令），不能在那儿脱敏；要在最后这一层出口做。
+        // 需要真值的界面走单条 GET /api/configs/{key}，按需取、按次暴露。
+        for (const key of Object.keys(configs)) {
+            if (isEncryptedConfigKey(key)) configs[key] = "";
+        }
         return Response.json(configs);
     }
     // 批量写入配置：保存网站设置时一次请求搞定，省掉 N 个网络往返

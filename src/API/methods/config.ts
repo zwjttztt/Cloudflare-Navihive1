@@ -106,12 +106,10 @@ export const configImpl: ConfigApi = {
         );
         const decoded = await Promise.all(
             rows.map(async (config) => {
-                // ⚠️ 2026-12-09（R-09 收尾）：加密键**不再批量下发明文**。
-                // 之前这里一次性解密全部 WebDAV / AI / 备份口令并发给浏览器 ——
-                // 任一 XSS、恶意扩展或调试快照拿到这一个响应，就等于拿到全部凭据。
-                // 现在只回空串占位；真正需要值的地方走单条 GET /api/configs/{key}
-                // （getConfig，同样解密），按需取、按次暴露。
-                if (isEncryptedConfigKey(config.key)) return [config.key, ""] as [string, string];
+                // ⚠️ 注意：这里是**服务端内部**读取（worker 的备份 / WebDAV 客户端
+                // 也调 getConfigs 拿口令）。对浏览器响应的脱敏在路由层做
+                // （worker/routes/config.ts 的 GET /configs），不在这里 ——
+                // 在这里脱敏会让自动备份拿到空密码、上传直接失败（2026-12-09 踩过）。
                 const value = isEncryptedConfigKey(config.key)
                     ? await readSecretForDisplay(config.value, this.keyring, `config:${config.key}`)
                     : config.value;
@@ -121,12 +119,10 @@ export const configImpl: ConfigApi = {
         const configs: Record<string, string> = {};
         for (const [key, value] of decoded) configs[key] = value;
 
-        // 覆盖上当前账号自己的那份（加密键同样只留占位，理由见上面的注释）
+        // 覆盖上当前账号自己的那份
         if (uid !== null) {
             const own = await this.queryUserConfigs(uid);
-            for (const [key, value] of Object.entries(own)) {
-                configs[key] = isEncryptedConfigKey(key) ? "" : value;
-            }
+            for (const [key, value] of Object.entries(own)) configs[key] = value;
         }
 
         return configs;

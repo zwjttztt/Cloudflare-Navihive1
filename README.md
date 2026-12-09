@@ -203,7 +203,7 @@ docker compose up -d --build
 
 ## ✅ 质量与验证
 
-- **全量单测**：4459 pass + 1 skip（node:test + jsdom）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
+- **全量单测**：4460 pass + 1 skip（node:test + jsdom）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
 - **真实账号矩阵**：`npm run e2e` 覆盖 owner / 普通账号 / guest、邀请码一次性、跨账号数据隔离（40 项）
 - **500 站点压力**：`npm run stress -- 500` 验证懒挂载、搜索与横向溢出
 - **浏览器审计**：a11y / 亮暗对比度 / 视觉回归 / 首屏体感 / 边界探测

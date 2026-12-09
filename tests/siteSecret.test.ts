@@ -73,10 +73,10 @@ test("bootstrap / 全量配置不回 WebDAV / AI / 备份口令，单条读取�
     }
     assert.equal(boot.configs["webdav.url"], "https://dav.example.com", "非密钥配置照常下发");
 
-    const all = await api.getConfigs();
-    for (const key of ["webdav.password", "webdav.backupPassword", "ai.apiKey"]) {
-        assert.equal(all[key], "", `getConfigs 不能带 ${key} 的明文`);
-    }
+    // ⚠️ 方法层的 getConfigs 是**服务端内部**读取（自动备份 / WebDAV 客户端要真口令），
+    // 这里仍返回明文；给浏览器的脱敏在路由出口（见 tests/configRoutes.test.ts）。
+    const internal = await api.getConfigs();
+    assert.equal(internal["webdav.password"], "dav-secret", "服务端内部读取必须拿到真口令");
 
     assert.equal(await api.getConfig("webdav.password"), "dav-secret", "单条读取仍要能取到");
     assert.equal(await api.getConfig("ai.apiKey"), "sk-secret");

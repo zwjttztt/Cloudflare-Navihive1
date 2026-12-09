@@ -750,10 +750,9 @@ test("WebDAV 备份配置按账号隔离：新账号看不到别人填的网盘�
 
     const ownerAll = await api.getConfigs();
     assert.equal(ownerAll["webdav.url"], "https://dav.example.com/owner");
-    // R-09（2026-12-09）：口令不再随批量读取下发明文，只留空串占位；
-    // 真要值走单条 getConfig（同样解密），见下面的断言。
-    assert.equal(ownerAll["webdav.password"], "");
-    assert.equal(await api.getConfig("webdav.password"), "owner-secret");
+    // 方法层 getConfigs 是服务端内部读取（备份要用真口令），仍是明文；
+    // 给浏览器的脱敏在路由出口（worker/routes/config.ts），见 configRoutes 测试。
+    assert.equal(ownerAll["webdav.password"], "owner-secret");
     assert.equal(ownerAll["webdav.path"], "owner-backup");
 
     // 新注册的账号：一个 WebDAV 键都不该带过来（前端会回落到默认的 navihive-backup）

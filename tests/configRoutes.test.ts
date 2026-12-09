@@ -33,6 +33,8 @@ interface Options {
     limitWrites?: boolean;
     /** setConfigs 的返回 */
     setConfigsOk?: boolean;
+    /** getConfigs 返回的配置（默认只有站点标题） */
+    configs?: Record<string, string>;
 }
 
 /** 闸门记录存在这个键下；闸门自己也会回写它，日志里要把它滤掉 */
@@ -42,7 +44,7 @@ function makeApi(log: Log, o: Options, bucket: string): NavigationAPI {
     return {
         getCurrentUserId: () => 1,
         canManageSharedConfigs: async () => o.owner ?? true,
-        getConfigs: async () => ({ "site.title": "导航站" }),
+        getConfigs: async () => o.configs ?? { "site.title": "导航站" },
         getConfig: async (key: string) => {
             // 写闸门读的就是这一个键：给一段「正在锁定期」的记录即视为被限住
             if (o.limitWrites && key === GUARD_KEY) {
@@ -119,6 +121,25 @@ test("GET configs：原样返回，不经过写闸门", async () => {
     const { res } = await call("configs", "GET");
     assert.equal(res?.status, 200);
     assert.deepEqual(await json(res!), { "site.title": "导航站" });
+});
+
+test("GET configs：加密键（WebDAV / AI / 备份口令）只回空串占位", async () => {
+    // R-09（2026-12-09）：浏览器出口把加密键抹成空串，真值只走单条读取。
+    // 注意服务端内部的 api.getConfigs() 仍返回明文（自动备份要用），脱敏只在这一层。
+    const { res } = await call("configs", "GET", {
+        configs: {
+            "site.title": "导航站",
+            "webdav.password": "dav-secret",
+            "webdav.backupPassword": "backup-secret",
+            "ai.apiKey": "sk-secret",
+            "webdav.url": "https://dav.example.com",
+        },
+    });
+    const body = await json(res!);
+    assert.equal(body["webdav.password"], "", "WebDAV 口令不能下发明文");
+    assert.equal(body["webdav.backupPassword"], "", "备份口令不能下发明文");
+    assert.equal(body["ai.apiKey"], "", "AI 密钥不能下发明文");
+    assert.equal(body["webdav.url"], "https://dav.example.com", "非密钥配置照常返回");
 });
 
 test("GET configs/auth.xxx：管理员凭据不可读取（拿到配置不等于拿到密码）", async () => {

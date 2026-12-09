@@ -18,6 +18,9 @@
   AI API 密钥 / Cloudflare token —— 一律回空串占位。原先首屏一个响应就带全部凭据，
   任一 XSS、恶意扩展或调试快照拿到它就等于一锅端；现在只保留「键存在」，
   真要值的界面（AI 设置）走单条 `GET /api/configs/{key}` 按需取、按次暴露。
+  ⚠️ 脱敏只做在**路由出口**（`worker/routes/config.ts` / `queryBootstrap`）：
+  `api.getConfigs()` 同时是服务端内部读取入口（自动备份、WebDAV 客户端要真口令），
+  在那里脱敏会让定时备份拿到空密码、上传直接认证失败（本轮踩过，CI 定时任务 e2e 抓红）。
 - `修复`：AI 设置弹窗打开时按需单条取回 API 密钥 / CF token 再回填输入框，
   用户体验不变（仍能看到已保存的凭据），只是多两次定向请求。
 - `测试`：`siteSecret` 增加「bootstrap / getConfigs 不含三类口令明文、单条仍可取」；
