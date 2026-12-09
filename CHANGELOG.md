@@ -12,6 +12,20 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.3.0（R-09 收尾：WebDAV / AI / 备份口令不再批量下发）
+
+- `安全`：`bootstrap` 与 `GET /api/configs` 不再解密下发 WebDAV 口令、备份口令、
+  AI API 密钥 / Cloudflare token —— 一律回空串占位。原先首屏一个响应就带全部凭据，
+  任一 XSS、恶意扩展或调试快照拿到它就等于一锅端；现在只保留「键存在」，
+  真要值的界面（AI 设置）走单条 `GET /api/configs/{key}` 按需取、按次暴露。
+- `修复`：AI 设置弹窗打开时按需单条取回 API 密钥 / CF token 再回填输入框，
+  用户体验不变（仍能看到已保存的凭据），只是多两次定向请求。
+- `测试`：`siteSecret` 增加「bootstrap / getConfigs 不含三类口令明文、单条仍可取」；
+  `aiAssistantDialog` 增加「批量只给空串时按需回填」；`accounts` 的 WebDAV 账号隔离
+  断言按新契约更新（批量空串 + 单条明文）。
+- 验证：全量单测 **4459 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  a11y / 对比度 / strict-idx 全绿。
+
 ## 2026-12-09 · v40.2.3（导出内容与编辑器一致：保留逐行换行 + 不导残篇）
 
 - `修复`：用户截图反馈「导出内容不匹配」——笔记里逐行记的账号/链接（单换行）被

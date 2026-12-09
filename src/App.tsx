@@ -1040,6 +1040,8 @@ function App() {
         () => ({
             // 只给读写配置这两个方法：AI 弹窗不该摸到别的 API
             getConfigs: () => api.getConfigs(),
+            // 加密键按需单条取（服务端不再随 getConfigs 批量下发密钥明文）
+            getConfig: (key: string) => api.getConfig(key),
             setConfigs: (configs: Record<string, string>) => api.setConfigs(configs),
         }),
         // eslint-disable-next-line react-hooks/exhaustive-deps -- api 是模块级单例，列进来是为了 api 被整体替换时能重算 —— 删掉反而会掩盖替换

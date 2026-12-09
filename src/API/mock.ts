@@ -28,6 +28,7 @@ import {
     DEFAULT_TOKEN_TTL,
 } from "./http";
 import { verifyBackupIntegrity, withBackupIntegrity } from "../utils/backupIntegrity";
+import { isEncryptedConfigKey } from "./configGuards";
 import { pickExportConfigs, pickImportConfigEntries } from "../utils/backupScope";
 import type { SiteMetaSuggestion, TagSuggestion } from "../utils/aiMeta";
 import {
@@ -1220,7 +1221,13 @@ export class MockNavigationClient {
     // 配置相关API
     async getConfigs(): Promise<Record<string, string>> {
         await new Promise(resolve => setTimeout(resolve, 200));
-        return { ...mockConfigs };
+        // 与真实服务端一致（R-09，2026-12-09）：加密键（WebDAV / AI / 备份口令）
+        // 不随批量读取下发明文，只留空串占位；要值走 getConfig 单条按需取。
+        const result: Record<string, string> = {};
+        for (const [key, value] of Object.entries(mockConfigs)) {
+            result[key] = isEncryptedConfigKey(key) ? "" : value;
+        }
+        return result;
     }
 
     async getConfig(key: string): Promise<string | null> {

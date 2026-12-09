@@ -66,6 +66,11 @@ const AI_KEYS = [
 export interface AiConfigClient {
     getConfigs(): Promise<Record<string, string>>;
     setConfigs(configs: Record<string, string>): Promise<boolean>;
+    /**
+     * 单条读取（可选）：加密键（API 密钥 / Cloudflare token）不再随 getConfigs
+     * 批量下发明文（R-09，2026-12-09），打开设置时按需取一次回填输入框。
+     */
+    getConfig?(key: string): Promise<string | null>;
 }
 
 export interface AiPanelProps {
@@ -217,6 +222,14 @@ export function AiPanel({
             if (cancelled) return;
             const next: Record<string, string> = {};
             for (const key of AI_KEYS) next[key] = all[key] ?? "";
+            // 加密键（API 密钥 / Cloudflare token）服务端只回空串占位：
+            // 打开设置时按需单条取回，输入框里仍能看到已保存的凭据。
+            for (const key of [AI_API_KEY_KEY, AI_CF_TOKEN_KEY]) {
+                if (next[key] || typeof apiRef.current.getConfig !== "function") continue;
+                const value = await apiRef.current.getConfig(key).catch(() => null);
+                if (cancelled) return;
+                if (value) next[key] = value;
+            }
             setForm(next);
             setShowEmbed(Boolean(next[AI_EMBED_MODEL_KEY]));
             setLoading(false);

@@ -52,3 +52,32 @@ test("bootstrap / 站点列表不回明文密码，只回 hasPassword", async ()
     const single = await api.getSite(withPassword.id!);
     assert.equal(single?.password, "hunter2");
 });
+
+// R-09 收尾（2026-12-09）：WebDAV / AI / 备份口令不再随 bootstrap / getConfigs
+// 批量下发。首屏一次拿到全部凭据 = 任一 XSS 或调试快照就能一锅端；
+// 现在只回空串占位，真要值走单条 getConfig（同样解密）。
+test("bootstrap / 全量配置不回 WebDAV / AI / 备份口令，单条读取仍可取", async () => {
+    resetMigrationCacheForTests();
+    const db = makeRealD1();
+    const api = makeRealApi(db);
+    await api.migrate();
+
+    await api.setConfig("webdav.password", "dav-secret");
+    await api.setConfig("webdav.backupPassword", "backup-secret");
+    await api.setConfig("ai.apiKey", "sk-secret");
+    await api.setConfig("webdav.url", "https://dav.example.com");
+
+    const boot = await api.getBootstrap();
+    for (const key of ["webdav.password", "webdav.backupPassword", "ai.apiKey"]) {
+        assert.equal(boot.configs[key], "", `bootstrap 不能带 ${key} 的明文`);
+    }
+    assert.equal(boot.configs["webdav.url"], "https://dav.example.com", "非密钥配置照常下发");
+
+    const all = await api.getConfigs();
+    for (const key of ["webdav.password", "webdav.backupPassword", "ai.apiKey"]) {
+        assert.equal(all[key], "", `getConfigs 不能带 ${key} 的明文`);
+    }
+
+    assert.equal(await api.getConfig("webdav.password"), "dav-secret", "单条读取仍要能取到");
+    assert.equal(await api.getConfig("ai.apiKey"), "sk-secret");
+});

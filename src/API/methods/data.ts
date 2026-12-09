@@ -187,19 +187,22 @@ export const dataImpl: DataApi = {
             // 外观键（site.*）保留全站那份当底稿，下面再用账号自己的覆盖 ——
             // 自己没改过标题/背景的话，看到的就是站点所有者定的样子。
             if (this.currentUserId !== null && isPrivateUserConfigKey(row.key)) continue;
-            // webdav.password / webdav.backupPassword 落库是密文，这里必须和
-            // queryConfigs / getConfig 一样解密还原：
-            // 否则刷新后前端拿到的是 enc$... 密文，回填进密码框，用户再保存一次就变成
-            // 「密文的密文」（测试连接也就永远认证失败，备份也永远解不开）
+            // webdav.password / webdav.backupPassword 落库是密文。
+            // ⚠️ 2026-12-09（R-09 收尾）：加密键**不再解密下发**，只回空串占位。
+            // 首屏一次拿到全部凭据（站点密码、WebDAV / AI / 备份口令）意味着任一
+            // XSS 或调试快照就能一锅端；现在这里只保证「键存在」，真需要值的界面
+            // （AI 设置、备份设置）走单条 GET /api/configs/{key} 按需取。
             configs[row.key] = isEncryptedConfigKey(row.key)
-                ? await readSecretForDisplay(row.value, this.keyring, `config:${row.key}`)
+                ? ""
                 : row.value;
         }
 
-        // 覆盖上当前账号自己的那份（WebDAV 备份配置 + 自己的外观）
+        // 覆盖上当前账号自己的那份（WebDAV 备份配置 + 自己的外观）；加密键同样只留占位
         if (this.currentUserId !== null) {
             const own = await this.queryUserConfigs(this.currentUserId);
-            for (const [key, value] of Object.entries(own)) configs[key] = value;
+            for (const [key, value] of Object.entries(own)) {
+                configs[key] = isEncryptedConfigKey(key) ? "" : value;
+            }
         }
 
         return {

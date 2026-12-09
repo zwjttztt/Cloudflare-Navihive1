@@ -39,11 +39,14 @@ const ALL_AI_KEYS = [
 interface ConfigClientLike {
     getConfigs(): Promise<Record<string, string>>;
     setConfigs(configs: Record<string, string>): Promise<boolean>;
+    /** 加密键按需单条取（服务端不再随 getConfigs 下发密钥明文） */
+    getConfig?: (key: string) => Promise<string | null>;
 }
 
 function makeApi(configs: Record<string, string> = {}, over: {
     getConfigs?: () => Promise<Record<string, string>>;
     setConfigs?: (c: Record<string, string>) => Promise<boolean>;
+    getConfig?: (key: string) => Promise<string | null>;
 } = {}) {
     const saved: Record<string, string>[] = [];
     const api: ConfigClientLike = {
@@ -53,6 +56,7 @@ function makeApi(configs: Record<string, string> = {}, over: {
             if (over.setConfigs) return over.setConfigs(c);
             return true;
         },
+        ...(over.getConfig ? { getConfig: over.getConfig } : {}),
     };
     return { api, saved };
 }
@@ -430,4 +434,30 @@ test("父组件重渲染（新引用的 api）不再重读配置也不再闪加�
     assert.equal(reads, 2, "关掉再打开要重读一次（配置可能被别的设备改过）");
 
     cleanup();
+});
+
+// R-09（2026-12-09）：加密键不再随 getConfigs 批量下发明文，
+// 弹窗打开时要按需单条取回，否则输入框会空着、用户以为配置丢了。
+test("密钥按需单条取回：getConfigs 只给空串时也能回填 API 密钥", async () => {
+    const asked: string[] = [];
+    const { api } = makeApi(
+        {
+            [AI_PROVIDER_KEY]: "openai-compatible",
+            [AI_ENDPOINT_KEY]: "https://api.deepseek.com/v1",
+            // 服务端脱敏：批量读取里密钥是空串
+            [AI_API_KEY_KEY]: "",
+        },
+        {
+            getConfig: async key => {
+                asked.push(key);
+                return key === AI_API_KEY_KEY ? "sk-saved" : null;
+            },
+        }
+    );
+    await mount({ api });
+    // 单条取是异步的，再冲两拍
+    await act(async () => {});
+    await act(async () => {});
+    assert.ok(asked.includes(AI_API_KEY_KEY), "必须按需请求 API 密钥");
+    assert.equal(inputOf("API 密钥")!.value, "sk-saved", "按需取回的密钥要填进输入框");
 });
