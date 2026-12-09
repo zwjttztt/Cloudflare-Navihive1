@@ -49,6 +49,8 @@
     "check:whitedot": "node script/probe-white-dot.mjs",
     "check:coverage": "node script/coverage.mjs",
     "check:strict-idx": "node script/strict-idx-guard.mjs",
+    "api:openapi": "node script/openapi.mjs",
+    "check:api": "node script/openapi.mjs --check",
     "backup:drill": "node script/backup-drill.mjs",
     "dnd:e2e": "node script/dnd-e2e.mjs",
     "stress": "node script/stress-audit.mjs"
