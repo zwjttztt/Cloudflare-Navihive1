@@ -246,14 +246,83 @@ export function addCanvasToPdf(
 }
 
 /**
+ * 把离屏 iframe 的 body 序列化成 SVG foreignObject → data URL 图片 → canvas。
+ *
+ * ⚠️ 为什么**不用 html2canvas**（2026-12-09 实测根因）：
+ * html2canvas 内部 `toIFrame()` 会调 `iframe.contentDocument.write(html)` 复制 DOM；
+ * 本站 CSP 的 `require-trusted-types-for 'script'` 禁止裸字符串写 Document，
+ * 在真实浏览器里稳定抛 `This document requires 'TrustedHTML' assignment`，
+ * 于是 PDF 主路径必然失败、只能回退打印对话框 —— 用户看到的就是「导出 PDF 弹出打印框」。
+ * 之前离线探针（无 CSP）跑通是假象；本次用真实 CSP + 真实产物在 Chrome 复现才抓到。
+ *
+ * foreignObject 路线完全不碰 document.write / innerHTML：
+ *   - XMLSerializer 序列化 body（XHTML 命名空间）；
+ *   - 包进 SVG `<foreignObject>`，转 data URL 交给 Image.decode()；
+ *   - drawImage 到 canvas，jsPDF 只管分页。
+ * 浏览器用系统字体渲染中文，零字体配置；CSP 的 img-src 已放行 data:。
+ *
+ * 外链图片替换成 `[图片]` 文本占位：SVG 以 data URL 加载时跨域图片既可能渲染失败，
+ * 也可能污染 canvas 让 toDataURL 抛 SecurityError。私有附件在 renderNoteHtmlBody
+ * 里已转成 data:image/... 内联，不受影响。
+ */
+function escapeXml(text: string): string {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** 供测试断言：body → SVG 文档（不含 data URL 前缀） */
+export function buildNoteSvg(doc: Document, width = 820): { svg: string; height: number } {
+    const body = doc.body.cloneNode(true) as HTMLElement;
+    body.querySelectorAll("img").forEach(image => {
+        const src = image.getAttribute("src") ?? "";
+        if (!/^data:image\//i.test(src)) {
+            // 外链图：SVG data URL 里不可靠，同时可能污染 canvas
+            const placeholder = doc.createTextNode(`[图片：${image.getAttribute("alt") || "外链"}]`);
+            image.replaceWith(placeholder);
+        }
+    });
+    const markup = new XMLSerializer().serializeToString(body);
+    const css = Array.from(doc.querySelectorAll("style"))
+        .map(style => style.textContent ?? "")
+        .join("\n");
+    const height = Math.max(doc.body.scrollHeight, 1);
+    const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+        `<foreignObject width="100%" height="100%">` +
+        `<div xmlns="http://www.w3.org/1999/xhtml">` +
+        `<style>${escapeXml(css)}</style>${markup}</div></foreignObject></svg>`;
+    return { svg, height };
+}
+
+async function renderBodyToCanvas(doc: Document, width = 820): Promise<HTMLCanvasElement> {
+    const { svg, height } = buildNoteSvg(doc, width);
+    const image = new Image();
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error("导出页面渲染为空");
+
+    // Chrome canvas 单边上限 32767px；超长笔记按比例缩小，保住导出可用性
+    const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1), 32767 / Math.max(height, width));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("浏览器不支持 canvas，无法生成 PDF");
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(image, 0, 0, width, height);
+    return canvas;
+}
+
+/**
  * 直接下载 PDF 文件（不是打开打印对话框）。
  *
- * 用 html2canvas 把离屏 iframe 的 body 画成位图，再交给 jsPDF 分页写 A4。
- * 走位图而不是 jsPDF.text() 的原因：笔记是中文，jsPDF 内置字体不含 CJK，
- * 要嵌字体得额外带几 MB 字体文件；html2canvas 直接用浏览器字体渲染，零字体配置。
+ * 位图方案而非 jsPDF.text()：笔记是中文，jsPDF 内置字体不含 CJK，
+ * 要嵌字体得额外带几 MB 字体文件；浏览器自己渲染系统字体，零字体配置。
+ * jsPDF **动态 import**：只在用户点「导出 PDF」时下载，不进首屏包。
  *
- * 两个依赖都**动态 import**：只在用户点「导出 PDF」时下载，不进首屏包。
- * 失败（浏览器不支持 canvas / 内存不足）时回退到打印对话框，至少不会静默失败。
+ * 生成失败时**不再回退打印对话框**（用户明确要求「导出 PDF 就是下载文件」）：
+ * 错误原样抛出，由菜单提示「导出失败：<原因>」，不静默失败也不弹打印框。
  */
 export interface PdfExportResult {
     fileName: string;
@@ -269,42 +338,23 @@ export async function exportNoteAsPdf(title: string, content: string): Promise<P
     try {
         const doc = frame.contentDocument;
         if (!doc?.body) throw new Error("导出页面没有可渲染的内容");
-        const height = Math.max(doc.body.scrollHeight, 1);
-        const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-            import("html2canvas"),
-            import("jspdf"),
-        ]);
-        const canvas = await html2canvas(doc.body, {
-            backgroundColor: "#ffffff",
-            scale: Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)),
-            useCORS: true,
-            logging: false,
-            width: 820,
-            height,
-            windowWidth: 820,
-            windowHeight: height,
-        });
+        const canvas = await renderBodyToCanvas(doc);
         if (!canvas.width || !canvas.height) throw new Error("导出的页面是空的");
+        const { jsPDF } = await import("jspdf");
         const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4", compress: true });
         addCanvasToPdf(pdf, canvas);
         pdf.save(fileName);
         return { fileName, method: "download" };
-    } catch (error) {
-        // 直接生成失败时退回浏览器打印（用户在打印目的地里仍可选「另存为 PDF」）。
-        // 不在这里吞掉原因：控制台留一条，便于判断是 canvas 被禁用还是内存不足。
-        console.warn("PDF 生成失败，回退打印对话框:", error);
-        await printNoteAsPdf(title, content);
-        return { fileName, method: "print" };
     } finally {
         cleanup();
     }
 }
 
 /**
- * 打印回退：把 HTML 装进离屏 iframe 后调 contentWindow.print()。
+ * 打印：把 HTML 装进离屏 iframe 后调 contentWindow.print()。
  *
- * 主路径已经改成直接下载 PDF；这个函数只在 html2canvas/jsPDF 不可用时兜底，
- * 或者被用户显式要求「打印」时使用。
+ * 仅保留给「显式要求打印」的入口/回归测试；`exportNoteAsPdf` 不再回退到这里
+ * —— 用户要的是「点导出 PDF 就下载文件」，不是弹打印对话框。
  */
 export async function printNoteAsPdf(title: string, content: string): Promise<void> {
     const body = await renderNoteHtmlBody(content);

@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { printNoteAsPdf, addCanvasToPdf } from "../src/utils/noteHtmlExport";
+import { printNoteAsPdf, addCanvasToPdf, buildNoteSvg } from "../src/utils/noteHtmlExport";
 
 const waitFor = async (check: () => boolean, timeoutMs = 3000) => {
     const deadline = Date.now() + timeoutMs;
@@ -159,4 +159,30 @@ test("分页：恰好略超一页高度时只多一页，不多出空白页", ()
     addCanvasToPdf(pdf, makeFakeCanvas(height));
     assert.equal(calls.length, 2);
     assert.equal(pageOf(), 2, "略超一页只得两页，不得出现空白第三页");
+});
+
+// ---------------------------------------------------------------------------
+// 「导出 PDF 弹打印框」根因回归（2026-12-09）：
+// html2canvas 内部 document.write 被本站 CSP 的 require-trusted-types-for 拦下，
+// 主路径必失败 → 回退打印。改用 SVG foreignObject 序列化，完全不碰 document.write。
+// ---------------------------------------------------------------------------
+test("渲染路径：body 序列化进 SVG foreignObject，绝不依赖 document.write", () => {
+    const doc = document.implementation.createHTMLDocument("笔记");
+    doc.head.appendChild(Object.assign(document.createElement("style"), {
+        textContent: "body { color: #1f2328 } & <tag>",
+    }));
+    doc.body.innerHTML =
+        '<h1>标题 &amp; 链接</h1>' +
+        '<img src="data:image/png;base64,iVBORw0KGgo=" alt="私有附件">' +
+        '<img src="https://example.com/external.png" alt="外链图">' +
+        '<p>正文 https://home.zwjttzt.com</p>';
+
+    const { svg } = buildNoteSvg(doc);
+    assert.ok(svg.includes("<foreignObject"), "必须走 foreignObject，不用 html2canvas 的 document.write");
+    assert.ok(svg.includes('xmlns="http://www.w3.org/1999/xhtml"'), "XHTML 命名空间必须在");
+    assert.ok(svg.includes("私有附件") && svg.includes("data:image/png"), "私有附件 data URL 必须内联保留");
+    assert.ok(svg.includes("[图片：外链图]"), "外链图必须换成文本占位，防止污染 canvas");
+    assert.ok(!svg.includes("https://example.com/external.png"), "外链图 URL 不得留在 SVG 里");
+    assert.ok(svg.includes("&amp; &lt;tag&gt;"), "CSS 必须做 XML 转义");
+    assert.ok(svg.includes("标题 &amp; 链接"), "正文 XML 序列化保留转义");
 });

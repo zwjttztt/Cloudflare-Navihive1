@@ -12,6 +12,27 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-09 · v40.2.2（导出 PDF 不再弹打印框：根因是 CSP Trusted Types）
+
+- `修复`：用户反馈「导出 PDF 还是打印弹窗」。用真实 CSP + 真实产物在 Chrome 复现抓到
+  根因：html2canvas 内部 `toIFrame()` 调 `iframe.contentDocument.write(html)` 复制 DOM，
+  本站 CSP `require-trusted-types-for 'script'` 禁止裸字符串写 Document，稳定抛
+  `This document requires 'TrustedHTML' assignment` → 主路径失败 → 回退打印对话框。
+  之前无 CSP 的离线探针跑通是假象，本次用同源 CSP 头加载真实 dist 产物才暴露。
+- `修复`：渲染改为**SVG foreignObject → data URL → Image.decode → canvas**：body 经
+  XMLSerializer 序列化（XHTML 命名空间），CSS 做 XML 转义；外链图片换成 `[图片]`
+  文本占位（避免 data URL SVG 里渲染失败 / 污染 canvas），私有附件 data URL 原样内联。
+  完全不碰 `document.write` / `innerHTML`，CSP 不变、SSRF 不变。jsPDF 仍动态 import。
+- `修复`：**移除失败回退打印**——生成失败原样抛错，菜单提示「导出失败：<原因>」，
+  不再弹打印对话框。`printNoteAsPdf` 仅保留给显式打印入口与回归测试。
+- `依赖`：应用不再 import html2canvas（仍作为 jspdf 可选 peer 留在 lock 中，不进产物）。
+  vite.config.ts 的排除清单保留 html2canvas/css-line-break/text-segmentation —— 删掉会
+  让 jspdf 的可选 import 被 vendor 兜底扫回首屏（实测 +16KB，预算红）。
+- `测试`：`buildNoteSvg` 回归（foreignObject / XHTML 命名空间 / 外链图占位 / CSS 转义）；
+  真实 Chrome + 真实 CSP 探针确认 html2canvas 必失败、SVG 路径渲染出文字并组装 PDF。
+- 验证：全量单测 **4451 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 / 真实拖拽
+  20 轮 / a11y / 对比度 / strict-idx / brand 全绿。
+
 ## 2026-12-09 · v40.2.1（工程：CI 浏览器审计自愈）
 
 - `工程`：GitHub runner 换 ubuntu-26.04 镜像（20261129.15.1）后，headless Chrome
