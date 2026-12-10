@@ -190,32 +190,88 @@ async function readCachedShell(cache) {
  * 离线时也只有「首页」这一个形态可回。缓存名本身带版本，换版即整体作废，
  * 所以不需要额外的失效逻辑（也不会滑到「永远命中旧网」那一头）。
  */
+/**
+ * 外壳网络请求最多等这么久。超过就先把缓存外壳交给用户，网络继续在后台跑。
+ *
+ * ⚠️ 这个常量是「离线冷启动 8 秒」的直接解药：断网时 `fetch` 不是立刻 reject，
+ * 真机上要等系统级网络超时（实测约 8s）才失败。以前 `await netPromise` 就卡在那，
+ * 缓存里明明有外壳却要等 8 秒才拿出来。现在最多 3.5 秒。
+ *
+ * 为什么不是 0（缓存优先）：发版后新外壳必须优先拿到，否则就是旧 HTML 引用旧 chunk
+ * 的死骨架（见下面 410 行那条测试）。3.5 秒足够正常网络回源，又明显短于系统超时。
+ */
+const SHELL_NET_TIMEOUT_MS = 3500;
+const SHELL_TIMEOUT = Symbol("shell-timeout");
+
+/** 把「真的是页面」的响应写进本版本缓存（返回 Promise，调用方决定 waitUntil 的包法） */
+function rememberShell(cachePromise, res) {
+    // 错误页 / 重定向到登录页的 SPA fallback 之外的东西不该被当壳存下来
+    if (!res || !res.ok || !(res.headers.get("content-type") || "").includes("text/html")) {
+        return Promise.resolve();
+    }
+    const copy = res.clone();
+    return cachePromise
+        .then(cache => (cache ? putWithTimestamp(cache, "/", copy) : undefined))
+        .catch(() => {});
+}
+
 async function serveShell(event, req) {
     const cachePromise = resolveCacheName()
         .then(name => caches.open(name))
         .catch(() => null);
-    const netPromise = fetch(shellRequest(req));
 
-    let res;
-    try {
-        res = await netPromise;
-    } catch {
+    // 设备已明确离线：直接回缓存，连 3.5 秒都不用等。
+    // `navigator.onLine === false` 是可靠的「真的没网」信号；为 true 只代表有网卡，
+    // 不代表出得去，所以下面仍要按超时兜底。
+    if (self.navigator && self.navigator.onLine === false) {
+        const cache = await cachePromise;
+        if (cache) {
+            const cached = await readCachedShell(cache);
+            if (cached.type !== "error") return cached;
+        }
+    }
+
+    const netPromise = fetch(shellRequest(req));
+    let timer = 0;
+    const timeoutPromise = new Promise(resolve => {
+        timer = setTimeout(() => resolve(SHELL_TIMEOUT), SHELL_NET_TIMEOUT_MS);
+    });
+
+    const first = await Promise.race([
+        netPromise.then(res => ({ kind: "net", res })).catch(() => ({ kind: "error" })),
+        timeoutPromise,
+    ]);
+
+    if (first === SHELL_TIMEOUT) {
+        // 先把缓存外壳给用户；网络回来再更新缓存，下次导航/离线就吃到新外壳。
+        event.waitUntil(
+            netPromise
+                .then(res => rememberShell(cachePromise, res))
+                .catch(() => {})
+        );
+        const cache = await cachePromise;
+        if (cache) {
+            const cached = await readCachedShell(cache);
+            if (cached.type !== "error") return cached;
+        }
+        // 缓存里也没有外壳：只能继续等网络（总比直接给错误页强）
+        try {
+            return await netPromise;
+        } catch {
+            return Response.error();
+        }
+    }
+
+    clearTimeout(timer);
+
+    if (first.kind === "error") {
         // 网络失败（离线 / 源站挂了）→ 用缓存里的外壳把页面撑起来
         const cache = await cachePromise;
         return cache ? await readCachedShell(cache) : Response.error();
     }
 
-    // 只缓存「真的是页面」的响应：错误页 / 重定向到登录页的
-    // SPA fallback 之外的东西不该被当壳存下来
-    if (res && res.ok && (res.headers.get("content-type") || "").includes("text/html")) {
-        const copy = res.clone();
-        event.waitUntil(
-            cachePromise
-                .then(cache => (cache ? putWithTimestamp(cache, "/", copy) : undefined))
-                .catch(() => {})
-        );
-    }
-    return res;
+    event.waitUntil(rememberShell(cachePromise, first.res));
+    return first.res;
 }
 
 /**

@@ -89,9 +89,18 @@ class FakeCache {
  */
 function bootServiceWorker(
     targets: Record<string, Response>,
-    options: { failUrls?: string[]; namedCaches?: boolean; manifest?: unknown } = {}
+    options: {
+        failUrls?: string[];
+        /** 永不 resolve 的请求：模拟「断网但 fetch 还没走到系统超时」 */
+        hangUrls?: string[];
+        /** self.navigator.onLine；不传则不注入 navigator */
+        online?: boolean;
+        namedCaches?: boolean;
+        manifest?: unknown;
+    } = {}
 ) {
     const failUrls = options.failUrls ?? [];
+    const hangUrls = options.hangUrls ?? [];
     /**
      * 每次 fetch 收到的请求（可能是 Request，也可能是字符串），用来核对 cache 模式。
      * ⚠️ `mode` 也要记：外壳那条路必须从 **URL** 重建请求，不能从 navigate 请求继承 ——
@@ -140,6 +149,7 @@ function bootServiceWorker(
                 handlers.set(type, fn),
             skipWaiting: () => {},
             clients: { claim: () => {} },
+            navigator: options.online === undefined ? undefined : { onLine: options.online },
         },
         caches,
         // 只有 precache-manifest 与目标静态资源两种请求
@@ -150,6 +160,10 @@ function bootServiceWorker(
                 cache: (req as { cache?: string }).cache,
                 mode: (req as { mode?: string }).mode,
             });
+            if (hangUrls.some(u => String(req.url).includes(u))) {
+                // 断网但还没走到系统级超时：Promise 永远不落地
+                return new Promise<Response>(() => {});
+            }
             if (failUrls.some(u => String(req.url).includes(u))) {
                 // 离线 / 源站挂了：fetch reject，sw.js 必须走缓存兜底
                 throw new TypeError("Failed to fetch");
@@ -194,6 +208,8 @@ function bootServiceWorker(
         Date,
         console,
         setTimeout,
+        clearTimeout,
+        Symbol,
         Promise,
         Math,
         JSON,
@@ -238,8 +254,13 @@ async function fireFetch(
     const res = (await responded) as Response | null;
     // waitUntil 是在好几层 .then() 里才被调用的（putWithTimestamp → trim 各有一次），
     // 一次 await 收不全；多转几圈事件循环把尾巴排干净。
+    // ⚠️ 每轮给尾巴加 0ms 上限：外壳超时用例里，后台更新挂在一个「永不 resolve」的
+    // 假网络请求上，直接 await Promise.all 会把整个测试文件钉死（node:test 报
+    // cancelledByParent）。真 SW 里那条 waitUntil 也会随浏览器回收结束，不是无限等。
     for (let i = 0; i < 6; i++) {
-        await Promise.all(tails);
+        await Promise.all(
+            tails.map(p => Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, 0))]))
+        );
         await new Promise(r => setTimeout(r, 0));
     }
     // ⚠️ 返回值可以是 undefined：sw.js 对不归它管的请求（/api/*、非 GET）根本不调
@@ -467,6 +488,41 @@ test("sw：网络失败时回落到缓存里的外壳（离线仍然打得开）
         "<html>CACHED</html>",
         "离线时必须用缓存里的外壳把页面撑起来（离线能力不能因为改网络优先而丢）"
     );
+});
+
+test("sw：设备明确离线时直接用缓存外壳，不再发外壳网络请求（省掉系统级超时）", async () => {
+    const { handlers, cache, seen } = bootServiceWorker({}, { online: false });
+    cache.entries.set("/", { res: htmlResponse("<html>CACHED</html>"), cachedAt: Date.now() });
+
+    const res = await fireFetch(handlers, navRequest(`${APP}/notes`));
+    assert.ok(res, "离线时也要回响应");
+    assert.equal(await res.text(), "<html>CACHED</html>", "onLine=false 时必须直接吃缓存外壳");
+    assert.equal(
+        seen.some(r => r.url === `${APP}/notes`),
+        false,
+        "已经明确离线就不该再发外壳请求去等系统超时（真机约 8 秒）"
+    );
+});
+
+test("sw：断网但 fetch 悬住时，3.5 秒后先回缓存外壳（不等系统级 8 秒超时）", async () => {
+    const { handlers, cache, seen } = bootServiceWorker(
+        {},
+        { hangUrls: [`${APP}/notes`] }
+    );
+    cache.entries.set("/", { res: htmlResponse("<html>CACHED</html>"), cachedAt: Date.now() });
+
+    const started = Date.now();
+    const res = await fireFetch(handlers, navRequest(`${APP}/notes`));
+    const elapsed = Date.now() - started;
+
+    assert.ok(res, "悬住时也必须回一个响应");
+    assert.equal(await res.text(), "<html>CACHED</html>", "超时后应回缓存外壳");
+    assert.ok(
+        seen.some(r => r.url === `${APP}/notes`),
+        "外壳请求仍然要发出去（网络回来时才能在后台更新缓存）"
+    );
+    assert.ok(elapsed >= 3300, `应等满约 3.5 秒再回落，实际 ${elapsed}ms`);
+    assert.ok(elapsed < 7000, `不应拖到系统级 8 秒超时，实际 ${elapsed}ms`);
 });
 
 test("sw：网络成功时顺手把新外壳写进缓存，供下一次离线用", async () => {

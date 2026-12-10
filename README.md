@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v40.10.3**（2026-12-10）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v40.10.4**（2026-12-10）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v40.10.4**：离线冷启动加速——明确离线直接用缓存外壳；网络悬住 3.5 秒后先回落（不再等系统级 8 秒超时），后台继续更新缓存。
 - **v40.10.3**：依赖补丁批——undici 8.14.1 / workers-types 2026-12-08 / vite-plugin 1.72.1，`npm audit` 0 漏洞；bump 脚本不再把 package-lock 行数算进跳档。
 - **v40.10.2**：R-14 收官——严格下标豁免 62 → 0 个文件，`src` 全量通过 `noUncheckedIndexedAccess`（0 报错），依旧零 `!` 断言。
 - **v40.10.1**：R-14 分批 #8——严格下标豁免累计 62 → 2 个文件（报错 362 → 65 处），依旧零 `!` 断言。

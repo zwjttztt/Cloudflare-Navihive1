@@ -12,6 +12,25 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-10 · v40.10.4（离线冷启动：不再等系统级 8 秒网络超时）
+
+- `性能`：Service Worker 的页面导航外壳加两道快速回落，针对「断网冷启动约 8 秒」：
+  1. `navigator.onLine === false`（设备明确离线）→ **直接**回本版本缓存里的外壳，
+     不再发那次注定失败的导航请求；
+  2. 在线但网络悬住（断网时 `fetch` 要等系统级超时，真机实测约 8s）→ **3.5 秒**
+     后先把缓存外壳交给用户；那次网络请求继续在后台跑，回来就更新缓存，下次受益。
+- `修复`：`serveShell` 从「串行 await 网络」改成「网络 / 超时竞争」；缓存写入抽成
+  `rememberShell`，正常路径与超时路径共用，仍然只缓存 `text/html` 的 200 响应。
+- **保留**：导航仍然是网络优先（发版后必须拿新外壳，否则旧 HTML 引用旧 chunk 就是
+  死骨架）；离线回落仍然只认**本版本**缓存，不跨缓存捞上一版。
+- 测试：`swCache` 新增 2 条（明确离线直接吃缓存且不发请求；悬住 3.5s 回落），
+  共 **25/25**；测试夹具给 `waitUntil` 尾巴加 0ms 上限，避免「永不 resolve 的假请求」
+  把整个测试文件钉死（node:test 会报 cancelledByParent）。
+- 全量单测 **4468 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  视觉回归 27/27 / a11y / 对比度 / 首屏体感 / strict-idx（0 报错）/ check:api / brand 全绿。
+- ⚠️ 真机验收仍待做：8s → 约 3.5s 是逻辑推演与单测结论，还需 Slow-4G + iOS/Android
+  真机实测确认。
+
 ## 2026-12-10 · v40.10.3（依赖补丁批：undici / workers-types / vite-plugin）
 
 - `依赖`：按「自家 CI 全绿、仅 CF Workers Builds 外部失败」的 Dependabot PR 逐个核对后，
