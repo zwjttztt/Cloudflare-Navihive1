@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "40.10.2",
+  "version": "40.10.3",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -80,7 +80,7 @@
     "pinyin-match": "^1.2.10",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "undici": "^8.14.0"
+    "undici": "^8.14.1"
   },
   "overrides": {
     "source-map-js": "^1.2.2",
@@ -102,8 +102,8 @@
     }
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.0",
-    "@cloudflare/workers-types": "^5.20261202.1",
+    "@cloudflare/vite-plugin": "^1.72.1",
+    "@cloudflare/workers-types": "^5.20261203.1",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.13.10",
     "@types/react": "^19.0.10",

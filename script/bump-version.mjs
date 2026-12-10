@@ -49,8 +49,10 @@ function stagedScope() {
     // docs/openapi.json 同理：它由 script/openapi.mjs 生成，几百行 JSON 不该把
     // 一次「接入契约校验」的 minor 顶成 major（2026-12-09 踩过：5 文件 5905 行 → v41.0.0）。
     // 与上面 package.json 的排除同一个理由：版本 diff 要能被人读懂。
+    // package-lock.json 也是生成物：一次 `npm install` 动辄几百行，按行数计会把
+    // 三个补丁升级判成 major（2026-12-10 踩过）。依赖的真实变化看 package.json。
     const out = git(
-        'git diff --cached --numstat HEAD -- . ":(exclude)package.json" ":(exclude)tests/visual-baseline" ":(exclude)docs/openapi.json"'
+        'git diff --cached --numstat HEAD -- . ":(exclude)package.json" ":(exclude)package-lock.json" ":(exclude)tests/visual-baseline" ":(exclude)docs/openapi.json"'
     );
     let files = 0;
     let lines = 0;

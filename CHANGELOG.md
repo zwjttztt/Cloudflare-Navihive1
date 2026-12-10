@@ -12,6 +12,22 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-10 · v40.10.3（依赖补丁批：undici / workers-types / vite-plugin）
+
+- `依赖`：按「自家 CI 全绿、仅 CF Workers Builds 外部失败」的 Dependabot PR 逐个核对后，
+  只取三个补丁升级：`undici` 8.14.0 → **8.14.1**、`@cloudflare/workers-types`
+  5.20261202.1 → **5.20261208.1**（`^` 范围解析）、`@cloudflare/vite-plugin`
+  1.72.0 → **1.72.1**。`npm audit` 0 漏洞。
+- `工程`：`script/bump-version.mjs` 把 `package-lock.json` 加入档位统计排除项 ——
+  一次 `npm install` 动辄几百行，按行数计会把三个补丁升级误判成 major（本轮实测
+  324 行锁文件变更）。依赖的真实变化看 `package.json`。
+- **明确不升**：`vite` 8.4.1 与 `mermaid` 12.4.1 的 PR 在构建/端到端阶段失败；
+  `actions/checkout` v7、`setup-node` v7、`download-artifact` v8、
+  `docker/build-push-action` v7、`cosign-installer` v4 的 PR 在单测/覆盖率阶段失败。
+  这些不在本轮「补丁批」范围内，留给单独一轮带完整回归再动。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  视觉回归 27/27 / a11y / 对比度 / 首屏体感 / strict-idx（0 报错）/ check:api / brand 全绿。
+
 ## 2026-12-10 · v40.10.2（R-14 收官：严格下标豁免 2 → 0，62 个文件全部收敛）
 
 - `类型`：`noUncheckedIndexedAccess` 严格层**清零**。累计 62 → **0** 条，严格层报错
