@@ -157,7 +157,9 @@ test("严格层的 src 配置不许靠 exclude「排掉」豁免文件", () => {
 test("豁免清单每条都有 owner / reason / due（没有期限的豁免等于永久免责）", () => {
     const list = readJsonc("script/strict-idx-exempt.json");
     const entries = list.entries as Array<Record<string, unknown>>;
-    assert.ok(Array.isArray(entries) && entries.length > 0, "豁免清单不能为空或不是数组");
+    // 允许为空：2026-12-10 已全部收敛，清单为空正是目标（守卫另有「严格层 0 报错」兜底）。
+    // 非空时下面几条逐条校验 owner / reason / due，防止豁免变成永久免责。
+    assert.ok(Array.isArray(entries), "豁免清单必须是数组");
     for (const e of entries) {
         assert.equal(typeof e.path, "string", `条目缺少 path：${JSON.stringify(e)}`);
         assert.ok(String(e.reason ?? "").trim().length > 0, `${String(e.path)} 缺少 reason`);

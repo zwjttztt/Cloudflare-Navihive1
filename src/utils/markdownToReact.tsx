@@ -493,8 +493,9 @@ function renderInline(children: Token[] | null, c: Cursor): ReactNode {
             // 本站附件链接单独走预览弹窗（2026-10-19）。只认「绝对路径 + 附件 id」，
             // 带 query / hash 的（比如分享页的 ?share=）不拦，照旧整页打开。
             const attachment = /^\/api\/notes\/attachments\/([0-9a-z-]+)$/i.exec(href);
-            if (attachment) {
-                return renderAttachmentLink(attachment[1], href, frame.kids, key);
+            const attachmentId = attachment?.[1];
+            if (attachmentId) {
+                return renderAttachmentLink(attachmentId, href, frame.kids, key);
             }
             const external = /^https?:/i.test(href);
             return (
@@ -679,6 +680,7 @@ function renderBlocks(c: Cursor): ReactNode[] {
     const out: ReactNode[] = [];
     while (c.i < c.tokens.length) {
         const tok = c.tokens[c.i];
+        if (!tok) break;
         const key = nextKey(c);
 
         switch (tok.type) {
@@ -708,7 +710,7 @@ function renderBlocks(c: Cursor): ReactNode[] {
                 c.i++; // 跳过 inline
                 out.push(
                     <Tag key={key} {...anchor} style={{ ...HEADING_BASE, ...HEADING_STYLE[Math.min(6, Math.max(1, level))] }}>
-                        {renderInline(inline?.children, c)}
+                        {renderInline(inline?.children ?? null, c)}
                     </Tag>
                 );
                 break;
@@ -720,7 +722,7 @@ function renderBlocks(c: Cursor): ReactNode[] {
                 c.i++;
                 out.push(
                     <p key={key} {...anchor} style={P_STYLE}>
-                        {renderInline(inline?.children, c)}
+                        {renderInline(inline?.children ?? null, c)}
                     </p>
                 );
                 break;
@@ -746,11 +748,13 @@ function renderBlocks(c: Cursor): ReactNode[] {
                 const start = ordered ? Number(tok.attrGet("start") || 1) : undefined;
                 c.i++;
                 const items: ReactNode[] = [];
-                while (c.i < c.tokens.length && c.tokens[c.i].type !== `${ordered ? "ordered" : "bullet"}_list_close`) {
-                    if (c.tokens[c.i].type === "list_item_open") {
+                while (c.i < c.tokens.length) {
+                    const cur = c.tokens[c.i];
+                    if (!cur || cur.type === `${ordered ? "ordered" : "bullet"}_list_close`) break;
+                    if (cur.type === "list_item_open") {
                         // 行号留给任务复选框回写：`list_item_open` 上带的 map[0] 就是这一项
                         // 在源码里的起始行（0 基）。往下传给 renderListItemBody。
-                        const itemLine = c.tokens[c.i].map?.[0];
+                        const itemLine = cur.map?.[0];
                         const body = takeListItem(c);
                         items.push(
                             <li key={`${key}-${items.length}`} style={LI_STYLE}>
@@ -846,7 +850,7 @@ function renderBlocks(c: Cursor): ReactNode[] {
             }
             case "fence":
             case "code_block": {
-                const lang = (tok.info || "").trim().split(/\s+/)[0];
+                const lang = (tok.info || "").trim().split(/\s+/)[0] ?? "";
                 // 设置里关掉图表：Mermaid 源码按普通代码块显示
                 if (lang.toLowerCase() === "mermaid" && c.ctx.features?.mermaid !== false) {
                     out.push(<MermaidNode key={`${key}:${tok.content}`} source={tok.content} />);
@@ -958,7 +962,7 @@ function renderBlocks(c: Cursor): ReactNode[] {
                 const Tag = isTh ? "th" : "td";
                 out.push(
                     <Tag key={key} style={isTh ? TH_STYLE : TD_STYLE}>
-                        {renderInline(inline?.children, c)}
+                        {renderInline(inline?.children ?? null, c)}
                     </Tag>
                 );
                 break;
@@ -979,12 +983,12 @@ function renderBlocks(c: Cursor): ReactNode[] {
  */
 function renderListItemBody(body: Token[], c: Cursor, itemLine?: number): ReactNode {
     const sub: Cursor = child(body, c);
-    if (body.length >= 2 && body[0].type === "paragraph_open") {
+    if (body.length >= 2 && body[0]?.type === "paragraph_open") {
         const inline = body[1];
         if (inline?.type === "inline") {
             const m = /^\[([ xX])\]\s+/.exec(inline.content);
             if (m) {
-                const checked = m[1].toLowerCase() === "x";
+                const checked = (m[1] ?? "").toLowerCase() === "x";
                 const rest = inline.content.slice(m[0].length);
                 sub.i = 2; // 跳过 paragraph_open + inline
                 // ⚠️ 只有**顶层文档**（depth === 0）的复选框才回写。
@@ -993,7 +997,7 @@ function renderListItemBody(body: Token[], c: Cursor, itemLine?: number): ReactN
                 // 「`.note-embed-body` 内只读」。
                 const line =
                     c.depth === 0 && c.ctx.onToggleTask
-                        ? (body[0].map?.[0] ?? itemLine ?? -1) + (c.ctx.taskLineShift ?? 0)
+                        ? (body[0]?.map?.[0] ?? itemLine ?? -1) + (c.ctx.taskLineShift ?? 0)
                         : -1;
                 const editable = line >= 0;
                 return (
@@ -1041,6 +1045,7 @@ function takeListItem(c: Cursor): Token[] {
     let depth = 0;
     while (c.i < c.tokens.length) {
         const t = c.tokens[c.i];
+        if (!t) break;
         if (t.type === "list_item_open") depth++;
         else if (t.type === "list_item_close") {
             depth--;
@@ -1068,6 +1073,7 @@ function takeUntilClose(c: Cursor, openType: string, closeType: string): Token[]
     let depth = 1;
     while (c.i < c.tokens.length) {
         const t = c.tokens[c.i];
+        if (!t) break;
         if (t.type === openType) depth++;
         else if (t.type === closeType) {
             depth--;

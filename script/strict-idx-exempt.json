@@ -1,16 +1,3 @@
 {
-    "entries": [
-        {
-            "path": "src/API/mock.ts",
-            "reason": "待收尾（分批 #9）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/utils/markdownToReact.tsx",
-            "reason": "待收尾（分批 #9）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        }
-    ]
+    "entries": []
 }

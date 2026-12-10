@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v40.10.1**（2026-12-10）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v40.10.2**（2026-12-10）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v40.10.2**：R-14 收官——严格下标豁免 62 → 0 个文件，`src` 全量通过 `noUncheckedIndexedAccess`（0 报错），依旧零 `!` 断言。
 - **v40.10.1**：R-14 分批 #8——严格下标豁免累计 62 → 2 个文件（报错 362 → 65 处），依旧零 `!` 断言。
 - **v40.10.0**：R-14 分批 #7——严格下标豁免累计 62 → 4 个文件（报错 362 → 109 处），依旧零 `!` 断言。
 - **v40.9.0**：R-14 分批 #6——严格下标豁免累计 62 → 10 个文件（报错 362 → 182 处），依旧零 `!` 断言。

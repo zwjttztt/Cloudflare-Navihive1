@@ -12,6 +12,20 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-10 · v40.10.2（R-14 收官：严格下标豁免 2 → 0，62 个文件全部收敛）
+
+- `类型`：`noUncheckedIndexedAccess` 严格层**清零**。累计 62 → **0** 条，严格层报错
+  362 → **0 处**，豁免清单为空、基线上限锁到 **0**。全程零 `!` 断言。
+- 覆盖最后两个文件：`utils/markdownToReact`（块级 token 循环、列表项/配对的
+  逐 token 取用、附件 id、任务复选框行号）、`API/mock`（分组/站点更新返回值、
+  回收站条目、标签关联与排序写入）。
+- 守卫契约同步：`tests/q3StrictIsolation` 原先要求豁免清单「不能为空」，现在允许
+  为空（清单为空正是目标）；非空时仍逐条校验 owner / reason / due。
+- 语义保持：块级渲染缺 token 就停止该层；列表项仍按 `list_item_open` 的 `map[0]`
+  回写行号；mock 更新/恢复缺记录时仍返回 null / 记入 failed。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  视觉回归 27/27 / a11y / 对比度 / 首屏体感 / strict-idx（0 报错）/ check:api / brand 全绿。
+
 ## 2026-12-10 · v40.10.1（R-14 分批 #8：严格下标豁免 4 → 2 个文件）
 
 - `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **2 个文件**，累计 62 → **2** 条

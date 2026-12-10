@@ -984,7 +984,7 @@ export class MockNavigationClient {
         mockTags.splice(idx, 1);
         // 只删关联，笔记留着
         for (let i = mockNoteTagLinks.length - 1; i >= 0; i -= 1) {
-            if (mockNoteTagLinks[i].tag_id === id) mockNoteTagLinks.splice(i, 1);
+            if (mockNoteTagLinks[i]?.tag_id === id) mockNoteTagLinks.splice(i, 1);
         }
         return { success: true };
     }
@@ -1000,7 +1000,7 @@ export class MockNavigationClient {
         await new Promise(resolve => setTimeout(resolve, 120));
         const kept = new Set(tagIds.filter(n => Number.isInteger(n) && n > 0));
         for (let i = mockNoteTagLinks.length - 1; i >= 0; i -= 1) {
-            if (mockNoteTagLinks[i].note_id === noteId) mockNoteTagLinks.splice(i, 1);
+            if (mockNoteTagLinks[i]?.note_id === noteId) mockNoteTagLinks.splice(i, 1);
         }
         for (const tagId of kept) mockNoteTagLinks.push({ note_id: noteId, tag_id: tagId });
         return this.listTags();
@@ -1062,12 +1062,15 @@ export class MockNavigationClient {
         const index = mockGroups.findIndex(g => g.id === id);
         if (index === -1) return null;
 
-        mockGroups[index] = {
-            ...mockGroups[index],
+        const prev = mockGroups[index];
+        if (!prev) return null;
+        const next = {
+            ...prev,
             ...group,
             updated_at: new Date().toISOString(),
         };
-        return mockGroups[index];
+        mockGroups[index] = next;
+        return next;
     }
 
     async deleteGroup(id: number): Promise<{ success: boolean; recycleId?: number }> {
@@ -1076,6 +1079,7 @@ export class MockNavigationClient {
         if (index === -1) return { success: false };
 
         const group = mockGroups[index];
+        if (!group) return { success: false };
         const sites = mockSites.filter(s => s.group_id === id);
         const recycleId = mockRecycleSeq++;
         mockRecycleBin.push({
@@ -1125,12 +1129,15 @@ export class MockNavigationClient {
         const index = mockSites.findIndex(s => s.id === id);
         if (index === -1) return null;
 
-        mockSites[index] = {
-            ...mockSites[index],
+        const prev = mockSites[index];
+        if (!prev) return null;
+        const next = {
+            ...prev,
             ...site,
             updated_at: new Date().toISOString(),
         };
-        return mockSites[index];
+        mockSites[index] = next;
+        return next;
     }
 
     async deleteSites(ids: number[]): Promise<SiteBatchDeleteResult> {
@@ -1144,6 +1151,10 @@ export class MockNavigationClient {
                 continue;
             }
             const site = mockSites[index];
+            if (!site) {
+                failed.push(id);
+                continue;
+            }
             const recycleId = mockRecycleSeq++;
             mockRecycleBin.push({
                 id: recycleId,
@@ -1164,6 +1175,7 @@ export class MockNavigationClient {
         if (index === -1) return { success: false };
 
         const site = mockSites[index];
+        if (!site) return { success: false };
         const recycleId = mockRecycleSeq++;
         mockRecycleBin.push({
             id: recycleId,
@@ -1190,8 +1202,9 @@ export class MockNavigationClient {
         await new Promise(resolve => setTimeout(resolve, 200));
         for (const order of groupOrders) {
             const index = mockGroups.findIndex(g => g.id === order.id);
-            if (index !== -1) {
-                mockGroups[index].order_num = order.order_num;
+            const group = index === -1 ? undefined : mockGroups[index];
+            if (group) {
+                group.order_num = order.order_num;
             }
         }
         return true;
@@ -1209,9 +1222,14 @@ export class MockNavigationClient {
                 failed.push(order.id);
                 continue;
             }
-            mockSites[index].order_num = order.order_num;
+            const s = mockSites[index];
+            if (!s) {
+                failed.push(order.id);
+                continue;
+            }
+            s.order_num = order.order_num;
             if (order.group_id !== undefined) {
-                mockSites[index].group_id = order.group_id;
+                s.group_id = order.group_id;
             }
             updated.push(order.id);
         }
@@ -1561,6 +1579,7 @@ export class MockNavigationClient {
         if (index === -1) return { success: false };
 
         const item = mockRecycleBin[index];
+        if (!item) return { success: false };
         if (item.kind === "group" && item.group) {
             mockGroups.push(item.group);
             (item.sites || []).forEach(site => mockSites.push(site));
@@ -1582,6 +1601,10 @@ export class MockNavigationClient {
                 continue;
             }
             const item = mockRecycleBin[index];
+            if (!item) {
+                failed.push(id);
+                continue;
+            }
             if (item.kind === "group" && item.group) {
                 mockGroups.push(item.group);
                 (item.sites || []).forEach(site => mockSites.push(site));
@@ -1619,11 +1642,11 @@ export class MockNavigationClient {
         await new Promise(resolve => setTimeout(resolve, 100));
         if (scope === "nav") {
             for (let i = mockRecycleBin.length - 1; i >= 0; i--) {
-                if (mockRecycleBin[i].kind !== "note") mockRecycleBin.splice(i, 1);
+                if (mockRecycleBin[i]?.kind !== "note") mockRecycleBin.splice(i, 1);
             }
         } else if (scope === "note") {
             for (let i = mockRecycleBin.length - 1; i >= 0; i--) {
-                if (mockRecycleBin[i].kind === "note") mockRecycleBin.splice(i, 1);
+                if (mockRecycleBin[i]?.kind === "note") mockRecycleBin.splice(i, 1);
             }
         } else {
             mockRecycleBin.length = 0;
