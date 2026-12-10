@@ -93,7 +93,8 @@ test("代码块横向滚动：cm-content 钳宽 + pre maxWidth（渲染块不再
     // 内部 overflow-x 永不触发，长代码被 cm-scroller 的 overflow-x:hidden 裁掉。
     const editor = readSrc("src/components/NoteEditor.tsx");
     assert.match(editor, /".cm-content"[\s\S]{0,300}maxWidth: "100%"/, "cm-content 要钳 maxWidth:100%");
-    const md = readSrc("src/utils/markdownToReact.tsx");
+    // PRE_STYLE 在 R-04 拆分后搬到了 markdownStyles.ts（纯样式常量单独成文件）
+    const md = readSrc("src/utils/markdownStyles.ts");
     const preAt = md.indexOf("const PRE_STYLE");
     const preBlock = md.slice(preAt, preAt + 400);
     assert.match(preBlock, /maxWidth: "100%"/, "PRE_STYLE 要钳 maxWidth:100%");

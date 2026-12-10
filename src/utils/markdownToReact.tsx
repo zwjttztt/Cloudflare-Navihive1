@@ -39,13 +39,32 @@ import { ClipChipNode } from "./ClipChipNode";
 import footnote from "markdown-it-footnote";
 import { registerNoteTags } from "./markdownNoteTags";
 import { registerWikiLink } from "./noteWikiLink";
+// 纯样式常量单独一个文件（R-04 拆巨型文件第一刀）：渲染逻辑与视觉参数各看各的
 import {
-    calloutTitleOf,
-    calloutTypeOf,
-    isFoldType,
-    registerCallout,
-    type CalloutType,
-} from "./markdownCallout";
+    CALLOUT_STYLE,
+    CHECKBOX,
+    CODE_STYLE,
+    DOTS_RULE_STYLE,
+    FOLD_STYLE,
+    FOLD_SUMMARY_STYLE,
+    HEADING_BASE,
+    HEADING_STYLE,
+    HR_STYLE,
+    INLINE_CODE,
+    LI_STYLE,
+    LIST_STYLE,
+    MARK_STYLE,
+    MD_BLOCK_BORDER,
+    MD_GAP,
+    P_STYLE,
+    PRE_STYLE,
+    QUOTE_STYLE,
+    TABLE_STYLE,
+    TASK_ROW,
+    TD_STYLE,
+    TH_STYLE,
+} from "./markdownStyles";
+import { calloutTitleOf, calloutTypeOf, isFoldType, registerCallout } from "./markdownCallout";
 import { blockIdOf, registerNoteBlocks } from "./markdownNoteBlocks";
 import { parseEmbedTarget } from "./noteBlocks";
 import { splitFrontMatter, type FrontMatterEntry } from "./noteFrontMatter";
@@ -1088,119 +1107,6 @@ function takeUntilClose(c: Cursor, openType: string, closeType: string): Token[]
     return body;
 }
 
-/* ===== 正文排版语言（2026-10-25 笔记美化）=====
-   颜色一律走 index.css 的 --md-* 变量（亮/暗各一套），并且都带旧值兜底 ——
-   导出 HTML / 分享页等没有这份 CSS 的上下文里，外观退回改造前，不会变透明块。
-   间距走 --md-para-gap（紧凑密度下 8px，舒适 12px）。 */
-const MD_GAP = "var(--md-para-gap, 12px)";
-const MD_BLOCK_BG = "var(--md-block-bg, rgba(128,128,128,0.14))";
-const MD_BLOCK_BORDER = "var(--md-block-border, transparent)";
-
-/** 标题层级：比例相对正文（em）—— 用户把字号调到 24px，层级跟着一起缩放。
-    上间距 > 下间距：标题贴着**它下面**的正文，归属关系才读得出来。 */
-const HEADING_STYLE: Record<number, React.CSSProperties> = {
-    1: { fontSize: "1.75em", margin: "0.8em 0 0.35em" },
-    2: { fontSize: "1.42em", margin: "0.85em 0 0.35em" },
-    3: { fontSize: "1.2em", margin: "0.9em 0 0.35em" },
-    4: { fontSize: "1.06em", margin: "0.9em 0 0.3em" },
-    5: { fontSize: "1em", margin: "0.9em 0 0.3em" },
-    6: { fontSize: "0.95em", margin: "0.9em 0 0.3em" },
-};
-const HEADING_BASE: React.CSSProperties = { fontWeight: 600, lineHeight: 1.35 };
-const P_STYLE: React.CSSProperties = { margin: `0 0 ${MD_GAP}` };
-
-const MARK_STYLE: React.CSSProperties = {
-    background: "var(--md-mark-bg, rgba(250, 204, 21, 0.35))",
-    color: "inherit",
-    padding: "0 2px",
-};
-const INLINE_CODE: React.CSSProperties = {
-    background: "var(--md-inline-code-bg, rgba(128,128,128,0.18))",
-    borderRadius: 5,
-    padding: "1px 5px",
-    fontFamily: "ui-monospace, monospace",
-    fontSize: "0.9em",
-};
-const PRE_STYLE: React.CSSProperties = {
-    background: MD_BLOCK_BG,
-    border: `1px solid ${MD_BLOCK_BORDER}`,
-    borderRadius: "var(--notes-radius-block, 10px)",
-    padding: 14,
-    overflowX: "auto",
-    // ⚠️ 防御 flex/网格父容器（min-width:auto 链）：不钳 100% 时 pre 会被
-    // 超长行撑开、自身 overflow-x 永不触发（同 cm-content 的坑）。
-    maxWidth: "100%",
-    margin: `0 0 ${MD_GAP}`,
-};
-const CODE_STYLE: React.CSSProperties = {
-    fontFamily: "ui-monospace, monospace",
-    fontSize: 13,
-    lineHeight: 1.6,
-};
-const LIST_STYLE: React.CSSProperties = { margin: `0 0 ${MD_GAP}`, paddingLeft: 22 };
-const LI_STYLE: React.CSSProperties = { margin: "2px 0" };
-/**
- * 中性色板：非语义类型共用（当前是 `QUOTE`）。
- *
- * 它们都不是**状态语义**色（红黄蓝绿那套在说「这是警告/这是技巧」），只是排版提示，
- * 所以跟着正文走的中性灰才对。提成一个常量也是为了让「同一个色值只写一次」——
- * `tests/hardcodedColorGuard.test.ts` 是按**出现次数**钉 cap 的，复制粘贴一份
- * 同样的 rgba 就会顶破 16 那条线。
- */
-const NEUTRAL_CALLOUT = {
-    border: "var(--callout-neutral-border, rgba(128,128,128,0.6))",
-    bg: "var(--callout-neutral-bg, rgba(128,128,128,0.08))",
-    fg: "inherit",
-    icon: "❝",
-};
-/** 内容块配色。深浅色都用半透明色，跟随主题走，不需要单独切 dark 模式。 */
-const CALLOUT_STYLE: Record<CalloutType, { border: string; bg: string; fg: string; icon: string }> = {
-    NOTE: { border: "var(--callout-note-border, #3b82f6)", bg: "var(--callout-note-bg, rgba(59,130,246,0.10))", fg: "inherit", icon: "ℹ" },
-    TIP: { border: "var(--callout-tip-border, #10b981)", bg: "var(--callout-tip-bg, rgba(16,185,129,0.10))", fg: "inherit", icon: "💡" },
-    IMPORTANT: { border: "var(--callout-important-border, #8b5cf6)", bg: "var(--callout-important-bg, rgba(139,92,246,0.10))", fg: "inherit", icon: "❗" },
-    WARNING: { border: "var(--callout-warning-border, #f59e0b)", bg: "var(--callout-warning-bg, rgba(245,158,11,0.12))", fg: "inherit", icon: "⚠" },
-    QUOTE: NEUTRAL_CALLOUT,
-    // FOLD 走 <details> 分支，palette 不会被读到；放这里只为满足类型完整性
-    FOLD: { border: "var(--callout-fold-border, rgba(128,128,128,0.6))", bg: "var(--callout-fold-bg, transparent)", fg: "inherit", icon: "▸" },
-};
-
-const QUOTE_STYLE: React.CSSProperties = {
-    borderLeft: "3px solid var(--md-quote-border, rgba(128,128,128,0.45))",
-    margin: `0 0 ${MD_GAP}`,
-    padding: "2px 0 2px 14px",
-    color: "inherit",
-    opacity: 0.92,
-};
-const HR_STYLE: React.CSSProperties = {
-    border: "none",
-    borderTop: "1px solid var(--md-rule, rgba(128,128,128,0.3))",
-    margin: "24px 0",
-};
-/** `***` 的分隔变体：居中三点。`---` 仍是上面那条细线（长文分章用点，切小节用线） */
-const DOTS_RULE_STYLE: React.CSSProperties = {
-    margin: "24px 0",
-    textAlign: "center",
-    color: "var(--md-rule, rgba(128,128,128,0.55))",
-    letterSpacing: "0.7em",
-    textIndent: "0.7em",
-    fontSize: "0.9em",
-    lineHeight: 1,
-    userSelect: "none",
-};
-/** 折叠块（`> [!FOLD]`）：原生 details，展开/收起交给浏览器 */
-const FOLD_STYLE: React.CSSProperties = {
-    margin: `0 0 ${MD_GAP}`,
-    padding: "10px 14px",
-    borderRadius: "var(--notes-radius-block, 10px)",
-    border: `1px solid ${MD_BLOCK_BORDER}`,
-    background: MD_BLOCK_BG,
-};
-const FOLD_SUMMARY_STYLE: React.CSSProperties = {
-    cursor: "pointer",
-    fontSize: 14,
-    fontWeight: 600,
-    listStyle: "revert",
-};
 
 /**
  * 块 ID → 锚点属性。
@@ -1237,22 +1143,3 @@ function anchorProps(tok: Token): { "data-block-id"?: string; "data-line"?: numb
     }
     return props;
 }
-const TABLE_STYLE: React.CSSProperties = {
-    borderCollapse: "collapse",
-    margin: `0 0 ${MD_GAP}`,
-    maxWidth: "100%",
-    display: "block",
-    overflowX: "auto",
-};
-const TH_STYLE: React.CSSProperties = {
-    border: `1px solid var(--md-block-border, rgba(128,128,128,0.35))`,
-    padding: "6px 10px",
-    textAlign: "left",
-    background: "var(--md-table-head-bg, rgba(128,128,128,0.12))",
-};
-const TD_STYLE: React.CSSProperties = {
-    border: `1px solid var(--md-block-border, rgba(128,128,128,0.35))`,
-    padding: "6px 10px",
-};
-const TASK_ROW: React.CSSProperties = { display: "flex", alignItems: "flex-start", gap: 6 };
-const CHECKBOX: React.CSSProperties = { marginTop: 4, flexShrink: 0 };

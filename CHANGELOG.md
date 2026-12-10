@@ -12,6 +12,21 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-10 · v40.11.0（R-04 第一刀：markdown 预览样式常量独立成文件）
+
+- `重构`：`utils/markdownToReact` **1258 → 1151 行**，把近 200 行纯样式常量搬到新文件
+  `utils/markdownStyles.ts`（145 行）。渲染逻辑与视觉参数分开：改配色/间距不用再在
+  1200 行里翻，也给了后续继续拆 inline / block 渲染一个落点。
+- 边界刻意选「零运行时依赖」的那块：新文件只有 `CSSProperties` 与 `CalloutType`
+  两个**类型** import，没有 JSX、没有 token 流逻辑，所以不存在循环依赖与首屏体积变化。
+- `tests/folderViewGuard` 的读取路径同步改到 `markdownStyles.ts` —— 它守的是
+  `PRE_STYLE` 的 `maxWidth:100%` + `overflowX:auto`，这条护栏本身没动。
+- 验证：markdown 相关 174 条 + folderViewGuard 10 条先单跑通过；全量单测
+  **4468 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 / 视觉回归 27/27 /
+  a11y / 对比度 / 首屏体感 / strict-idx（0 报错）/ check:api / brand 全绿。
+- 说明：这是 R-04 的第一刀，不是终点 —— `markdownToReact` 仍 1151 行，
+  `mock.ts`（1738）、`transfer.ts`（1728）、`migration.ts`（2179）等还在清单上。
+
 ## 2026-12-10 · v40.10.4（离线冷启动：不再等系统级 8 秒网络超时）
 
 - `性能`：Service Worker 的页面导航外壳加两道快速回落，针对「断网冷启动约 8 秒」：
