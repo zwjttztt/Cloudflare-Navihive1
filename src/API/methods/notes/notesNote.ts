@@ -241,9 +241,12 @@ export const noteMethods: Pick<NotesApi,
         const all = [...pre, statement, ...tags];
         // 只有一条语句时走 all()，省掉 batch 那层包装（与拆分前一致）
         const result =
-            all.length === 1 ? await statement.all<Note>() : (await this.db.batch<Note>(all))[pre.length];
-        if (!result.success || !result.results?.length) throw new Error("创建笔记失败");
+            all.length === 1
+                ? await statement.all<Note>()
+                : ((await this.db.batch<Note>(all))[pre.length] ?? null);
+        if (!result || !result.success || !result.results?.length) throw new Error("创建笔记失败");
         const created = result.results[0];
+        if (!created) throw new Error("创建笔记失败");
         // 全文索引：建完再补，写不进去只影响搜索（见 syncNoteFts 的注释）
         if (typeof created.id === "number") {
             // ⚠️ 刻意 await：Workers 在响应返回后会把没完成的 Promise 掐掉，
@@ -359,9 +362,11 @@ export const noteMethods: Pick<NotesApi,
             // 快照与正文更新**不在同一个事务**里：快照失败不该让用户的保存失败
             // （历史是辅助功能，存不上只说明少一个版本，不能反过来把正文丢了）。
             const result =
-                all.length === 1 ? await statement.all<Note>() : (await this.db.batch(all))[mainIndex];
-            if (!result.success) return null;
-            const updatedRows = (result.results || []) as Note[];
+                all.length === 1
+                    ? await statement.all<Note>()
+                    : ((await this.db.batch(all))[mainIndex] ?? null);
+            if (!result || !result.success) return null;
+            const updatedRows = (result.results ?? []) as Note[];
             if (updatedRows.length === 0) {
                 // 更新了 0 行：要么并发冲突（rev 对不上），要么这条笔记根本不存在
                 if (expectRev !== null) {
@@ -374,6 +379,7 @@ export const noteMethods: Pick<NotesApi,
                 return null;
             }
             const row = updatedRows[0];
+            if (!row) return null;
             // 快照（存的是**改动前**的内容）与全文索引合进**同一个 batch** = 一次往返。
             // 两者都是辅助功能，失败只记日志，不能让用户的保存失败。
             const titleOrContentTouched =
@@ -666,6 +672,7 @@ export const noteMethods: Pick<NotesApi,
             const items: Array<{ id: number; recycleId?: number }> = [];
             for (let i = 0; i < planned.length; i++) {
                 const step = planned[i];
+                if (!step) continue;
                 const statements = [...step.statements];
                 // ⑦ 审计一条，只挂最后一批（一次调用一条审计，与单删 / deleteSites 一致）；
                 // 追加在末尾，不影响 recycleAt 记的 INSERT 下标。

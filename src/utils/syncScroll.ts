@@ -97,19 +97,23 @@ export function buildScrollCurve(
 export function previewTopForLine(curve: PreviewAnchor[], line: number): number {
     if (!curve.length) return 0;
     const l = Math.max(0, line);
-    if (l <= curve[0].line) return curve[0].top;
+    const first = curve[0];
+    if (!first) return 0;
+    if (l <= first.line) return first.top;
     const last = curve[curve.length - 1];
+    if (!last) return 0;
     if (l >= last.line) return last.top;
     // 二分找区间
     let lo = 0;
     let hi = curve.length - 1;
     while (hi - lo > 1) {
         const mid = (lo + hi) >> 1;
-        if (curve[mid].line <= l) lo = mid;
+        if ((curve[mid]?.line ?? 0) <= l) lo = mid;
         else hi = mid;
     }
     const a = curve[lo];
     const b = curve[hi];
+    if (!a || !b) return 0;
     const span = b.line - a.line;
     if (span <= 0) return b.top;
     const t = (l - a.line) / span;
@@ -119,18 +123,22 @@ export function previewTopForLine(curve: PreviewAnchor[], line: number): number 
 /** 反向：给预览里的 y 像素，返回它对应的源码行号（预览滚 → 源码跟随时用） */
 export function sourceLineForPreviewTop(curve: PreviewAnchor[], top: number): number {
     if (!curve.length) return 0;
-    if (top <= curve[0].top) return curve[0].line;
+    const first = curve[0];
+    if (!first) return 0;
+    if (top <= first.top) return first.line;
     const last = curve[curve.length - 1];
+    if (!last) return 0;
     if (top >= last.top) return last.line;
     let lo = 0;
     let hi = curve.length - 1;
     while (hi - lo > 1) {
         const mid = (lo + hi) >> 1;
-        if (curve[mid].top <= top) lo = mid;
+        if ((curve[mid]?.top ?? 0) <= top) lo = mid;
         else hi = mid;
     }
     const a = curve[lo];
     const b = curve[hi];
+    if (!a || !b) return 0;
     const span = b.top - a.top;
     if (span <= 0) return b.line;
     const t = (top - a.top) / span;

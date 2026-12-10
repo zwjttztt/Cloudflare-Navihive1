@@ -12,6 +12,18 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-10 · v40.10.1（R-14 分批 #8：严格下标豁免 4 → 2 个文件）
+
+- `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **2 个文件**，累计 62 → **2** 条
+  （基线上限 3），严格层报错 362 → **65 处**。依旧零 `!` 断言。
+- 覆盖：`API/methods/notes/notesNote`（创建/更新的 batch 结果与 `RETURNING` 行、
+  批量删除的 planned step）、`utils/syncScroll`（插值曲线首尾锚点、二分区间与
+  `curve[lo]/curve[hi]`）。
+- 语义保持：创建笔记缺结果仍抛「创建笔记失败」，更新拿不到行仍返回 null；
+  曲线越界时返回 0 像素/0 行，与原插值边界一致。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  视觉回归 27/27 / a11y / 对比度 / 首屏体感 / strict-idx / check:api / brand 全绿。
+
 ## 2026-12-10 · v40.10.0（R-14 分批 #7：严格下标豁免 10 → 4 个文件）
 
 - `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **6 个文件**，累计 62 → **4** 条

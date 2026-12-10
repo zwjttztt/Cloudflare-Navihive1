@@ -1,28 +1,16 @@
 {
     "entries": [
         {
-            "path": "src/API/methods/notes/notesNote.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
             "path": "src/API/mock.ts",
-            "reason": "待收敛（分批 #1）",
+            "reason": "待收尾（分批 #9）",
             "owner": "tbd",
             "due": "2026-12-31"
         },
         {
             "path": "src/utils/markdownToReact.tsx",
-            "reason": "待收敛（分批 #2）",
+            "reason": "待收尾（分批 #9）",
             "owner": "tbd",
             "due": "2027-03-31"
-        },
-        {
-            "path": "src/utils/syncScroll.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
         }
     ]
 }
