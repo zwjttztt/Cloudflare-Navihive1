@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v40.11.0**（2026-12-10）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v40.12.0**（2026-12-10）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v40.12.0**：R-04——`mock.ts` 1738 → 1542 行，回收站 / 运维审计 / 空态域拆到 `src/API/mock/*`；混入挪进构造函数保住首屏摇树。
 - **v40.11.0**：R-04 第一刀——`markdownToReact` 1258 → 1151 行，纯样式常量拆到 `markdownStyles.ts`（145 行），渲染逻辑与视觉参数分离。
 - **v40.10.4**：离线冷启动加速——明确离线直接用缓存外壳；网络悬住 3.5 秒后先回落（不再等系统级 8 秒超时），后台继续更新缓存。
 - **v40.10.3**：依赖补丁批——undici 8.14.1 / workers-types 2026-12-08 / vite-plugin 1.72.1，`npm audit` 0 漏洞；bump 脚本不再把 package-lock 行数算进跳档。

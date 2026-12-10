@@ -12,6 +12,24 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-10 · v40.12.0（R-04：mock.ts 按领域拆分第一批）
+
+- `重构`：`API/mock` **1738 → 1542 行**，三个低耦合域搬到 `src/API/mock/`：
+  - `recycle.ts`（回收站 6 个方法，134 行）
+  - `ops.ts`（审计日志 / 运维统计 / 前端错误归并，105 行）
+  - `stubs.ts`（保险库 + 登录设备空态，52 行）
+- 范式照抄 `client.ts`：域方法体在子模块，`typeof 实现对象` 声明合并回类上，
+  `Object.assign` 混回原型；状态用**工厂依赖注入**（`createRecycleImpl({ groups, sites, bin })`）
+  而不是反向 import mock.ts，避免值循环。
+- ⚠️ **踩坑并修复**：混入最初写在模块顶层，`Object.assign` 是副作用，生产构建无法再把
+  整个演示客户端 tree-shake 掉 —— 首屏 index 252 → **286.33 KB**，直接顶破预算。
+  把混入挪进 `MockNavigationClient` 构造函数后，首屏回到 **253 KB**，预算 37/37 恢复。
+- 守卫同步：`tests/apiMockParity` 的「错误归并两侧同源」路径改到 `mock/ops.ts`。
+- 验证：recycle 25、mock 18、sessions 16、vaultApi 4 先单跑通过；全量 **4468 pass + 1 skip**；
+  typecheck / lint / 构建 / 预算 / 冒烟 / 视觉回归 27/27 / a11y / 对比度 / 首屏体感 /
+  strict-idx（0 报错）/ check:api / brand 全绿。
+- 说明：这是 mock 拆分第一批。notes（约 500 行）、sites/auth（约 350 行）仍在 `mock.ts`。
+
 ## 2026-12-10 · v40.11.0（R-04 第一刀：markdown 预览样式常量独立成文件）
 
 - `重构`：`utils/markdownToReact` **1258 → 1151 行**，把近 200 行纯样式常量搬到新文件

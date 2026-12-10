@@ -18,8 +18,6 @@ import {
     SiteOrderUpdateResult,
     SiteBatchDeleteResult,
     NoteBatchDeleteResult,
-    RecycleBatchRestoreResult,
-    SessionInfo,
     ImportOptions,
     ImportStage,
     AiStatus,
@@ -36,19 +34,20 @@ import {
     IDEMPOTENCY_TTL_MS,
     type IdempotencyRecord,
 } from "./methods/idempotency";
-import type { OpsStats } from "./methods/audit";
 import { validateFolderMove } from "../utils/folderTree";
 // 轮询快照指纹与真机共用同一份实现（真机在 methods/notes/notesBackup.ts 用它）
 import { notesSnapshotFingerprint } from "./methods/notes/notesShared";
-import { groupClientErrors } from "../utils/clientErrorGroups";
 import { NOTE_LIST_MAX_LIMIT, REVISION_KEEP_PER_NOTE, needsSummary, summarizeContent } from "../utils/noteLimits";
 // 双链计数与真机共用同一份实现（真机在 notesNote.ts 的写路径里用它算 link_count）
 import { countWikiLinks } from "../utils/noteWikiLinkCount";
 import { sqlNow } from "../utils/sqlTime";
-import type { VaultEntryInput, VaultEntryRecord, VaultKeysInput, VaultKeysRecord } from "./types";
 // 会话标记 cookie 的读写与真客户端共用同一份实现（见 transport.ts 的说明）：
 // 演示模式以前自己拼字符串、还漏了 Max-Age，和真机行为分叉且不会报错。
 import { clearSessionCookie, hasSessionCookie, setSessionCookie } from "./transport";
+// R-04 按领域拆分：回收站域的方法体在 ./mock/recycle.ts，状态由本文件装配时注入
+import { createRecycleImpl, type MockRecycleItem, type RecycleApi } from "./mock/recycle";
+import { createOpsImpl, type MockAuditEntry, type OpsApi } from "./mock/ops";
+import { createStubImpl, type StubApi } from "./mock/stubs";
 
 /** 演示模式的幂等记录：scope|opId -> 记录 */
 const mockIdempotency = new Map<
@@ -171,15 +170,6 @@ const mockConfigs: Record<string, string> = {
 };
 
 // 回收站：本地 mock 也是真的软删除 —— 删掉的分组/站点先搬到这儿，还原时按原数据塞回去。
-interface MockRecycleItem {
-    id: number;
-    kind: "site" | "group" | "note";
-    name: string;
-    deletedAt: number;
-    group?: Group;
-    sites?: Site[];
-    site?: Site;
-}
 const mockRecycleBin: MockRecycleItem[] = [];
 let mockRecycleSeq = 1;
 
@@ -264,14 +254,6 @@ function releaseMockSiteBinding(siteId: number, keepNoteId: number | null): void
 }
 
 // 本地没有服务端审计流水，这里保持空列表（接口形状与真实实现一致）
-type MockAuditEntry = {
-    id: number;
-    action: string;
-    actor: string;
-    ip: string;
-    detail: string;
-    created_at: string;
-};
 const mockAuditLog: MockAuditEntry[] = [];
 
 // 模拟API实现
@@ -309,7 +291,16 @@ async function syncMockInlineTags(note: Note): Promise<void> {
     }
 }
 
+// 各域的方法签名在这里合并回类上（interface 与 class 同名会声明合并）。
+// 与 client.ts 同一个范式：实现对象在 ./mock/*.ts，Object.assign 混回原型，
+// 签名靠 `typeof 实现对象` 补回类上 —— 漏搬的方法会立刻报错。
+// interface 没有自有成员，eslint 的两条规则会报；这与 client.ts 的多域合并
+// 是同一件事，显式关掉并写明理由。
+/* eslint-disable @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging */
+export interface MockNavigationClient extends RecycleApi, OpsApi, StubApi {}
+
 export class MockNavigationClient {
+    /* eslint-enable @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging */
     /**
      * 传输层成员的**同形实现**：只为与 NavigationClient 保持同一个对外形状。
      *
@@ -339,6 +330,26 @@ export class MockNavigationClient {
         if (typeof localStorage !== 'undefined') {
             localStorage.removeItem('auth_token');
         }
+        // 各域方法体在 ./mock/*.ts，这里把方法混回原型。
+        //
+        // ⚠️ 必须在构造函数里混，**不能放到模块顶层**：顶层 Object.assign 是副作用，
+        // 生产构建就无法把整个演示客户端 tree-shake 掉 —— 实测首屏 index 从 252 KB
+        // 涨到 286 KB（+34 KB），直接顶破预算。放在构造函数里，类被摇掉时
+        // 这些工厂调用也一起消失；保留时每次实例化重复 assign 也是幂等的。
+        // 逐个 assign 而不是一次 Object.assign(原型, a, b, c...)：后者重载只到三个源。
+        for (const mixin of [
+            createRecycleImpl({ groups: mockGroups, sites: mockSites, bin: mockRecycleBin }),
+            createOpsImpl({
+                auditLog: mockAuditLog,
+                groups: mockGroups,
+                sites: mockSites,
+                notes: mockNotes,
+                attachments: mockAttachments,
+            }),
+            createStubImpl(),
+        ]) {
+            Object.assign(MockNavigationClient.prototype, mixin);
+        }
     }
 
     // 检查是否已登录
@@ -358,24 +369,6 @@ export class MockNavigationClient {
     // 清除认证令牌
     clearToken(): void {
         clearSessionCookie();
-    }
-
-    // ---- vault（方案 B 保险库，演示模式：无后端，回空态，仅为与真客户端同形）----
-    // 演示模式没有已建的保险库；真客户端的加解密在 VaultDialog 里做，这里只对齐方法名（apiMockParity 盯）。
-    async getVaultKeys(): Promise<VaultKeysRecord | null> {
-        return null;
-    }
-    async saveVaultKeys(_input: VaultKeysInput): Promise<boolean> {
-        return true;
-    }
-    async listVaultEntries(): Promise<VaultEntryRecord[]> {
-        return [];
-    }
-    async saveVaultEntry(input: VaultEntryInput): Promise<VaultEntryRecord> {
-        return { id: Date.now(), ciphertext: input.ciphertext, iv: input.iv, site_id: input.site_id ?? null };
-    }
-    async deleteVaultEntry(_id: number): Promise<boolean> {
-        return true;
     }
 
     // 登录API
@@ -1487,195 +1480,6 @@ export class MockNavigationClient {
         }
     }
 
-    // ============ 审计日志（本地没有服务端流水，按接口形状返回空列表） ============
-    async getAuditLog(opts: { limit?: number; offset?: number; actor?: string } = {}): Promise<{
-        success: boolean;
-        log: Array<{ id: number; action: string; actor: string; ip: string; detail: string; created_at: string }>;
-        hasMore: boolean;
-    }> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
-        const offset = Math.max(opts.offset ?? 0, 0);
-        const rows = opts.actor ? mockAuditLog.filter(r => r.actor === opts.actor) : mockAuditLog;
-        const page = rows.slice(offset, offset + limit);
-        return { success: true, log: page, hasMore: rows.length > offset + limit };
-    }
-
-    /** 运维统计看板（本地演示）：计数取 mock 状态，审计活跃按 mock 流水聚合，分享/健康暂空。 */
-    async getOpsStats(): Promise<OpsStats> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        const byDay = new Map<string, number>();
-        const byAction = new Map<string, number>();
-        const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-        for (const r of mockAuditLog) {
-            const day = (r.created_at || "").slice(0, 10);
-            if (day) byDay.set(day, (byDay.get(day) ?? 0) + 1);
-            if (day >= cutoff) byAction.set(r.action, (byAction.get(r.action) ?? 0) + 1);
-        }
-        const auditDaily: OpsStats["auditDaily"] = [];
-        const now = new Date();
-        for (let i = 29; i >= 0; i--) {
-            const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
-            const day = d.toISOString().slice(0, 10);
-            auditDaily.push({ day, count: byDay.get(day) ?? 0 });
-        }
-        return {
-            counts: {
-                sites: mockSites.length,
-                groups: mockGroups.length,
-                notes: mockNotes.length,
-                attachments: mockAttachments.length,
-                attachmentBytes: mockAttachments.reduce((sum, a) => sum + (Number(a.size) || 0), 0),
-            },
-            auditDaily,
-            auditTopActions: [...byAction.entries()]
-                .map(([action, count]) => ({ action, count }))
-                .sort((a, b) => b.count - a.count)
-                .slice(0, 8),
-            shareTop: [],
-            health: { total: 0, deadCount: 0, deadLatest: [] },
-        };
-    }
-
-    async getClientErrors(limit = 200): Promise<{
-        success: boolean;
-        groups: Array<{
-            key: string;
-            source: string;
-            message: string;
-            count: number;
-            lastAt: string;
-            paths: string[];
-        }>;
-    }> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        // 3.3 同源化（2026-10-22）：归并规则与真机共用 utils/clientErrorGroups。
-        // 原先这里手写了一遍，且**漏了 paths 收集**（真机版有、这里没有）——
-        // 本地看着正常，其实少了一整列信息。现在没有「本地一套、线上一套」这回事。
-        const rows = mockAuditLog
-            .filter(r => r.action === "client-error")
-            .slice(0, limit)
-            .map(r => ({ detail: r.detail, created_at: r.created_at }));
-        return { success: true, groups: groupClientErrors(rows) };
-    }
-
-    // ============ 回收站（与真实实现一致：软删除后可还原 / 彻底删除 / 清空） ============
-    async getRecycleBin(scope?: "nav" | "note"): Promise<{
-        success: boolean;
-        items: Array<{ id: number; kind: "site" | "group" | "note"; name: string; deletedAt: number }>;
-    }> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        const items = mockRecycleBin
-            .filter(r =>
-                scope === "nav" ? r.kind !== "note" : scope === "note" ? r.kind === "note" : true
-            )
-            .map(r => ({ id: r.id, kind: r.kind, name: r.name, deletedAt: r.deletedAt }));
-        return { success: true, items };
-    }
-
-    async restoreRecycleItem(id: number): Promise<{ success: boolean }> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        const index = mockRecycleBin.findIndex(r => r.id === id);
-        if (index === -1) return { success: false };
-
-        const item = mockRecycleBin[index];
-        if (!item) return { success: false };
-        if (item.kind === "group" && item.group) {
-            mockGroups.push(item.group);
-            (item.sites || []).forEach(site => mockSites.push(site));
-        } else if (item.site) {
-            mockSites.push(item.site);
-        }
-        mockRecycleBin.splice(index, 1);
-        return { success: true };
-    }
-
-    async restoreRecycleItems(ids: number[]): Promise<RecycleBatchRestoreResult> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        const restored: Site[] = [];
-        const failed: number[] = [];
-        for (const id of ids) {
-            const index = mockRecycleBin.findIndex(r => r.id === id);
-            if (index === -1) {
-                failed.push(id);
-                continue;
-            }
-            const item = mockRecycleBin[index];
-            if (!item) {
-                failed.push(id);
-                continue;
-            }
-            if (item.kind === "group" && item.group) {
-                mockGroups.push(item.group);
-                (item.sites || []).forEach(site => mockSites.push(site));
-            } else if (item.site) {
-                mockSites.push(item.site);
-                restored.push(item.site);
-            }
-            mockRecycleBin.splice(index, 1);
-        }
-        return { restored, failed };
-    }
-
-    async purgeRecycleItems(ids: number[]): Promise<{ purged: number[] }> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        const purged: number[] = [];
-        for (const id of ids) {
-            const index = mockRecycleBin.findIndex(r => r.id === id);
-            if (index === -1) continue;
-            mockRecycleBin.splice(index, 1);
-            purged.push(id);
-        }
-        return { purged };
-    }
-
-    async purgeRecycleItem(id: number): Promise<{ success: boolean }> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        const index = mockRecycleBin.findIndex(r => r.id === id);
-        if (index === -1) return { success: false };
-
-        mockRecycleBin.splice(index, 1);
-        return { success: true };
-    }
-
-    async emptyRecycleBin(scope?: "nav" | "note"): Promise<{ success: boolean }> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        if (scope === "nav") {
-            for (let i = mockRecycleBin.length - 1; i >= 0; i--) {
-                if (mockRecycleBin[i]?.kind !== "note") mockRecycleBin.splice(i, 1);
-            }
-        } else if (scope === "note") {
-            for (let i = mockRecycleBin.length - 1; i >= 0; i--) {
-                if (mockRecycleBin[i]?.kind === "note") mockRecycleBin.splice(i, 1);
-            }
-        } else {
-            mockRecycleBin.length = 0;
-        }
-        return { success: true };
-    }
-
-    // ============ 登录设备（会话） ============
-    // 本地演示模式不发真实令牌，也就没有「设备」可列：返回空列表，
-    // 界面上「登录设备」那一段会因此直接不显示（与真实接口拿不到时一致）。
-    async getSessions(): Promise<SessionInfo[]> {
-        await new Promise(resolve => setTimeout(resolve, 60));
-        return [];
-    }
-
-    async revokeSession(_jti: string): Promise<{ success: boolean; message?: string }> {
-        await new Promise(resolve => setTimeout(resolve, 60));
-        return { success: true };
-    }
-
-    async revokeOtherSessions(): Promise<{
-        success: boolean;
-        revoked: number;
-        message?: string;
-    }> {
-        await new Promise(resolve => setTimeout(resolve, 60));
-        return { success: true, revoked: 0 };
-    }
-
     // ============ 幂等键 ============
     // 本地演示模式不发真实请求，重放也就撞不到「响应丢了又补发」那道缝。
     // 这里仍然照实走一遍状态机（占位 → 完成 → 回放），让界面与调用的语义
@@ -1736,3 +1540,4 @@ export class MockNavigationClient {
         return removed;
     }
 }
+

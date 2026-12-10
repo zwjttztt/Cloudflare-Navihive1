@@ -41,7 +41,8 @@ const read = (rel: string) => readFileSync(resolve(projectDir(), rel), "utf8");
 test("三处规则：两侧都 import 共享模块", () => {
     const pairs: Array<[string, string][]> = [
         [
-            ["src/API/methods/audit.ts", "src/API/mock.ts"],
+            // R-04 拆分后，错误归并的演示实现搬到了 mock/ops.ts
+            ["src/API/methods/audit.ts", "src/API/mock/ops.ts"],
             ["utils/clientErrorGroups", "groupClientErrors"],
         ],
         [
