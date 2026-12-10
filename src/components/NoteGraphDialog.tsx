@@ -329,6 +329,7 @@ export default function NoteGraphDialog({
                             pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
                             if (pointers.current.size === 2) {
                                 const [a, b] = [...pointers.current.values()];
+                                if (!a || !b) return;
                                 pinchDistance.current = Math.hypot(a.x - b.x, a.y - b.y);
                                 drag.current = null;
                                 suppressClick.current = true;
@@ -344,6 +345,7 @@ export default function NoteGraphDialog({
                             if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
                             if (pointers.current.size >= 2) {
                                 const [a, b] = [...pointers.current.values()];
+                                if (!a || !b) return;
                                 const distance = Math.hypot(a.x - b.x, a.y - b.y);
                                 const previous = pinchDistance.current;
                                 if (previous && distance) setCamera(c => ({ ...c, zoom: Math.max(0.25, Math.min(4, c.zoom * distance / previous)) }));
@@ -391,10 +393,12 @@ export default function NoteGraphDialog({
                             const isHover = hover === node.id;
                             const isNeighbor = connected.has(node.id);
                             const dim = hover !== null && !isHover && !isNeighbor;
+                            // 拖动过的位置才写进 positions；没拖动就走 SVG 默认坐标。
+                            const pos = positions[node.id];
                             return (
                                 <g
                                     key={node.id}
-                                    transform={positions[node.id] ? `translate(${positions[node.id].x - node.x} ${positions[node.id].y - node.y})` : undefined}
+                                    transform={pos ? `translate(${pos.x - node.x} ${pos.y - node.y})` : undefined}
                                     data-graph-node={node.id}
                                     role='button'
                                     tabIndex={0}

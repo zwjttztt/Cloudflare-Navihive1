@@ -94,7 +94,13 @@ export async function importNotesFile(
         const uploadWorker = async () => {
             while (next < attachmentEntries.length) {
                 const entry = attachmentEntries[next++];
-                const uploaded = await deps.uploadApi!.uploadAttachment(new File([entry.data.slice().buffer], entry.path.split("/").pop()!));
+                if (!entry) break;
+                const uploadApi = deps.uploadApi;
+                if (!uploadApi) throw new Error("ZIP 含附件，需先配置附件上传能力");
+                const filename = entry.path.split("/").pop() ?? entry.path;
+                const uploaded = await uploadApi.uploadAttachment(
+                    new File([entry.data.slice().buffer], filename)
+                );
                 if (!uploaded?.url) throw new Error("附件上传失败：" + entry.path);
                 attachments.set(entry.path, uploaded.url);
                 uploadedCount += 1;
@@ -124,12 +130,14 @@ export async function importNotesFile(
                 const basename = decoded.split("/").pop()?.toLowerCase();
                 const matches = [...attachments].filter(([path]) => path.split("/").pop()?.toLowerCase() === basename);
                 // 同名附件有歧义时不猜，保留原引用给用户修正。
-                return matches.length === 1 ? matches[0][1] : undefined;
+                const unique = matches.length === 1 ? matches[0] : undefined;
+                return unique?.[1];
             };
             content = content.replace(/!\[\[([^\]\n]+)\]\]/g, (whole, target: string) => {
-                const path = target.split("|")[0];
+                const path = target.split("|")[0] ?? "";
                 const url = resolveAsset(path);
-                return url ? `![${path.split("/").pop()}](${url})` : whole;
+                const name = path.split("/").pop() ?? path;
+                return url ? `![${name}](${url})` : whole;
             }).replace(/(!?\[[^\]\n]*\]\()([^\s)]+)(\))/g, (whole, lead: string, target: string, end: string) => {
                 const url = resolveAsset(target);
                 return url ? lead + url + end : whole;
@@ -177,6 +185,7 @@ export async function importNotesFile(
     const uploadWorker = async () => {
         while (next < attachmentEntries.length) {
             const entry = attachmentEntries[next++];
+            if (!entry) break;
             const name = entry.path.slice("attachments/".length);
             const sep = name.indexOf("__");
             if (sep <= 0) { done += 1; continue; }

@@ -261,9 +261,9 @@ export function useNotesPageModel({
                     'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
                 ),
             ].filter(el => el.getAttribute("aria-hidden") !== "true");
-            if (focusables.length === 0) return;
             const first = focusables[0];
             const last = focusables[focusables.length - 1];
+            if (!first || !last) return;
             const active = document.activeElement as HTMLElement | null;
             if (!active || !root.contains(active)) {
                 e.preventDefault();
@@ -508,9 +508,10 @@ export function useNotesPageModel({
             if (!content.includes("/api/notes/attachments/")) continue;
             const seen = new Set<string>();
             for (const m of content.matchAll(ATTACH_REF_RE)) {
-                if (seen.has(m[1])) continue;
-                seen.add(m[1]);
-                map.set(m[1], (map.get(m[1]) ?? 0) + 1);
+                const id = m[1];
+                if (!id || seen.has(id)) continue;
+                seen.add(id);
+                map.set(id, (map.get(id) ?? 0) + 1);
             }
         }
         return map;
@@ -672,12 +673,12 @@ export function useNotesPageModel({
                     "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
                 ),
             ].filter(el => !el.hasAttribute("disabled"));
-            if (focusable.length === 0) {
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (!first || !last) {
                 e.preventDefault();
                 return;
             }
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
             if (e.shiftKey && document.activeElement === first) {
                 e.preventDefault();
                 last.focus();

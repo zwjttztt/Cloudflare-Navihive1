@@ -25,24 +25,6 @@
             "due": "2026-12-31"
         },
         {
-            "path": "src/components/NoteGraphDialog.tsx",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/components/notes/importNotesFile.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/components/notes/useNotesPageModel.tsx",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
             "path": "src/utils/htmlToMarkdown.ts",
             "reason": "待收敛（分批 #2）",
             "owner": "tbd",
@@ -55,28 +37,10 @@
             "due": "2027-03-31"
         },
         {
-            "path": "src/utils/markdownNoteBlocks.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
-            "path": "src/utils/markdownTable.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
             "path": "src/utils/markdownToReact.tsx",
             "reason": "待收敛（分批 #2）",
             "owner": "tbd",
             "due": "2027-03-31"
-        },
-        {
-            "path": "src/utils/noteDiff.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
         },
         {
             "path": "src/utils/sortable.ts",

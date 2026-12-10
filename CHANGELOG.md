@@ -12,6 +12,19 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-10 · v40.9.0（R-14 分批 #6：严格下标豁免 16 → 10 个文件）
+
+- `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **6 个文件**，累计 62 → **10** 条
+  （基线上限 11），严格层报错 362 → **182 处**。依旧零 `!` 断言。
+- 覆盖：`noteDiff`（LCS 表回填与回溯逐行访问）、`markdownNoteBlocks`（块规则行号、
+  块 ID 的 token 收窄）、`markdownTable`（表格块边界、表头列数）、`NoteGraphDialog`
+  （双指缩放取前两点、拖动位移读取）、`importNotesFile`（并发上传取条目与附件
+  路径回退）、`useNotesPageModel`（焦点陷阱首尾、附件引用 id）。
+- 语义保持：所有下标兜底只在「越界不可能发生」的循环边界生效；附件上传缺能力时
+  仍给同一句人话错误，焦点陷阱无可聚焦元素时行为不变。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  视觉回归 27/27 / a11y / 对比度 / 首屏体感 / strict-idx / check:api 全绿。
+
 ## 2026-12-09 · v40.8.0（R-14 分批 #5：严格下标豁免 24 → 16 个文件）
 
 - `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **8 个文件**，累计 62 → **16** 条

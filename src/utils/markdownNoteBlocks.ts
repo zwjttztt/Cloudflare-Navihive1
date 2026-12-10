@@ -32,7 +32,7 @@ const BLOCK_WITH_INLINE = new Set(["paragraph_open", "heading_open"]);
 export function registerNoteContainers(md: MarkdownIt): void {
     md.block.ruler.before("fence", "note_container", (state, startLine, endLine, silent) => {
         const first = state.src.slice(
-            state.bMarks[startLine] + state.tShift[startLine],
+            (state.bMarks[startLine] ?? 0) + (state.tShift[startLine] ?? 0),
             state.eMarks[startLine]
         );
         const open = parseContainerOpen(first);
@@ -42,7 +42,10 @@ export function registerNoteContainers(md: MarkdownIt): void {
         // 而用户只是随手写了个 `:::tabs` 想看看效果。
         let closeLine = -1;
         for (let line = startLine + 1; line < endLine; line++) {
-            const text = state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
+            const text = state.src.slice(
+                (state.bMarks[line] ?? 0) + (state.tShift[line] ?? 0),
+                state.eMarks[line]
+            );
             if (isContainerClose(text)) {
                 closeLine = line;
                 break;
@@ -119,11 +122,12 @@ export function registerBlockId(md: MarkdownIt): void {
     md.core.ruler.push("note_block_id", (state) => {
         const tokens = state.tokens;
         for (let i = 0; i < tokens.length; i++) {
-            if (!BLOCK_WITH_INLINE.has(tokens[i].type)) continue;
+            const open = tokens[i];
+            if (!open || !BLOCK_WITH_INLINE.has(open.type)) continue;
             const inline = tokens[i + 1];
             if (!inline || inline.type !== "inline" || !inline.children?.length) continue;
             const last = inline.children[inline.children.length - 1];
-            if (last.type !== "text") continue;
+            if (!last || last.type !== "text") continue;
             const { text, blockId } = stripBlockId(last.content);
             if (!blockId) continue;
             last.content = text;
@@ -132,7 +136,7 @@ export function registerBlockId(md: MarkdownIt): void {
             // children 已经是 `^only`（前面没空格了）→ stripBlockId 根本不命中。
             // 也就是说「整个段落只剩一个块 ID」这种状态到不了这里，
             // 写一个删段落的分支只是永远不执行的死代码（还会让人误以为它在防什么）。
-            tokens[i].meta = { ...(tokens[i].meta ?? {}), blockId };
+            open.meta = { ...(open.meta ?? {}), blockId };
         }
         return true;
     });

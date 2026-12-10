@@ -82,11 +82,16 @@ function lcsDiff(a: string[], b: string[]): DiffLine[] {
     for (let i = a.length - 1; i >= 0; i--) {
         const row = i * width;
         const nextRow = (i + 1) * width;
+        // 循环边界保证 i/j 都是合法下标，但 noUncheckedIndexedAccess 不跟踪循环条件。
+        // 用局部变量接住并兜底：真走到兜底值时说明输入已经越界，diff 退化成空匹配，
+        // 不会像非空断言那样在意外输入下直接崩。
+        const ai = a[i] ?? "";
         for (let j = b.length - 1; j >= 0; j--) {
+            const bj = b[j] ?? "";
             table[row + j] =
-                a[i] === b[j]
-                    ? table[nextRow + j + 1] + 1
-                    : Math.max(table[nextRow + j], table[row + j + 1]);
+                ai === bj
+                    ? (table[nextRow + j + 1] ?? 0) + 1
+                    : Math.max(table[nextRow + j] ?? 0, table[row + j + 1] ?? 0);
         }
     }
 
@@ -94,20 +99,28 @@ function lcsDiff(a: string[], b: string[]): DiffLine[] {
     let i = 0;
     let j = 0;
     while (i < a.length && j < b.length) {
-        if (a[i] === b[j]) {
-            lines.push({ kind: "same", text: a[i] });
+        const ai = a[i] ?? "";
+        const bj = b[j] ?? "";
+        if (ai === bj) {
+            lines.push({ kind: "same", text: ai });
             i++;
             j++;
-        } else if (table[(i + 1) * width + j] >= table[i * width + j + 1]) {
-            lines.push({ kind: "remove", text: a[i] });
+        } else if ((table[(i + 1) * width + j] ?? 0) >= (table[i * width + j + 1] ?? 0)) {
+            lines.push({ kind: "remove", text: ai });
             i++;
         } else {
-            lines.push({ kind: "add", text: b[j] });
+            lines.push({ kind: "add", text: bj });
             j++;
         }
     }
-    while (i < a.length) lines.push({ kind: "remove", text: a[i++] });
-    while (j < b.length) lines.push({ kind: "add", text: b[j++] });
+    while (i < a.length) {
+        lines.push({ kind: "remove", text: a[i] ?? "" });
+        i++;
+    }
+    while (j < b.length) {
+        lines.push({ kind: "add", text: b[j] ?? "" });
+        j++;
+    }
     return lines;
 }
 

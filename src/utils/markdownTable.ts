@@ -90,16 +90,17 @@ export interface TableBlock {
  */
 export function findTableBlock(lines: string[], cursorLine: number): TableBlock | null {
     if (cursorLine < 0 || cursorLine >= lines.length) return null;
-    if (!isTableLine(lines[cursorLine])) return null;
+    // 边界已检查过，这里只是给类型系统一个确定的字符串；不会改变判定结果。
+    if (!isTableLine(lines[cursorLine] ?? "")) return null;
 
     let start = cursorLine;
-    while (start - 1 >= 0 && isTableLine(lines[start - 1])) start--;
+    while (start - 1 >= 0 && isTableLine(lines[start - 1] ?? "")) start--;
     let end = cursorLine;
-    while (end + 1 < lines.length && isTableLine(lines[end + 1])) end++;
+    while (end + 1 < lines.length && isTableLine(lines[end + 1] ?? "")) end++;
 
     let hasSeparator = false;
     for (let i = start; i <= end; i++) {
-        if (isSeparatorLine(lines[i])) {
+        if (isSeparatorLine(lines[i] ?? "")) {
             hasSeparator = true;
             break;
         }
@@ -145,7 +146,8 @@ export function addRowBelow(lines: string[], cursorLine: number): string[] {
     if (!block) return lines;
     const rows = lines.slice(block.start, block.end + 1).map(parseRow);
     // 列数取表头的：正文行可能少写几个格子，以它为准会加出一列残缺的行
-    const empty = Array.from({ length: rows[0].length }, () => "");
+    const headerCols = rows[0]?.length ?? 0;
+    const empty = Array.from({ length: headerCols }, () => "");
     const idx = cursorLine - block.start;
     const insertAt = idx <= 1 ? rows.length : idx + 1;
     const rebuilt = rerender([...rows.slice(0, insertAt), empty, ...rows.slice(insertAt)]);
@@ -169,8 +171,8 @@ export function addColumnRight(lines: string[], cursorLine: number, cursorCol: n
     const block = findTableBlock(lines, cursorLine);
     if (!block) return lines;
     const rows = lines.slice(block.start, block.end + 1).map(parseRow);
-    const at = columnAtCursor(lines[cursorLine], cursorCol);
-    const target = Math.min(at + 1, rows[0].length);
+    const at = columnAtCursor(lines[cursorLine] ?? "", cursorCol);
+    const target = Math.min(at + 1, rows[0]?.length ?? 0);
     const next = rows.map((cells, i) => {
         const copy = [...cells];
         copy.splice(target, 0, i === 1 ? "---" : i === 0 ? "新列" : "");
@@ -184,8 +186,9 @@ export function removeColumn(lines: string[], cursorLine: number, cursorCol: num
     const block = findTableBlock(lines, cursorLine);
     if (!block) return lines;
     const rows = lines.slice(block.start, block.end + 1).map(parseRow);
-    if (rows[0].length <= 1) return lines;
-    const at = Math.min(columnAtCursor(lines[cursorLine], cursorCol), rows[0].length - 1);
+    const headerCols = rows[0]?.length ?? 0;
+    if (headerCols <= 1) return lines;
+    const at = Math.min(columnAtCursor(lines[cursorLine] ?? "", cursorCol), headerCols - 1);
     const rebuilt = rerender(rows.map(cells => cells.filter((_, i) => i !== at)));
     return replaceBlock(lines, block, rebuilt);
 }
