@@ -35,28 +35,28 @@ function pastedHtmlTree(html: string): Document {
         const token = match[0];
         if (token.startsWith("<!")) continue;
         const end = /^<\/\s*([a-z][\w:-]*)/i.exec(token);
-        if (blocked) { if (end?.[1].toLowerCase() === blocked) blocked = null; continue; }
+        if (blocked) { if (end?.[1]?.toLowerCase() === blocked) blocked = null; continue; }
         if (end) {
-            const tag = end[1].toLowerCase();
+            const tag = (end[1] ?? "").toLowerCase();
             let index = stack.length - 1;
-            while (index > 0 && stack[index].tagName.toLowerCase() !== tag) index--;
+            while (index > 0 && stack[index]?.tagName.toLowerCase() !== tag) index--;
             if (index > 0) stack.length = index;
             continue;
         }
         const start = /^<([a-z][\w:-]*)\b([\s\S]*?)\/?\s*>$/i.exec(token);
-        if (!start) { stack[stack.length - 1].appendChild(doc.createTextNode(decode(token))); continue; }
-        const tag = start[1].toLowerCase();
+        if (!start) { stack[stack.length - 1]?.appendChild(doc.createTextNode(decode(token))); continue; }
+        const tag = (start[1] ?? "").toLowerCase();
         if (blockedTags.has(tag)) { if (!token.endsWith("/>")) blocked = tag; continue; }
         if (["html", "head", "body"].includes(tag)) continue;
-        if (tag === "li" && stack[stack.length - 1].tagName === "LI") stack.pop();
-        if (tag === "p" && stack[stack.length - 1].tagName === "P") stack.pop();
+        if (tag === "li" && stack[stack.length - 1]?.tagName === "LI") stack.pop();
+        if (tag === "p" && stack[stack.length - 1]?.tagName === "P") stack.pop();
         const element = doc.createElement(tag);
         // Only metadata read by the converter is retained; no event/style attributes or resource fetches.
-        for (const attr of start[2].matchAll(/([a-z][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi)) {
-            const name = attr[1].toLowerCase();
+        for (const attr of (start[2] ?? "").matchAll(/([a-z][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi)) {
+            const name = (attr[1] ?? "").toLowerCase();
             if (["href", "src", "alt", "class", "start", "value"].includes(name)) element.setAttribute(name, decode(attr[2] ?? attr[3] ?? attr[4] ?? ""));
         }
-        stack[stack.length - 1].appendChild(element);
+        stack[stack.length - 1]?.appendChild(element);
         if (!voidTags.has(tag) && !token.endsWith("/>")) stack.push(element);
     }
     return doc;
@@ -109,8 +109,9 @@ export function htmlToMarkdown(html: string): string {
             case "ul": case "ol": return `\n\n${renderList(el, indent)}\n\n`;
             case "table": {
                 const rows = Array.from(el.querySelectorAll("tr"), row => Array.from(row.children).filter(c => /^(TH|TD)$/.test(c.tagName)).map(c => (c.textContent ?? "").trim().replace(/\|/g, "\\|")));
-                if (!rows.length) return "";
-                return `\n\n${[rows[0], rows[0].map(() => "---"), ...rows.slice(1)].map(row => `| ${row.join(" | ")} |`).join("\n")}\n\n`;
+                const header = rows[0];
+                if (!header) return "";
+                return `\n\n${[header, header.map(() => "---"), ...rows.slice(1)].map(row => `| ${row.join(" | ")} |`).join("\n")}\n\n`;
             }
             default: return children();
         }

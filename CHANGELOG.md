@@ -12,6 +12,20 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-10 · v40.10.0（R-14 分批 #7：严格下标豁免 10 → 4 个文件）
+
+- `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **6 个文件**，累计 62 → **4** 条
+  （基线上限 5），严格层报错 362 → **109 处**。依旧零 `!` 断言。
+- 覆盖：`API/crypto`（JWT 三段解构默认值、PBKDF2 salt/摘要、恢复令牌 payload、
+  字节循环）、`API/methods/data`（batch 三结果、创建分组/站点、更新返回、
+  批量删除的 planned step）、`htmlToMarkdown`（栈顶节点、标签名、属性表、表格首行）、
+  `markdownCallout`（类型标记、首个子节点、blockquote 深度扫描）、
+  `sortable`（arrayMove 越界、跨组源/目标分组局部收窄）、`zip`（CRC 表、中央目录、偏移表）。
+- 语义保持：所有兜底只在「循环/长度检查已保证下标存在」的边界生效；`arrayMove`
+  在越界时原样返回（不再可能把 `undefined` 塞回数组），批量删除缺 step 时跳过。
+- 验证：全量单测 **4466 pass + 1 skip**；typecheck / lint / 构建 / 预算 / 冒烟 /
+  视觉回归 27/27 / a11y / 对比度 / 首屏体感 / strict-idx / check:api / brand 全绿。
+
 ## 2026-12-10 · v40.9.0（R-14 分批 #6：严格下标豁免 16 → 10 个文件）
 
 - `类型`：`noUncheckedIndexedAccess` 严格层再收敛 **6 个文件**，累计 62 → **10** 条

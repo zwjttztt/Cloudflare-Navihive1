@@ -70,7 +70,8 @@ export function crc32(data: Uint8Array): number {
     }
     let crc = 0xffffffff;
     for (let i = 0; i < data.length; i++) {
-        crc = ((crc >>> 8) ^ crcTable[(crc ^ data[i]) & 0xff]) >>> 0;
+        const byte = data[i] ?? 0;
+        crc = ((crc >>> 8) ^ (crcTable[(crc ^ byte) & 0xff] ?? 0)) >>> 0;
     }
     return (crc ^ 0xffffffff) >>> 0;
 }
@@ -147,6 +148,7 @@ export function createZip(entries: ZipEntry[]): Uint8Array {
     const centralStart = offset;
     for (let i = 0; i < prepared.length; i++) {
         const e = prepared[i];
+        if (!e) break;
         dv.setUint32(offset, CENTRAL_SIG, true);
         dv.setUint16(offset + 4, 20, true);
         dv.setUint16(offset + 6, 20, true);
@@ -163,7 +165,7 @@ export function createZip(entries: ZipEntry[]): Uint8Array {
         dv.setUint16(offset + 34, 0, true); // 起始磁盘号
         dv.setUint16(offset + 36, 0, true); // 内部属性
         dv.setUint32(offset + 38, 0, true); // 外部属性
-        dv.setUint32(offset + 42, offsets[i], true);
+        dv.setUint32(offset + 42, offsets[i] ?? 0, true);
         offset += 46;
         out.set(e.nameBytes, offset);
         offset += e.nameBytes.length;

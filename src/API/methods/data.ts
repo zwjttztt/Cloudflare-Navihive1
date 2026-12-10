@@ -179,8 +179,14 @@ export const dataImpl: DataApi = {
             this.db.prepare("SELECT key, value FROM configs"),
         ]);
 
+        // db.batch 的元素类型是「可能为空」；三句查询本身一定各回一条结果，
+        // 这里的空数组兜底只服务类型收窄，取不到时就是空数据而不是崩。
+        const groups = (groupsResult?.results ?? []) as Group[];
+        const sites = (sitesResult?.results ?? []) as Site[];
+        const configRows = (configsResult?.results ?? []) as Config[];
+
         const configs: Record<string, string> = {};
-        for (const row of (configsResult.results || []) as Config[]) {
+        for (const row of configRows) {
             // 管理员凭据不下发到浏览器，避免出现「拿到配置就等于拿到密码」
             if (isAuthConfigKey(row.key)) continue;
             // 严格私有的那批（WebDAV）只认自己那份：全局里有同键（迁移残留）一律不采纳。
@@ -206,10 +212,10 @@ export const dataImpl: DataApi = {
         }
 
         return {
-            groups: (groupsResult.results || []) as Group[],
+            groups,
             // 站点密码同样是密文落库，首屏必须和 querySites / querySite 一样解密还原：
             // 不解密的话刷新后「复制密码」复制出去的是 enc$...，改站点再保存就变双重加密
-            sites: redactSitePasswords((sitesResult.results || []) as Site[]),
+            sites: redactSitePasswords(sites),
             configs,
         };
     },
@@ -231,10 +237,11 @@ export const dataImpl: DataApi = {
             )
             .bind(group.name, group.order_num, this.currentUserId)
             .all<Group>();
-        if (!result.results || result.results.length === 0) {
+        const created = result.results?.[0];
+        if (!created) {
             throw new Error("创建分组失败");
         }
-        return result.results[0];
+        return created;
     },
     updateGroup: async function (this: NavigationAPI, id: number, group: Partial<Group>): Promise<Group | null> {
         // 使用参数化查询，避免SQL注入
@@ -265,10 +272,7 @@ export const dataImpl: DataApi = {
             .bind(...this.scopeParams(params))
             .all<Group>();
 
-        if (!result.results || result.results.length === 0) {
-            return null;
-        }
-        return result.results[0];
+        return result.results?.[0] ?? null;
     },
 
     /**
@@ -436,11 +440,12 @@ export const dataImpl: DataApi = {
             )
             .all<Site>();
 
-        if (!result.results || result.results.length === 0) {
+        const created = result.results?.[0];
+        if (!created) {
             throw new Error("创建站点失败");
         }
         // RETURNING 取回的是库里的密文，解密后再返回给前端
-        return this.decryptSitePassword(result.results[0]);
+        return this.decryptSitePassword(created);
     },
     updateSite: function (this: NavigationAPI, id: number, site: Partial<Site>): Promise<Site | null> {
         return delegate(this, this.updateSiteRow, id, site);
@@ -528,11 +533,12 @@ export const dataImpl: DataApi = {
             .bind(...this.scopeParams(params))
             .all<Site>();
 
-        if (!result.results || result.results.length === 0) {
+        const updated = result.results?.[0];
+        if (!updated) {
             return null;
         }
         // RETURNING 取回的是库里的密文，解密后再返回给前端
-        return this.decryptSitePassword(result.results[0]);
+        return this.decryptSitePassword(updated);
     },
 
     /**
@@ -639,6 +645,7 @@ export const dataImpl: DataApi = {
             const items: Array<{ id: number; recycleId?: number }> = [];
             for (let i = 0; i < planned.length; i++) {
                 const step = planned[i];
+                if (!step) continue;
                 const statements: D1PreparedStatement[] = [...step.recycle, ...step.tombstones, step.del];
                 // 审计只写一条，挂在最后一批上（一次调用一条审计，与以前一致）
                 if (i === planned.length - 1) {

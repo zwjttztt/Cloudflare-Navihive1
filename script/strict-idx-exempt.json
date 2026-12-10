@@ -1,18 +1,6 @@
 {
     "entries": [
         {
-            "path": "src/API/crypto.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
-            "path": "src/API/methods/data.ts",
-            "reason": "待收敛（分批 #1）",
-            "owner": "tbd",
-            "due": "2026-12-31"
-        },
-        {
             "path": "src/API/methods/notes/notesNote.ts",
             "reason": "待收敛（分批 #1）",
             "owner": "tbd",
@@ -25,37 +13,13 @@
             "due": "2026-12-31"
         },
         {
-            "path": "src/utils/htmlToMarkdown.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
-            "path": "src/utils/markdownCallout.ts",
-            "reason": "待收敛（分批 #2）",
-            "owner": "tbd",
-            "due": "2027-03-31"
-        },
-        {
             "path": "src/utils/markdownToReact.tsx",
             "reason": "待收敛（分批 #2）",
             "owner": "tbd",
             "due": "2027-03-31"
         },
         {
-            "path": "src/utils/sortable.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
             "path": "src/utils/syncScroll.ts",
-            "reason": "待收敛（分批 #3）",
-            "owner": "tbd",
-            "due": "2027-06-30"
-        },
-        {
-            "path": "src/utils/zip.ts",
             "reason": "待收敛（分批 #3）",
             "owner": "tbd",
             "due": "2027-06-30"

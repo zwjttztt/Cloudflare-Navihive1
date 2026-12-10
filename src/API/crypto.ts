@@ -22,7 +22,7 @@ const asBytes = (view: Uint8Array): Bytes => view as unknown as Bytes;
 
 function b64urlEncode(bytes: Uint8Array): string {
     let bin = "";
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] ?? 0);
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
@@ -39,7 +39,7 @@ function b64urlDecode(s: string): Bytes {
 export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
     if (a.length !== b.length) return false;
     let diff = 0;
-    for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+    for (let i = 0; i < a.length; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
     return diff === 0;
 }
 
@@ -84,7 +84,8 @@ export async function verifyJwt(
 ): Promise<JwtResult> {
     const parts = token.split(".");
     if (parts.length !== 3) return { valid: false };
-    const [headerB64, body, sig] = parts;
+    // 长度已确认是 3 段；默认值只为类型收窄，不会改变运行结果。
+    const [headerB64 = "", body = "", sig = ""] = parts;
 
     // 纵深防御：钉死算法与类型。单算法 HS256 下 alg:none 攻击实际不可达（签名比对必失败），
     // 但显式拒绝非预期 header 能挡住未来「多算法共存时降级到 none」这类误配置，
@@ -255,8 +256,8 @@ export async function verifyPassword(password: string, stored: string): Promise<
     const parts = stored.slice(PWD_PREFIX.length).split("$");
     if (parts.length !== 3) return false;
     const iters = Number(parts[0]);
-    const salt = b64urlDecode(parts[1]);
-    const expected = b64urlDecode(parts[2]);
+    const salt = b64urlDecode(parts[1] ?? "");
+    const expected = b64urlDecode(parts[2] ?? "");
     const derived = await pbkdf2(password, salt, iters, 32);
     return constantTimeEqual(derived, expected);
 }
@@ -994,7 +995,7 @@ export function peekRecoveryTokenUsername(token: string): string {
     try {
         const parts = token.split(".");
         if (parts.length !== 3) return "";
-        const payload = JSON.parse(dec.decode(b64urlDecode(parts[1]))) as {
+        const payload = JSON.parse(dec.decode(b64urlDecode(parts[1] ?? ""))) as {
             username?: unknown;
         };
         return typeof payload?.username === "string" ? payload.username.trim() : "";
@@ -1014,7 +1015,7 @@ export function peekJwtClaim(token: string, claim: string): unknown {
     try {
         const parts = token.split(".");
         if (parts.length !== 3) return undefined;
-        const payload = JSON.parse(dec.decode(b64urlDecode(parts[1]))) as Record<
+        const payload = JSON.parse(dec.decode(b64urlDecode(parts[1] ?? ""))) as Record<
             string,
             unknown
         >;
@@ -1030,7 +1031,7 @@ export async function verifyRecoveryToken(
 ): Promise<{ valid: boolean; payload?: RecoveryPayload }> {
     const parts = token.split(".");
     if (parts.length !== 3) return { valid: false };
-    const [headerB64, payloadB64, sigB64] = parts;
+    const [headerB64 = "", payloadB64 = "", sigB64 = ""] = parts;
 
     // 验算法声明
     let alg: string;

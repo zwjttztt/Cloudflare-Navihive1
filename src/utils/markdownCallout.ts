@@ -55,7 +55,7 @@ export function isFoldType(type: CalloutType): boolean {
 export function parseCalloutType(marker: string): CalloutType | null {
     const match = /^\[!([A-Za-z]+)\]$/.exec(marker.trim());
     if (!match) return null;
-    const normalized = match[1].toUpperCase();
+    const normalized = (match[1] ?? "").toUpperCase();
     return (CALLOUT_TYPES as readonly string[]).includes(normalized)
         ? (normalized as CalloutType)
         : null;
@@ -95,6 +95,7 @@ function dropLeadingBreaks(inline: Token): void {
     const kids = inline.children ?? [];
     while (kids.length > 0) {
         const first = kids[0];
+        if (!first) break;
         if (first.type === "softbreak" || first.type === "hardbreak") {
             kids.shift();
             continue;
@@ -114,7 +115,7 @@ function takeMarker(tokens: Token[]): Marker | null {
     const children = firstInline.children;
     if (!children || children.length === 0) return null;
     const head = children[0];
-    if (head.type !== "text") return null;
+    if (!head || head.type !== "text") return null;
     const match = /^\s*\[!([A-Za-z]+)\]/.exec(head.content);
     if (!match) return null;
     const type = parseCalloutType(match[0]);
@@ -148,13 +149,16 @@ export function registerCallout(md: MarkdownIt): void {
     md.core.ruler.push("callout_wrap", (state) => {
         const tokens = state.tokens;
         for (let i = 0; i < tokens.length; i++) {
-            if (tokens[i].type !== "blockquote_open") continue;
+            const openTok = tokens[i];
+            if (!openTok || openTok.type !== "blockquote_open") continue;
             // 先按深度找配对的 blockquote_close
             let depth = 0;
             let close = -1;
             for (let j = i; j < tokens.length; j++) {
-                if (tokens[j].type === "blockquote_open") depth++;
-                else if (tokens[j].type === "blockquote_close") {
+                const inner = tokens[j];
+                if (!inner) continue;
+                if (inner.type === "blockquote_open") depth++;
+                else if (inner.type === "blockquote_close") {
                     depth--;
                     if (depth === 0) {
                         close = j;
@@ -178,7 +182,7 @@ export function registerCallout(md: MarkdownIt): void {
             }
             const meta = { callout: marker.type, foldTitle: marker.title };
 
-            tokens[i].meta = { ...(tokens[i].meta ?? {}), ...meta };
+            openTok.meta = { ...(openTok.meta ?? {}), ...meta };
             const open = new state.Token("callout_open", "div", 1);
             open.meta = meta;
             const closeTok = new state.Token("callout_close", "div", -1);

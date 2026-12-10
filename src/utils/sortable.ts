@@ -16,6 +16,8 @@ import type { Site } from "../API/http";
 function arrayMove<T>(list: readonly T[], oldIndex: number, newIndex: number): T[] {
     const next = [...list];
     const [item] = next.splice(oldIndex, 1);
+    // oldIndex 越界时 splice 什么都不删，item 是 undefined —— 原样返回，别把 undefined 塞回去
+    if (item === undefined) return next;
     next.splice(newIndex, 0, item);
     return next;
 }
@@ -102,18 +104,24 @@ export function moveSiteAcrossGroups(
     let overIndex: number;
     if (overSiteId !== undefined) {
         overContainerIdx = groups.findIndex(g => g.sites.some(s => s.id === overSiteId));
-        if (overContainerIdx === -1) return groups;
-        overIndex = groups[overContainerIdx].sites.findIndex(s => s.id === overSiteId);
+        const container = groups[overContainerIdx];
+        if (overContainerIdx === -1 || !container) return groups;
+        overIndex = container.sites.findIndex(s => s.id === overSiteId);
         if (overIndex === -1) return groups;
     } else if (overGroupId !== undefined) {
         overContainerIdx = groups.findIndex(g => g.id === overGroupId);
-        if (overContainerIdx === -1) return groups;
-        overIndex = groups[overContainerIdx].sites.length;
+        const container = groups[overContainerIdx];
+        if (overContainerIdx === -1 || !container) return groups;
+        overIndex = container.sites.length;
     } else {
         return groups;
     }
 
-    const moved = groups[activeContainerIdx].sites.find(s => s.id === activeSiteId);
+    const source = groups[activeContainerIdx];
+    const targetGroup = groups[overContainerIdx];
+    if (!source || !targetGroup) return groups;
+
+    const moved = source.sites.find(s => s.id === activeSiteId);
     if (!moved) return groups;
 
     // 同一分组内重排：只克隆这一个分组
@@ -121,14 +129,14 @@ export function moveSiteAcrossGroups(
         // dragOver 只跨组；组内交换会改变碰撞目标，测量后再次交换形成更新环。
         // 松手的 dragEnd 仍执行一次最终组内排序。
         if (crossGroupOnly) return groups;
-        const siteList = groups[activeContainerIdx].sites;
+        const siteList = source.sites;
         const oldIndex = siteList.findIndex(s => s.id === activeSiteId);
         // 索引要夹到列表内：overIndex 可能是「末尾」语义（= length）
         const newIndex = Math.min(overIndex, siteList.length - 1);
         if (oldIndex === -1 || oldIndex === newIndex) return groups;
         const next = [...groups];
         next[activeContainerIdx] = {
-            ...groups[activeContainerIdx],
+            ...source,
             sites: arrayMove(siteList, oldIndex, newIndex),
         };
         return next;
@@ -136,15 +144,15 @@ export function moveSiteAcrossGroups(
 
     // 跨分组移动：改来源分组和目标分组两个对象，group_id 同步改写
     const next = [...groups];
-    const movedSite: Site = { ...moved, group_id: groups[overContainerIdx].id };
+    const movedSite: Site = { ...moved, group_id: targetGroup.id };
     next[activeContainerIdx] = {
-        ...groups[activeContainerIdx],
-        sites: groups[activeContainerIdx].sites.filter(s => s.id !== activeSiteId),
+        ...source,
+        sites: source.sites.filter(s => s.id !== activeSiteId),
     };
-    const target = groups[overContainerIdx].sites;
+    const target = targetGroup.sites;
     const insertIdx = Math.min(overIndex, target.length);
     next[overContainerIdx] = {
-        ...groups[overContainerIdx],
+        ...targetGroup,
         sites: [...target.slice(0, insertIdx), movedSite, ...target.slice(insertIdx)],
     };
     return next;
