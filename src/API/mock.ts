@@ -4,9 +4,6 @@ import {
     Note,
     AttachmentUploadResult,
     NoteAttachment,
-    NoteFolder,
-    NoteRevision,
-    NoteTag,
     LoginResponse,
     ExportData,
     ImportResult,
@@ -37,7 +34,7 @@ import {
 import { validateFolderMove } from "../utils/folderTree";
 // 轮询快照指纹与真机共用同一份实现（真机在 methods/notes/notesBackup.ts 用它）
 import { notesSnapshotFingerprint } from "./methods/notes/notesShared";
-import { NOTE_LIST_MAX_LIMIT, REVISION_KEEP_PER_NOTE, needsSummary, summarizeContent } from "../utils/noteLimits";
+import { NOTE_LIST_MAX_LIMIT, needsSummary, summarizeContent } from "../utils/noteLimits";
 // 双链计数与真机共用同一份实现（真机在 notesNote.ts 的写路径里用它算 link_count）
 import { countWikiLinks } from "../utils/noteWikiLinkCount";
 import { sqlNow } from "../utils/sqlTime";
@@ -48,6 +45,13 @@ import { clearSessionCookie, hasSessionCookie, setSessionCookie } from "./transp
 import { createRecycleImpl, type MockRecycleItem, type RecycleApi } from "./mock/recycle";
 import { createOpsImpl, type MockAuditEntry, type OpsApi } from "./mock/ops";
 import { createStubImpl, type StubApi } from "./mock/stubs";
+// R-04 笔记组织域：文件夹 / 标签 / 关联 / 版本的状态与方法体在 ./mock/notesOrg.ts
+import {
+    createNotesOrgImpl,
+    createNotesOrgState,
+    syncNotesOrgInlineTags,
+    type NotesOrgApi,
+} from "./mock/notesOrg";
 
 /** 演示模式的幂等记录：scope|opId -> 记录 */
 const mockIdempotency = new Map<
@@ -216,17 +220,11 @@ const mockNotes: Note[] = [
     },
 ];
 
-// 阶段三收尾：演示模式下的文件夹 / 标签内存状态。
-// 与 mockNotes 一样是模块级可变数组 —— 演示模式没有服务端，刷新即重置。
-const mockFolders: NoteFolder[] = [{ id: 1, name: "收集箱", order_num: 0 }];
-const mockTags: NoteTag[] = [{ id: 1, name: "待办", color: "#f59e0b" }];
-/** 笔记 ↔ 标签关联。故意不挂 id：关联表本身就是「两列 + 主键」的形状 */
-const mockNoteTagLinks: { note_id: number; tag_id: number }[] = [{ note_id: 2, tag_id: 1 }];
-let mockFolderSeq = mockFolders.length;
-let mockTagSeq = mockTags.length;
-/** 版本历史快照（演示模式）。只保留最近若干条，与后端同一套裁剪语义。 */
-const mockRevisions: NoteRevision[] = [];
-let mockRevisionSeq = 0;
+// 阶段三收尾：文件夹 / 标签 / 关联 / 版本状态搬到了 ./mock/notesOrg.ts。
+// 这里只留一份状态对象：createNote / updateNote 要给正文里的 #标签 建关联，
+// validateMockParent 要查文件夹树 —— 两者都通过这份引用看到同一份内存数据。
+// 与 mockNotes 一样刷新即重置（演示模式没有服务端）。
+const notesOrgState = createNotesOrgState();
 
 /**
  * 站点侧带出「绑定的那篇笔记」（#477）—— 与真机 SITE_SELECT_WITH_NOTE 对齐。
@@ -266,7 +264,7 @@ async function validateMockParent(parent: number | null, moving?: number): Promi
         parent,
         moving,
         lookup: id => {
-            const folder = mockFolders.find(f => f.id === id);
+            const folder = notesOrgState.folders.find(f => f.id === id);
             // ⚠️ 不能写 `folder?.parent_id ?? undefined` —— 那会把「存在但它是根」
             //    （parent_id 是 null）也变成 undefined，于是把根下的文件夹判成不存在。
             return folder ? (folder.parent_id ?? null) : undefined;
@@ -276,31 +274,20 @@ async function validateMockParent(parent: number | null, moving?: number): Promi
     });
 }
 
-async function syncMockInlineTags(note: Note): Promise<void> {
-    if (note.id === undefined || !note.content.includes("#")) return;
-    const { extractNoteTags } = await import("../utils/markdownNoteTags");
-    for (const name of extractNoteTags(note.content)) {
-        let tag = mockTags.find(t => t.name === name);
-        if (!tag) {
-            tag = { id: Math.max(0, ...mockTags.map(t => t.id ?? 0)) + 1, name, color: null };
-            mockTags.push(tag);
-            mockTagSeq = Math.max(mockTagSeq, tag.id! + 1);
-        }
-        if (!mockNoteTagLinks.some(l => l.note_id === note.id && l.tag_id === tag.id))
-            mockNoteTagLinks.push({ note_id: note.id, tag_id: tag.id! });
-    }
-}
+// 正文 #标签 的同步已随标签状态一起搬进 ./mock/notesOrg.ts 的
+// syncNotesOrgInlineTags(noteOrgState, note)；createNote / updateNote 调它。
 
 // 各域的方法签名在这里合并回类上（interface 与 class 同名会声明合并）。
 // 与 client.ts 同一个范式：实现对象在 ./mock/*.ts，Object.assign 混回原型，
 // 签名靠 `typeof 实现对象` 补回类上 —— 漏搬的方法会立刻报错。
-// interface 没有自有成员，eslint 的两条规则会报；这与 client.ts 的多域合并
-// 是同一件事，显式关掉并写明理由。
-/* eslint-disable @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging */
-export interface MockNavigationClient extends RecycleApi, OpsApi, StubApi {}
+// interface 没有自有成员，eslint 的声明合并规则会报；这与 client.ts 的多域合并
+// 是同一件事，显式关掉并写明理由。（extends 四个域后 no-empty-object-type 已不再报，
+// 别把它写进 disable，否则 lint 会警告「未使用的 disable 指令」。）
+/* eslint-disable @typescript-eslint/no-unsafe-declaration-merging */
+export interface MockNavigationClient extends RecycleApi, OpsApi, StubApi, NotesOrgApi {}
 
 export class MockNavigationClient {
-    /* eslint-enable @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging */
+    /* eslint-enable @typescript-eslint/no-unsafe-declaration-merging */
     /**
      * 传输层成员的**同形实现**：只为与 NavigationClient 保持同一个对外形状。
      *
@@ -347,6 +334,13 @@ export class MockNavigationClient {
                 attachments: mockAttachments,
             }),
             createStubImpl(),
+            createNotesOrgImpl({
+                state: notesOrgState,
+                notes: mockNotes,
+                validateParent: validateMockParent,
+                // 版本恢复写回笔记仍走类方法：pushRevision 已混进同一原型
+                updateNote: (id, patch) => this.updateNote(id, patch),
+            }),
         ]) {
             Object.assign(MockNavigationClient.prototype, mixin);
         }
@@ -586,7 +580,7 @@ export class MockNavigationClient {
         await validateMockParent(draft.folder_id ?? null);
         note.folder_id = draft.folder_id ?? null;
         mockNotes.push(note);
-        await syncMockInlineTags(note);
+        await syncNotesOrgInlineTags(notesOrgState, note);
         return note;
     }
 
@@ -604,7 +598,7 @@ export class MockNavigationClient {
         Object.assign(note, patch, { updated_at: new Date().toISOString() });
         // 正文变了要跟着重算，否则这个数字会停在旧值（真机在 updateNote 里做同一件事）
         if (patch.content !== undefined) note.link_count = countWikiLinks(note.content);
-        if (patch.content !== undefined) await syncMockInlineTags(note);
+        if (patch.content !== undefined) await syncNotesOrgInlineTags(notesOrgState, note);
         return note;
     }
 
@@ -899,144 +893,8 @@ export class MockNavigationClient {
         return { removed: 0, freedBytes: 0 };
     }
 
-    // ---- 阶段三收尾：笔记文件夹 / 标签（演示模式下的内存实现）----
-    // 与 client.ts 一一对应：两者的方法集合是对齐的（有契约守卫测试盯着），
-    // 少一个 mock 那边就会在演示模式下抛「不是函数」。
-    async listFolders(): Promise<NoteFolder[]> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        return mockFolders.map(f => ({ ...f, count: mockNotes.filter(n => !n.archived && n.folder_id === f.id).length }));
-    }
-
-    async createFolder(name: string, parent_id: number | null = null): Promise<NoteFolder> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        await validateMockParent(parent_id);
-        const folder: NoteFolder = {
-            id: mockFolderSeq++,
-            name,
-            parent_id,
-            order_num: mockFolders.length,
-            count: 0,
-        };
-        mockFolders.push(folder);
-        return folder;
-    }
-
-    async updateFolder(id: number, patch: Partial<NoteFolder>): Promise<NoteFolder | null> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        const folder = mockFolders.find(f => f.id === id);
-        if (!folder) return null;
-        if (patch.parent_id !== undefined) await validateMockParent(patch.parent_id, id);
-        Object.assign(folder, patch);
-        return folder;
-    }
-
-    async deleteFolder(id: number): Promise<{ success: boolean; orphaned: number }> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        const idx = mockFolders.findIndex(f => f.id === id);
-        if (idx === -1) return { success: false, orphaned: 0 };
-        mockFolders.splice(idx, 1);
-        for (const folder of mockFolders) if (folder.parent_id === id) folder.parent_id = null;
-        // 笔记不跟着删：只把它们挪到未归类，和后端 deleteFolder 一个语义
-        const orphaned = mockNotes.filter(n => n.folder_id === id).length;
-        for (const note of mockNotes) {
-            if (note.folder_id === id) note.folder_id = null;
-        }
-        return { success: true, orphaned };
-    }
-
-    async listTags(): Promise<NoteTag[]> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        return mockTags.map(t => ({
-            ...t,
-            // 与后端 listTags / 前端 tagCounts 同一口径：归档笔记不算
-            count: mockNoteTagLinks.filter(
-                l => l.tag_id === t.id && !mockNotes.find(n => n.id === l.note_id)?.archived
-            ).length,
-        }));
-    }
-
-    async createTag(name: string, color?: string | null): Promise<NoteTag> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        const tag: NoteTag = { id: mockTagSeq++, name, color: color ?? null, count: 0 };
-        mockTags.push(tag);
-        return tag;
-    }
-
-    async updateTag(id: number, patch: Partial<NoteTag>): Promise<NoteTag | null> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        const tag = mockTags.find(t => t.id === id);
-        if (!tag) return null;
-        Object.assign(tag, patch);
-        return tag;
-    }
-
-    async deleteTag(id: number): Promise<{ success: boolean }> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        const idx = mockTags.findIndex(t => t.id === id);
-        if (idx === -1) return { success: false };
-        mockTags.splice(idx, 1);
-        // 只删关联，笔记留着
-        for (let i = mockNoteTagLinks.length - 1; i >= 0; i -= 1) {
-            if (mockNoteTagLinks[i]?.tag_id === id) mockNoteTagLinks.splice(i, 1);
-        }
-        return { success: true };
-    }
-
-    async listNoteTags(): Promise<Record<number, number[]>> {        await new Promise(resolve => setTimeout(resolve, 120));
-        return mockNoteTagLinks.reduce<Record<number, number[]>>((acc, link) => {
-            (acc[link.note_id] ||= []).push(link.tag_id);
-            return acc;
-        }, {});
-    }
-
-    async setNoteTags(noteId: number, tagIds: number[]): Promise<NoteTag[]> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        const kept = new Set(tagIds.filter(n => Number.isInteger(n) && n > 0));
-        for (let i = mockNoteTagLinks.length - 1; i >= 0; i -= 1) {
-            if (mockNoteTagLinks[i]?.note_id === noteId) mockNoteTagLinks.splice(i, 1);
-        }
-        for (const tagId of kept) mockNoteTagLinks.push({ note_id: noteId, tag_id: tagId });
-        return this.listTags();
-    }
-
-    // ---- 版本历史（与后端同一套语义：存改动前的内容 + 只留 N 条）----
-    async pushRevision(noteId: number, title: string, content: string): Promise<void> {
-        await new Promise(resolve => setTimeout(resolve, 60));
-        mockRevisions.push({
-            id: ++mockRevisionSeq,
-            note_id: noteId,
-            title,
-            content,
-            created_at: sqlNow(),
-        });
-        const mine = mockRevisions.filter(r => r.note_id === noteId);
-        // 与后端 REVISION_KEEP_PER_NOTE 一致：超出的从最旧开始裁
-        // 上限与真机共用同一个常量（原先这里硬编码 60，只靠注释维系一致）
-        for (const old of mine.slice(0, Math.max(0, mine.length - REVISION_KEEP_PER_NOTE))) {
-            const at = mockRevisions.indexOf(old);
-            if (at >= 0) mockRevisions.splice(at, 1);
-        }
-    }
-
-    async listNoteRevisions(noteId: number): Promise<NoteRevision[]> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        // 与后端一致：列表**不带正文**，只给长度
-        return mockRevisions
-            .filter(r => r.note_id === noteId)
-            .sort((a, b) => b.id - a.id)
-            .map(({ content, ...rest }) => ({ ...rest, content: "", size: content.length }));
-    }
-
-    async getNoteRevision(noteId: number, revisionId: number): Promise<NoteRevision | null> {
-        await new Promise(resolve => setTimeout(resolve, 120));
-        return mockRevisions.find(r => r.note_id === noteId && r.id === revisionId) ?? null;
-    }
-
-    async restoreNoteRevision(noteId: number, revisionId: number): Promise<Note | null> {
-        const revision = await this.getNoteRevision(noteId, revisionId);
-        if (!revision) return null;
-        return this.updateNote(noteId, { title: revision.title, content: revision.content });
-    }
+    // ---- 文件夹 / 标签 / 版本历史：方法体已搬到 ./mock/notesOrg.ts ----
+    // 由构造函数里的 createNotesOrgImpl(...) 混回原型，签名由 NotesOrgApi 合并回类。
 
     async createGroup(group: Group): Promise<Group> {
         await new Promise(resolve => setTimeout(resolve, 200));

@@ -12,6 +12,29 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-10 · v40.13.0（R-04：mock.ts 按领域拆分第二批 · notes 组织域）
+
+- `重构`：`API/mock` **1542 → 1401 行**；新增 `src/API/mock/notesOrg.ts`（244 行），
+  搬走 14 个方法：文件夹 4（list/create/update/deleteFolder）、标签 6（含 listNoteTags /
+  setNoteTags）、版本历史 4（push/list/get/restoreNoteRevision）。
+- 状态收进 `createNotesOrgState()`（文件夹 / 标签 / 关联 / 版本 + 三个序号），
+  `createNotesOrgImpl({ state, notes, validateParent, updateNote })` 工厂注入；
+  子模块不反向 import `mock.ts`。正文 `#标签` 同步抽成 `syncNotesOrgInlineTags(state, note)`，
+  由留在主文件的 createNote / updateNote 调用，两侧看到同一份标签数组。
+- 刻意**没有**搬走 `validateMockParent`：`folderRuleParity` 静态守要求 `mock.ts`
+  仍引 `utils/folderTree` 并调 `validateFolderMove`；主文件保留这个适配层，
+  新域通过 deps 回调它，规则依旧只有一份实现。
+- ⚠️ 继续守住上一批的教训：`Object.assign` 仍在 `MockNavigationClient` 构造函数里，
+  没有回退到模块顶层。首屏 index **259.10 KB / 预算 274 KB**（余量约 5.4%），
+  预算 37/37 通过，但余量仍偏紧。
+- 守卫同步：`hardcodedColorGuard` 的标签色豁免从 `mock.ts` 迁到 `mock/notesOrg.ts`
+  （cap 1 未变）；`apiMockParity` 补查新域的 `REVISION_KEEP_PER_NOTE`；
+  `folderRuleParity` 注释说明适配层为何留在主文件。
+- 验证：受影响守卫 34/34 单跑通过；全量 **4468 pass + 1 skip**；typecheck / lint /
+  构建 / 预算 / 冒烟 / a11y / 对比度 / strict-idx（0 报错、豁免 0）/ check:api（185 端点）全绿。
+- 说明：`mock.ts` 仍 1401 行，notes 主体（笔记 CRUD / 搜索 / 导入）与 sites/auth 域
+  可继续拆。
+
 ## 2026-12-10 · v40.12.0（R-04：mock.ts 按领域拆分第一批）
 
 - `重构`：`API/mock` **1738 → 1542 行**，三个低耦合域搬到 `src/API/mock/`：

@@ -75,6 +75,9 @@ test("共享校验：ID 非法要拦（0 / 负数 / 非整数）", async () => {
     }
 });
 
+// R-04 后文件夹状态与方法体搬到了 mock/notesOrg.ts，但 validateMockParent 这个
+// 「查内存文件夹树 → 调共享校验」的适配层仍留在 mock.ts（createFolder 等通过
+// deps.validateParent 调它），所以静态守卫继续盯 mock.ts，不放过被搬走的自写环判。
 test("真机侧与 mock 侧都走共享实现（不许再各写一份）", () => {
     const real = read("src/API/methods/notes/notesShared.ts");
     const mock = read("src/API/mock.ts");

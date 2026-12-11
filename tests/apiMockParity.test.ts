@@ -65,6 +65,8 @@ test("三处规则：两侧都 import 共享模块", () => {
 
 test("不再有内联手写的时间格式 / 硬编码的版本上限 / 自写的错误归并", () => {
     const mock = read("src/API/mock.ts");
+    // R-04 后版本历史方法体在 notesOrg.ts，守卫必须跟着搬，不能只盯主文件
+    const notesOrg = read("src/API/mock/notesOrg.ts");
     const notes = read("src/API/methods/notes.ts");
     // 反向验证：正则本身要能抓到旧写法（否则守卫是假的）
     assert.equal(/slice\(0, 19\)\.replace/.test("new Date().toISOString().slice(0, 19).replace"), true);
@@ -73,6 +75,8 @@ test("不再有内联手写的时间格式 / 硬编码的版本上限 / 自写�
     assert.equal(/slice\(0, 19\)\.replace/.test(mock), false, "mock 里不该再手写时间格式");
     assert.equal(/mine\.length - 60/.test(mock), false, "mock 里不该再硬编码版本上限 60");
     assert.equal(/length > 200/.test(mock), false, "mock 里不该再自己比 200");
+    assert.match(notesOrg, /REVISION_KEEP_PER_NOTE/, "notesOrg.ts 必须用共享版本上限常量");
+    assert.equal(/mine\.length - 60/.test(notesOrg), false, "notesOrg.ts 里不该再硬编码版本上限 60");
     assert.equal(/slice\(0, 19\)\.replace/.test(notes), false, "notes 里不该再手写时间格式");
 });
 

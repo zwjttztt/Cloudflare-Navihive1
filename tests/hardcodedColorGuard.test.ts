@@ -102,8 +102,8 @@ const EXEMPT: Record<string, { reason: string; cap: number }> = {
         reason: "独立 iframe 沙箱，不继承宿主样式表，只能直接写色值",
         cap: 2,
     },
-    "src/API/mock.ts": {
-        reason: "mock 数据里的标签颜色字段值，不是样式",
+    "src/API/mock/notesOrg.ts": {
+        reason: "notesOrgState 初始数据里的标签颜色字段值（#f59e0b），是 mock 数据不是样式；R-04 拆分时从 mock.ts 原样搬来，cap 未变",
         cap: 1,
     },
     "src/utils/notesSettings.ts": {
