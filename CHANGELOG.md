@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-11 · v42.4.0（R-04：data.ts 收口）
+
+- `重构`：`worker/routes/data.ts` **1209 → 362 行**（本轮 548 → 362）；笔记分享 /
+  重建索引 / 统计 / 变更 / 搜索 / 导入 / 公开分享 / 列表 / 计数 / 文件夹列表 10 个 handler
+  并入 `dataNotes.ts`（569 行）。
+- 主文件只剩：bootstrap、分组分享、有序路由表与分发。handler 体逐字搬运，表未动。
+- 验证：dataRoutes / noteRoutes / noteSql / search **154/154**；全量 **4468 pass + 1 skip**；
+  typecheck / lint（25 警告）/ build / 预算 37/37 全绿；首屏 259.10 KB 不变。
+- 说明：路由层按资源拆完（dataNotes / dataSites / dataAttachments / dataShared）。
+  剩余巨型文件是 `transfer.planMerge` 与 `migration.migrationImpl`。
+
 ## 2026-12-11 · v42.3.0（R-04：分组/站点路由 handler 独立）
 
 - `重构`：`worker/routes/data.ts` **1209 → 548 行**（本轮 852 → 548）；分组/站点/排序的

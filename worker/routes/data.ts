@@ -7,14 +7,13 @@
 // （见文件下半部分的 DATA_ROUTES）。改的理由不是「表看起来高级」，而是那条链已经
 // 长到没法确认「新分支插在正确位置」—— 而这张表里**位置就是语义**，见表上方的说明。
 import { ApiError, errorResponse } from "../lib/apiError";
-import { segmentCJK, FTS_CONTENT_LIMIT } from "../../src/utils/ftsQuery";
 import { weakEtag } from "../util";
 import { readIdempotencyKey, withIdempotency } from "../idempotency";
 import { currentUserIdentity } from "./account";
 import type { RouteCtx } from "./types";
 import { readJsonBody } from "./jsonBody";
 // R-04 拆分：共享闸门与附件路由各一个文件，路由表引用保持不变
-import { parsePositiveInt, writeGate } from "./dataShared";
+import { writeGate } from "./dataShared";
 import {
     handleAttachmentDelete,
     handleAttachmentGet,
@@ -27,6 +26,16 @@ import {
 // R-04 拆分：笔记 / 文件夹 / 标签 / 版本历史 handler 独立成 dataNotes.ts
 import {
     handleFolderCreate,
+    handleFolderList,
+    handleNoteShare,
+    handleNoteShares,
+    handleNotesChanges,
+    handleNotesCount,
+    handleNotesImport,
+    handleNotesList,
+    handleNotesReindex,
+    handleNotesSearch,
+    handleNotesStats,
     handleFolderDelete,
     handleFolderUpdate,
     handleNoteCreate,
@@ -176,201 +185,6 @@ async function handleGroupShare(ctx: RouteCtx): Promise<Response> {
     return errorResponse(ApiError.methodNotAllowed(), { headers });
 }
 
-
-/** `GET notes/shares`：自己发出的笔记分享清单 */
-async function handleNoteShares(ctx: RouteCtx): Promise<Response> {
-    return Response.json(await ctx.api.listNoteShares());
-}
-
-/** `POST notes/reindex`：重建全文索引 */
-async function handleNotesReindex(ctx: RouteCtx): Promise<Response> {
-    const { api, env } = ctx;
-    const limited = await writeGate(ctx);
-    if (limited) return limited;
-    await api.migrate();
-    await api.migrateNotesFtsTable();
-    if (!api.notesFtsReady) throw ApiError.serviceUnavailable("当前数据库不支持全文索引，搜索已使用备用模式");
-    const notes = await api.listNotes();
-    // 每条只重建读取后未被其他请求改写的版本，不能用旧快照覆盖并发保存的新索引。
-    //
-    // ⚠️ 定位一律走 **rowid**（2026-10-28）：notes_fts 的 note_id 是 UNINDEXED 列，
-    // `WHERE note_id = ?` 在 fts5 上只能整表扫（1 万条 1.14ms/次 vs rowid 0.007ms，
-    // EQP 从 `INDEX 0:` 变 `INDEX 0:=`）。契约是「fts 行的 rowid 恒等于 notes.id」，
-    // 见 internals.ts NOTES_FTS_TABLE_SQL。孤儿清理那段改用 rowid 之后语义完全等价
-    // （迁移步骤 notes-fts-rowid 已经把老库按新契约重建过）。
-    const statements = [env.DB.prepare(
-        "DELETE FROM notes_fts WHERE user_id IS ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = notes_fts.rowid AND n.user_id IS notes_fts.user_id)"
-    ).bind(api.currentUserId)];
-    for (const note of notes) {
-        statements.push(env.DB.prepare(
-            "DELETE FROM notes_fts WHERE user_id IS ? AND rowid = ? AND EXISTS (SELECT 1 FROM notes WHERE id = ? AND user_id IS ? AND rev IS ?)"
-        ).bind(api.currentUserId, note.id, note.id, api.currentUserId, note.rev ?? null));
-        statements.push(env.DB.prepare(
-            "INSERT INTO notes_fts (rowid, note_id, user_id, title, body) SELECT id, id, user_id, ?, ? FROM notes WHERE id = ? AND user_id IS ? AND rev IS ?"
-        ).bind(segmentCJK(note.title ?? ""), segmentCJK((note.content ?? "").slice(0, FTS_CONTENT_LIMIT)), note.id, api.currentUserId, note.rev ?? null));
-    }
-    // D1 batch 保证同一条删除与插入原子化；控制单批大小，避免大型笔记库超限。
-    for (let i = 1; i < statements.length; i += 80) await env.DB.batch(statements.slice(i, i + 80));
-    await statements[0].run();
-    return Response.json({ success: true, count: notes.length });
-}
-
-/** `GET notes/stats`：数据页概览「双链 / 版本历史」两格的全站计数（只读，不走 writeGate） */
-async function handleNotesStats(ctx: RouteCtx): Promise<Response> {
-    return Response.json(await ctx.api.notesStats());
-}
-
-/**
- * `GET notes/changes`：跨设备变更轮询（2026-10-11）——自 since 以来的变更计数
- * + 文件夹/标签快照。只读、轻量（不回正文），客户端发现变更后自己走 reload()。
- * no-store：轮询响应带游标，缓存了会让其它设备永远看不见变更。
- *
- * ?fp=（2026-10-28）：客户端上一轮拿到的快照指纹。与本轮相同 → 服务端只回
- * `{unchanged:true, fingerprint}`，三个快照字段回空（省掉每轮几十 KB 的死数据）。
- * 不带 fp 就是老行为：永远回全量快照。
- */
-async function handleNotesChanges(ctx: RouteCtx): Promise<Response> {
-    const { url, api } = ctx;
-    const since = url.searchParams.get("since") || undefined;
-    const fp = url.searchParams.get("fp") || undefined;
-    return Response.json(await api.notesChanges(since || undefined, fp || undefined), {
-        headers: { "Cache-Control": "no-store" },
-    });
-}
-
-/**
- * `POST notes/search`：服务端全文检索（2026-10-09）——有 FTS5 就走索引 + bm25 排序，
- * 没有就退回 LIKE 全表扫；前端拿到的是同一份形状（id + 摘要 + 分数）。
- * 只读，不走 writeGate；但它确实查库，所以还是过一次登录守卫。
- * 请求体可能压根不是 JSON（老客户端 / 探测请求）：解析失败就当空查询，
- * 别把 500 抛给用户 —— 搜索失败的结果是「列表照常显示」，不是「页面报错」。
- */
-async function handleNotesSearch(ctx: RouteCtx): Promise<Response> {
-    const { request, api } = ctx;
-    let body: { query?: unknown; limit?: unknown };
-    try {
-        body = await readJsonBody<{ query?: unknown; limit?: unknown }>(request);
-    } catch {
-        body = {};
-    }
-    const query = typeof body?.query === "string" ? body.query : "";
-    const limit = typeof body?.limit === "number" ? body.limit : 50;
-    if (!query.trim()) return Response.json({ mode: "like", results: [] });
-    return Response.json(await api.searchNotes(query, limit), {
-        headers: { "Cache-Control": "no-store" },
-    });
-}
-
-/**
- * `POST notes/import`：导入「记事本导出」JSON —— 只动记事本，按 uuid 合并（文件较新才覆盖）。
- * 是写操作，走 writeGate 限速；失败由 api 层整批回滚。
- */
-async function handleNotesImport(ctx: RouteCtx): Promise<Response> {
-    const { request, api, ip } = ctx;
-    const limited = await writeGate(ctx);
-    if (limited) return limited;
-    const body = await readJsonBody<{ kind?: unknown; notes?: unknown }>(request);
-    const incoming = body?.notes;
-    if (!body || !Array.isArray(incoming)) {
-        throw ApiError.badRequest("文件里没有笔记数据（这不是记事本导出的 JSON）");
-    }
-
-    const result = await api.importNotesData(body as never);
-
-    // 数据面审计（第 5 条）：整份记事本一次性写库，是这个模块里唯一「一个请求改掉
-    // 整站笔记」的入口 —— 与删站点同一个量级，必须有痕。
-    //
-    // detail 只写**条数**：审计表要长期保留（默认 7 天、周清最长多留 7 天），
-    // 它不是第二份数据副本 —— 标题 / 正文 / 附件 URL 一个字都不许进来。
-    // writeAudit 内部整段 try/catch，所以这里不包 try、也不因它失败中断主流程；
-    // await 只是为了在响应发出去之前把这一行落定（Workers 里响应后的 promise 会被掐掉）。
-    // actor 取当前账号名（拿不到就是空串，单账号部署下 currentUserIdentity 回 guest）。
-    const actor = (await currentUserIdentity(api).catch(() => null))?.username ?? "";
-    await api.writeAudit("data.import", actor, ip, JSON.stringify({ notes: incoming.length }));
-
-    return Response.json(result);
-}
-
-/**
- * `notes/{id}/share`：单个笔记的分享配置。
- * 与 groups/{id}/share 同一套语义；同样**没有方法条件**，其余方法落到 405。
- */
-async function handleNoteShare(ctx: RouteCtx): Promise<Response> {
-    const { request, path, method, api } = ctx;
-    const id = Number(path.split("/")[1]);
-    const headers = { "Cache-Control": "no-store" };
-    if (!Number.isSafeInteger(id) || id <= 0) return errorResponse(ApiError.badRequest("无效的ID"), { headers });
-    if (method === "GET") return Response.json(await api.getNoteShare(id), { headers });
-    if (method === "PUT") {
-        // 更新有效期但保留 token（链接不变）—— inkstone 的「更新设置」同语义
-        const limited = await writeGate(ctx);
-        if (limited) return limited;
-        const { days, password } = await readJsonBody<{ days?: unknown; password?: unknown }>(request);
-        if (days !== null && days !== 1 && days !== 7 && days !== 30) {
-            return errorResponse(ApiError.badRequest("有效期仅支持1、7、30天或永久"), { headers });
-        }
-        // password：string = 重设口令；null = 清除口令；不传 = 保持
-        const pw = password === undefined ? undefined
-            : (typeof password === "string" && password.length > 0 ? password : null);
-        const share = await api.updateNoteShare(id, days, pw);
-        if (!share) return errorResponse(ApiError.notFound("分享不存在"), { headers });
-        return Response.json(share, { headers });
-    }
-    if (method === "POST" || method === "DELETE") {
-        const limited = await writeGate(ctx);
-        if (limited) return limited;
-        if (method === "DELETE") return Response.json(await api.revokeNoteShare(id), { headers });
-        const { days, password } = await readJsonBody<{ days?: unknown; password?: unknown }>(request);
-        if (days !== null && days !== 1 && days !== 7 && days !== 30) {
-            return errorResponse(ApiError.badRequest("有效期仅支持1、7、30天或永久"), { headers });
-        }
-        // password：非空 string = 设访问口令；null/空/不传 = 不设（公开）
-        const pw = password === undefined ? null
-            : (typeof password === "string" && password.length > 0 ? password : null);
-        const share = await api.createNoteShare(id, days, pw);
-        if (!share) return errorResponse(ApiError.notFound("笔记不存在"), { headers });
-        return Response.json(share, { headers });
-    }
-    return errorResponse(ApiError.methodNotAllowed(), { headers });
-}
-
-/**
- * `GET notes`：笔记列表。
- *
- * ?fields=list：列表只要摘要，不回正文（笔记多了以后这一份能到 MB 级）。
- * 不带这个参数就是原来的全量形状，老客户端不受影响。
- * 前端**现在默认不开**：几十条笔记时列表带正文才 2 KB，开了反而让
- * 每次点开笔记多一次往返。这是给「笔记涨到几百条」那天准备的阀门。
- *
- * 分页（2026-10-28）：两个参数都是**可选**，不带就是原来的全量列表 ——
- * 导出 / 备份 / 重建索引都靠「不带参数 = 全都要」这条语义，别给默认值。
- * 解析失败（非数字 / 负数 / 0）一律当没传：宁可多回几条，也不要静默回空列表。
- */
-async function handleNotesList(ctx: RouteCtx): Promise<Response> {
-    const { url, api } = ctx;
-    const summary = url.searchParams.get("fields") === "list";
-    const limit = parsePositiveInt(url.searchParams.get("limit"));
-    const offset = parsePositiveInt(url.searchParams.get("offset"));
-    const notes = await api.listNotes({
-        summary,
-        ...(limit === null ? {} : { limit }),
-        ...(offset === null ? {} : { offset }),
-    });
-    return Response.json(notes);
-}
-
-/** `GET notes/count`：笔记条数 */
-async function handleNotesCount(ctx: RouteCtx): Promise<Response> {
-    return Response.json({ count: await ctx.api.countNotes() });
-}
-
-/** `GET notes/folders`：文件夹列表 */
-async function handleFolderList(ctx: RouteCtx): Promise<Response> {
-    return Response.json(await ctx.api.listFolders());
-}
-
-
-/** `POST notes/folders`：新建文件夹 */
 
 
 // ============================================================================
