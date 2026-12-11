@@ -12,6 +12,19 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-11 · v43.0.0（R-04：transfer 规划阶段独立）
+
+- `重构`：`src/API/methods/transfer.ts` **1467 → 754 行**；导入的规划阶段整体搬到
+  `transferPlan.ts`（742 行）：`ImportContext` / `NotePlanRow` / `planMerge`，以及
+  `GroupPlan` / `SitePlan` / `ORPHAN_GROUP_NAME` / `siteMatchKey`。
+- 规划与写入是干净的两段：`planMerge` 只读数据、预分配 id、构造 SQL；`writeGroups` /
+  `writeSites` / `writeConfigs` / `rebuildIndexes` 仍在主文件，共用 `ImportContext` 类型，
+  无循环依赖。
+- 对外符号从 transfer.ts re-export，`http.ts`、测试与备份链路的 import 路径不变。
+- 验证：transfer / backupVersionGate / importProgress / noteTransfer **36/36**；全量
+  **4468 pass + 1 skip**；typecheck / lint（25 警告）/ build / 预算 37/37 全绿。
+- 说明：`migration.migrationImpl`（约 1000 行）是最后一块未拆的巨型状态机。
+
 ## 2026-12-11 · v42.4.0（R-04：data.ts 收口）
 
 - `重构`：`worker/routes/data.ts` **1209 → 362 行**（本轮 548 → 362）；笔记分享 /
