@@ -12,7 +12,7 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
-## 2026-12-10 · v40.13.0（R-04：mock.ts 按领域拆分第二批 · notes 组织域）
+## 2026-12-11 · v40.13.0（R-04：mock.ts 按领域拆分第二批 · notes 组织域）
 
 - `重构`：`API/mock` **1542 → 1401 行**；新增 `src/API/mock/notesOrg.ts`（244 行），
   搬走 14 个方法：文件夹 4（list/create/update/deleteFolder）、标签 6（含 listNoteTags /
