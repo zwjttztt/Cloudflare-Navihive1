@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-11 · v42.3.0（R-04：分组/站点路由 handler 独立）
+
+- `重构`：`worker/routes/data.ts` **1209 → 548 行**（本轮 852 → 548）；分组/站点/排序的
+  15 个 handler 搬到 `dataSites.ts`（333 行）：分组 CRUD 5、站点 CRUD/密钥/批量删 7、
+  排序 2、站点增量同步 1。主文件只留 bootstrap、分组分享、笔记导入/搜索/列表与有序路由表。
+- handler 体与拆分前逐字一致；路由表的判据与顺序未动。
+- 验证：dataRoutes / noteRoutes / noteSql / writeGuardedRoutes **79/79**；全量
+  **4468 pass + 1 skip**；typecheck / lint（25 警告）/ build / 预算 37/37 全绿。
+- 说明：`data.ts` 的站点域已收口；剩余大块是 `transfer.planMerge` 与
+  `migration.migrationImpl`。
+
 ## 2026-12-11 · v42.2.0（R-04：笔记路由 handler 独立）
 
 - `重构`：`worker/routes/data.ts` **1209 → 852 行**；记事本资源线的 17 个 handler
