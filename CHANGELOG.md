@@ -12,6 +12,24 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-11 · v42.1.0（依赖：Actions 大版本 + mermaid 12.4.1）
+
+- `工程`：GitHub Actions 全部升到当前大版本（SHA 与 Dependabot PR 一致）：
+  - `actions/checkout` v4 → **v7.0.1**（10 处）
+  - `actions/setup-node` v4 → **v7.2.0**（7 处）
+  - `actions/download-artifact` v4 → **v8.0.2**
+  - `docker/build-push-action` v6 → **v7.4.0**
+  - `sigstore/cosign-installer` v3 → **v4.1.4**
+- `工程`：`mermaid` 12.1.0 → **12.4.1**。全量单测、构建、预算、冒烟、对比度均通过；
+  Mermaid 仍在懒块里，首屏 index 259.10 KB 不变。
+- `工程`：`vite` 8.4.1 **暂不升级**。实测 `@cloudflare/vite-plugin` 1.72.1 与 vite 8.4.1
+  的 rolldown 头不兼容（`Missing field optimizeModulePreloadRelativePaths`）；插件 2.0.3
+  虽支持 vite 8，但要求迁移到 `cloudflare.config.ts`（不再读 `wrangler.jsonc`），
+  会动到 Workers Builds / 部署链路。本轮先回退到 vite 8.3.4 + 插件 1.72.1，
+  等单独一轮做配置迁移后再升。
+- 验证：typecheck / lint（25 警告）/ build / 首屏预算 37/37 / 全量 **4468 pass + 1 skip** /
+  冒烟 / 对比度全绿；`npm audit` 0 漏洞。
+
 ## 2026-12-11 · v42.0.0（R-04 第三批：四个大文件各拆一刀）
 
 - `重构`：`utils/markdownToReact.tsx` **1145 → 965 行**，图片子系统独立：
