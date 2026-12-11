@@ -12,6 +12,20 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-11 · v42.2.0（R-04：笔记路由 handler 独立）
+
+- `重构`：`worker/routes/data.ts` **1209 → 852 行**；记事本资源线的 17 个 handler
+  （文件夹 3 / 标签 5 / 笔记 6 / 版本历史 3）搬到 `dataNotes.ts`（375 行）。
+  路由表仍留在主文件，顺序与判据一字未动；handler 体逐字搬运。
+- `assertOwnedSiteForNote`（笔记绑站点的归属校验）移到 `dataShared.ts`，
+  避免主文件与子域循环 import。
+- 守卫同步：`noteSql` 的 folder_id 白名单改读 `dataNotes.ts`；
+  `noteRoutes` 的写分支检查拆成「data.ts 读路由表 + dataNotes.ts 读 handler 体」，
+  archived 白名单改读新文件。
+- 验证：笔记路由相关 **513/513**；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿；首屏 index 259.10 KB 不变。
+- 说明：`data.ts` 仍含 bootstrap、分组/站点 handler 与路由表；下一步可继续拆站点域。
+
 ## 2026-12-11 · v42.1.1（R-04：迁移结构自检清单独立）
 
 - `重构`：`API/methods/migration.ts` **2025 → 1961 行**；把「必须存在哪些表 / 索引 / 列」

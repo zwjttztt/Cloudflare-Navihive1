@@ -327,8 +327,9 @@ test("阶段三收尾：notes/ 的文件夹/标签路由必须排在通用 notes
 
 test("阶段三收尾：notes 编辑接口认 folder_id（漏了就是静默丢字段）", () => {
     const notes = source;
+    // R-04 拆分后笔记编辑 handler 在 dataNotes.ts
     const route = readFileSync(
-        join(findProjectDir(), "worker", "routes", "data.ts"),
+        join(findProjectDir(), "worker", "routes", "dataNotes.ts"),
         "utf-8"
     );
     // 数据层：白名单 + 回读字段

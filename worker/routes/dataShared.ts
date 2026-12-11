@@ -61,3 +61,19 @@ export const writeGate = (ctx: RouteCtx): Promise<Response | null> => {
     } = ctx;
     return enforceWriteGuard(api, writeBucket(request, api.getCurrentUserId(), trustXFF, trustXRealIp));
 };
+
+/**
+ * 笔记绑定站点前，先确认这张卡片是自己的（#477）。
+ *
+ * 与 `POST /api/sites` 里「目标分组必须是自己的」是同一个洞：绑定关系存在
+ * 笔记那一侧（`notes.site_id`），如果这里不校验，任何人都能把自己的笔记挂到
+ * **别人的站点 id** 上。危害不只是脏数据 —— 那位用户在自己的卡片上会看到
+ * 一篇莫名其妙的笔记标题，点开还能读到正文，等于一个反向的信息泄露口。
+ *
+ * getSite 走 scopeSql，读不到（不存在 / 不是自己的）一律 400：
+ * 用 404 会把「这个 id 存在但不属于你」和「压根没有」区分开。
+ */
+export async function assertOwnedSiteForNote(api: RouteCtx["api"], siteId: number): Promise<void> {
+    const site = await api.getSite(siteId);
+    if (!site) throw ApiError.badRequest("目标站点不存在");
+}

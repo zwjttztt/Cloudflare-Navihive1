@@ -286,6 +286,11 @@ test("四个写分支都过限速闸（静态检查：漏了不会报错，只�
         join(findProjectDir(), "worker", "routes", "data.ts"),
         "utf-8"
     );
+    // R-04 拆分后 handler 体在 dataNotes.ts，路由表仍在 data.ts
+    const handlersSource = readFileSync(
+        join(findProjectDir(), "worker", "routes", "dataNotes.ts"),
+        "utf-8"
+    );
     /** [表里的判据, 它指向的 handler] */
     const writeBranches: Array<[string, string]> = [
         ['path === "notes" && method === "POST"', "handleNoteCreate"],
@@ -302,11 +307,11 @@ test("四个写分支都过限速闸（静态检查：漏了不会报错，只�
             runAt > at && runAt - at < 300,
             `写分支 ${branch} 没有指向 ${handler} —— 路由表的顺序/归属被改动了？`
         );
-        const fnAt = source.indexOf(`async function ${handler}(`);
+        const fnAt = handlersSource.indexOf(`async function ${handler}(`);
         assert.ok(fnAt >= 0, `没找到 handler：${handler}`);
         // handler 体到模块级函数的下一个 "\n}" 为止（这些 handler 都是顶层 async function）
-        const end = source.indexOf("\n}", fnAt);
-        const body = source.slice(fnAt, end < 0 ? source.length : end);
+        const end = handlersSource.indexOf("\n}", fnAt);
+        const body = handlersSource.slice(fnAt, end < 0 ? handlersSource.length : end);
         assert.ok(
             body.includes("writeGate("),
             `${handler} 里没有 writeGate( —— 写分支 ${branch} 的限速被绕过了`
@@ -332,7 +337,7 @@ test("阶段三：路由层 PUT 必须放行 archived（漏了就是静默丢弃
     // 实测踩过：notes 数据层认 archived、路由层白名单没认 →
     // PUT archived:true 返回 200 但回显 archived: 0，用户点归档没反应。
     const routes = readFileSync(
-        join(findProjectDir(), "worker", "routes", "data.ts"),
+        join(findProjectDir(), "worker", "routes", "dataNotes.ts"),
         "utf-8"
     );
     assert.ok(
