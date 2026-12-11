@@ -132,7 +132,7 @@ test("搬走的方法总数没有缩水", () => {
  * （pushRevision 由 updateNote 调用）。留着无害，但别再往里加新的。
  */
 const MOCK_ONLY_ALLOWED = new Set<string>([
-    "aiUnavailable", // TS private，只是编译期私有、运行时仍在原型上；Mock 内部的统一失败返回
+    // aiUnavailable 已收成 mock/system.ts 的闭包私有函数，不再挂原型；此处不留条目
     "claimIdempotency",
     "completeIdempotency",
     "purgeExpiredIdempotency",

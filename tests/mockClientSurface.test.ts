@@ -141,7 +141,7 @@ const CALL_ORDER = [
     "aiEmbed",
     "aiSearch",
     "aiTest",
-    "aiUnavailable",
+    // aiUnavailable 是 mock/system.ts 里的闭包私有函数（不再挂原型），故不列
     // ---- 附件 ----
     "uploadAttachment",
     "listAttachments",

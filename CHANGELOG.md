@@ -12,6 +12,32 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-11 · v41.0.0（R-04 收口：mock.ts 全量按领域拆完）
+
+- `重构`：`src/API/mock.ts` **1401 → 361 行（-74%）**，剩余 83 个方法一次性搬进 6 个域文件，
+  主文件只留「演示数据 + 装配 + 传输核心 + bootstrap」：
+  - `mock/notes.ts`（403 行，22 个）：笔记 CRUD / 分页 / 搜索 / 统计 / 导入、公开分享空态、分组分享内存 Map
+  - `mock/system.ts`（286 行，24 个）：配置读写、AI 空态、导出导入、WebDAV 与笔记备份空态
+  - `mock/sites.ts`（252 行，15 个）：分组 / 站点 CRUD、排序、增量同步；并导出 `withBoundNote` /
+    `releaseSiteBinding` 两个跨域纯函数
+  - `mock/auth.ts`（135 行，11 个）：登录 / 注册 / 邀请码 / 恢复公钥 / 改密等假后端返回值
+  - `mock/attachments.ts`（99 行，6 个）：附件元数据与占位图
+  - `mock/idempotency.ts`（89 行，5 个）：幂等状态机
+- 依赖全部注入（笔记/分组/配置数组、回收站号序列、父级校验、标签同步、版本快照、站点解绑、
+  setToken/clearToken/isLoggedIn 回调），子模块不反向 import `mock.ts`，没有值循环。
+- 幂等记录表仍由主文件持有并注入（模块级共享），没有偷偷改成「每实例一份」；
+  分组分享 Map 留在 notes 工厂闭包内，与原先 `private groupShares` 同语义。
+- `aiUnavailable` 从原型的 private 方法收成 `system.ts` 的闭包私有函数；`clientSurface` /
+  `mockClientSurface` 两处特批清单同步删条目 —— 对外表面少了一个本就不该暴露的方法。
+- 守卫同步：`apiMockParity` 的备份范围 / 分页 / 排序 / 指纹 / 时间格式路径改到
+  `mock/notes.ts` 与 `mock/system.ts`；`folderRuleParity` 继续盯主文件的 `validateMockParent`。
+- ⚠️ 混入仍在 `MockNavigationClient` 构造函数里；首屏 index **259.10 KB 与拆分前完全一致**
+  （274 KB 预算，37/37 通过），说明演示客户端在生产构建里仍被整份 tree-shake。
+- 验证：全量 **4468 pass + 1 skip**；typecheck / lint / build / 预算 / 冒烟 / a11y / 对比度 /
+  strict-idx（0 报错、豁免 0）/ check:api（185 端点）/ check:brand 全绿。
+- 说明：纯内部重构，无用户可见行为变更；`mockClientSurface` 仍逐个方法真实执行，
+  方法集合与返回值形状由运行时用例兜底。
+
 ## 2026-12-11 · v40.13.0（R-04：mock.ts 按领域拆分第二批 · notes 组织域）
 
 - `重构`：`API/mock` **1542 → 1401 行**；新增 `src/API/mock/notesOrg.ts`（244 行），

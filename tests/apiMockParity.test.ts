@@ -46,11 +46,12 @@ test("三处规则：两侧都 import 共享模块", () => {
             ["utils/clientErrorGroups", "groupClientErrors"],
         ],
         [
-            ["src/API/methods/notes/notesNote.ts", "src/API/mock.ts"],
+            // R-04 拆分后，笔记主体（分页/摘要/时间）搬到了 mock/notes.ts
+            ["src/API/methods/notes/notesNote.ts", "src/API/mock/notes.ts"],
             ["utils/noteLimits", "needsSummary"],
         ],
         [
-            ["src/API/methods/internals.ts", "src/API/mock.ts"],
+            ["src/API/methods/internals.ts", "src/API/mock/notes.ts"],
             ["utils/sqlTime", "sqlNow"],
         ],
     ];
@@ -65,18 +66,21 @@ test("三处规则：两侧都 import 共享模块", () => {
 
 test("不再有内联手写的时间格式 / 硬编码的版本上限 / 自写的错误归并", () => {
     const mock = read("src/API/mock.ts");
-    // R-04 后版本历史方法体在 notesOrg.ts，守卫必须跟着搬，不能只盯主文件
+    // R-04 后版本历史方法体在 notesOrg.ts、笔记主体在 notes.ts，守卫必须跟着搬
     const notesOrg = read("src/API/mock/notesOrg.ts");
+    const mockNotes = read("src/API/mock/notes.ts");
     const notes = read("src/API/methods/notes.ts");
     // 反向验证：正则本身要能抓到旧写法（否则守卫是假的）
     assert.equal(/slice\(0, 19\)\.replace/.test("new Date().toISOString().slice(0, 19).replace"), true);
     assert.equal(/length > 200/.test("(x).length > 200"), true);
 
-    assert.equal(/slice\(0, 19\)\.replace/.test(mock), false, "mock 里不该再手写时间格式");
-    assert.equal(/mine\.length - 60/.test(mock), false, "mock 里不该再硬编码版本上限 60");
-    assert.equal(/length > 200/.test(mock), false, "mock 里不该再自己比 200");
+    assert.equal(/slice\(0, 19\)\.replace/.test(mock), false, "mock 主文件里不该再手写时间格式");
+    assert.equal(/mine\.length - 60/.test(mock), false, "mock 主文件里不该再硬编码版本上限 60");
+    assert.equal(/length > 200/.test(mock), false, "mock 主文件里不该再自己比 200");
     assert.match(notesOrg, /REVISION_KEEP_PER_NOTE/, "notesOrg.ts 必须用共享版本上限常量");
     assert.equal(/mine\.length - 60/.test(notesOrg), false, "notesOrg.ts 里不该再硬编码版本上限 60");
+    assert.equal(/slice\(0, 19\)\.replace/.test(mockNotes), false, "mock/notes.ts 里不该再手写时间格式");
+    assert.equal(/length > 200/.test(mockNotes), false, "mock/notes.ts 里不该再自己比 200");
     assert.equal(/slice\(0, 19\)\.replace/.test(notes), false, "notes 里不该再手写时间格式");
 });
 
@@ -175,8 +179,9 @@ test("备份范围：mock 的导出导入与真实链路共用 backupScope", () 
     // 2026-10-24 之前 mock 的 exportData 是 {...mockConfigs} 全量吐、importData
     // 全量收 —— 演示模式下「敏感键不进备份」这条规则形同虚设，备份范围的改动
     // （AI 整组进备份、webdav 不进）在演示模式验证不到。现在两侧共用同一判定。
-    const mock = read("src/API/mock.ts");
-    assert.match(mock, /pickExportConfigs\(mockConfigs/, "mock 导出必须走 pickExportConfigs");
+    // R-04 拆分后导出/导入搬到 mock/system.ts（状态以 configs 注入）
+    const mock = read("src/API/mock/system.ts");
+    assert.match(mock, /pickExportConfigs\(configs/, "mock 导出必须走 pickExportConfigs");
     assert.match(mock, /pickImportConfigEntries\(/, "mock 导入必须走 pickImportConfigEntries");
     // 真实链路两侧也都在用同一份（防将来某边又抄一份自己的）
     const scope = read("src/utils/backupScope.ts");
@@ -188,10 +193,11 @@ test("备份范围：mock 的导出导入与真实链路共用 backupScope", () 
 
 test("分页规则只有一份：mock 与真机都 import NOTE_LIST_MAX_LIMIT，不许各写一个数", () => {
     const real = read("src/API/methods/notes/notesNote.ts");
-    const mock = read("src/API/mock.ts");
+    // R-04 拆分后分页逻辑在 mock/notes.ts
+    const mock = read("src/API/mock/notes.ts");
     for (const [file, src] of [
         ["methods/notes/notesNote.ts", real],
-        ["mock.ts", mock],
+        ["mock/notes.ts", mock],
     ] as const) {
         assert.match(src, /NOTE_LIST_MAX_LIMIT/, `${file} 要用共享的每页上限常量`);
         assert.match(src, /noteLimits/, `${file} 要从 utils/noteLimits 引，别自己写 500`);
@@ -207,17 +213,17 @@ test("列表排序的 id 兜底列：mock 与真机必须一致（分页靠它�
     // mock 原先只到 order_num —— 同 order_num 的两条在两边可能排出不同顺序，
     // 分页一旦顺序不确定就会重复/漏条目，而本地演示看不出来。
     const real = read("src/API/methods/notes/notesNote.ts");
-    const mock = read("src/API/mock.ts");
+    const mock = read("src/API/mock/notes.ts");
     assert.match(real, /ORDER BY pinned DESC, order_num, id/, "真机排序要保持 id 兜底（覆盖索引也照这个建的）");
     assert.match(mock, /\(a\.id \?\? 0\) - \(b\.id \?\? 0\)/, "mock 排序也要有 id 兜底");
 });
 
 test("轮询指纹只有一份实现：mock 与真机都调 notesSnapshotFingerprint", () => {
     const real = read("src/API/methods/notes/notesBackup.ts");
-    const mock = read("src/API/mock.ts");
+    const mock = read("src/API/mock/notes.ts");
     for (const [file, src] of [
         ["methods/notes/notesBackup.ts", real],
-        ["mock.ts", mock],
+        ["mock/notes.ts", mock],
     ] as const) {
         assert.match(src, /notesSnapshotFingerprint/, `${file} 必须用共享的指纹实现`);
     }
