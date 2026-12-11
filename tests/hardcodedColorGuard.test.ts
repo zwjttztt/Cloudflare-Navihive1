@@ -130,8 +130,12 @@ const EXEMPT: Record<string, { reason: string; cap: number }> = {
         // 全部抽成 index.css 的 --callout-* / --md-highlight-* 语义 token，引用走
         // `var(--x, 原值)`；守卫的 VAR_WITH_FALLBACK 会整体剔除带 fallback 的引用，
         // 所以裸字面量从 16 降到 3 —— 剩的是图片加载失败占位框与脚注分隔线的 alpha 分档。
-        reason: "Markdown 渲染器残留的极少裸色（图片占位框 / 脚注分隔线 alpha 分档）；callout 与高亮已改走 --callout-* / --md-highlight-* 语义 token",
-        cap: 3,
+        reason: "Markdown 渲染器残留的极少裸色（脚注分隔线 alpha 分档）；callout 与高亮已改走 --callout-* / --md-highlight-* 语义 token。R-04 把图片占位框搬到 markdownImages.tsx 后 cap 从 3 降到 1",
+        cap: 1,
+    },
+    "src/utils/markdownImages.tsx": {
+        reason: "图片加载失败的虚线占位（边框/文字两档灰）：三态 UI 的降级样式，在「图没了 / 没权限 / 断网」时要能直接看出来；与主题 token 无关",
+        cap: 2,
     },
     "src/components/BackgroundLayers.tsx": {
         reason: "装饰性极光渐变：两组多段 radial-gradient 是一次性调出来的美术值，没有语义可抽",

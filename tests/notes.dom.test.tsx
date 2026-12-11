@@ -5711,7 +5711,8 @@ test("附件上传必须单独放开 body 额度（通用 256KB 会把普通截�
 });
 
 test("预览图片：直连失败时要带凭据再取一次，并把失败原因写出来", () => {
-    const src = readSrcFile("utils", "markdownToReact.tsx");
+    // R-04 拆分后图片组件在 markdownImages.tsx（缓存辅助在 markdownImageCache.ts）
+    const src = readSrcFile("utils", "markdownImages.tsx");
     assert.ok(/function NoteImage/.test(src), "要有独立的 NoteImage 组件");
     assert.ok(
         /credentials: *"same-origin"/.test(src),
@@ -5766,9 +5767,10 @@ test("编辑区渲染块：高度一变就要通知 CodeMirror 重测（图片�
 // 缓存里还要记下自然尺寸，重挂时带上 width/height 让浏览器预留正确高度，
 // 0 → 300px 的塌缩撑开消失，抖动幅度也就没了。
 test("预览图片：结论与尺寸要进模块级缓存（重挂不再重复请求、不再从 0 高度开始）", () => {
-    const src = readSrcFile("utils", "markdownToReact.tsx");
-    assert.ok(/const imageCache = new Map</.test(src), "要有模块级的图片结果缓存");
-    assert.ok(/rememberImage/.test(src), "加载结论要写回缓存（含 LRU 淘汰）");
+    const src = readSrcFile("utils", "markdownImages.tsx");
+    const cache = readSrcFile("utils", "markdownImageCache.ts");
+    assert.ok(/const imageCache = new Map</.test(cache), "要有模块级的图片结果缓存");
+    assert.ok(/rememberImage/.test(cache), "加载结论要写回缓存（含 LRU 淘汰）");
     // 尺寸要真的用到 <img> 上，否则浏览器预留不出高度
     assert.ok(/width=\{size\?\.width\}/.test(src), "缓存里的宽要带到 <img> 上");
     assert.ok(/height=\{size\?\.height\}/.test(src), "缓存里的高要带到 <img> 上");

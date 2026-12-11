@@ -56,7 +56,8 @@ test("按类型选插入形态：文本插下载链接，图片仍插 markdown �
 });
 
 test("后端放行分支：图片嗅探不过时试文本嗅探，两者都不过才拒", () => {
-    const src = readSrc("worker/routes/data.ts");
+    // R-04 拆分后上传/下载 handler 在 dataAttachments.ts
+    const src = readSrc("worker/routes/dataAttachments.ts");
     assert.match(src, /sniffTextMime\(bytes\)/, "上传路由要试文本嗅探");
     assert.match(src, /textExtension\(textMime\)/, "文本类要过扩展名白名单");
     assert.match(
@@ -67,7 +68,7 @@ test("后端放行分支：图片嗅探不过时试文本嗅探，两者都不�
 });
 
 test("下载端点：文本附件补 charset=utf-8（否则中文乱码）", () => {
-    const src = readSrc("worker/routes/data.ts");
+    const src = readSrc("worker/routes/dataAttachments.ts");
     assert.match(
         src,
         /found\.mime\.startsWith\("text\/"\)[\s\S]{0,120}charset=utf-8/,

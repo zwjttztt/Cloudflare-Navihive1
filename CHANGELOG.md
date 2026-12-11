@@ -12,6 +12,34 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-11 · v42.0.0（R-04 第三批：四个大文件各拆一刀）
+
+- `重构`：`utils/markdownToReact.tsx` **1145 → 965 行**，图片子系统独立：
+  - `markdownImages.tsx`（118 行，只有 NoteImage 组件）
+  - `markdownImageCache.ts`（85 行，纯 TS：LRU 缓存 / 尺寸预注入 / 测试清空）
+  - `resetImageCacheForTests` / `seedAttachmentDimensions` 仍从 markdownToReact re-export，
+    调用方与测试不用改路径；组件文件只导出组件，lint 警告净减 1。
+- `重构`：`API/methods/transfer.ts` **1728 → 1467 行**，备份版本闸门独立成
+  `transferVersion.ts`（295 行）：EXPORT_VERSION / 版本段比较 / 新版本拒绝 / 兼容归一化。
+  纯函数不碰 D1，`http.ts` 与测试的 import 路径靠 re-export 保持不变。
+- `重构`：`API/methods/migration.ts` **2179 → 2025 行**，拆出两块：
+  `migrationLog.ts`（101 行：日志环形缓冲 + 错误压缩）与 `migrationCopy.ts`
+  （83 行：`> [!COPY]` 一次性清洗）。`MigrationIncompleteError` 仍留主文件。
+- `重构`：`worker/routes/data.ts` **1662 → 1209 行**，附件路由独立成
+  `dataAttachments.ts`（425 行：上传 / 取图 / 改名 / 改内容 / 删除 / 清理），
+  写闸门与账号工具独立成 `dataShared.ts`（63 行）；主文件保留 bootstrap 与有序路由表，
+  表里 handler 的引用与顺序一字未动。
+- 守卫同步（都是「方法搬家，守卫跟着搬」）：
+  `copyBlockRemoved` 的清洗函数路径 + COPY 白名单、`hardcodedColorGuard`
+  （markdownImages cap 2、markdownToReact cap 3 → 1）、`notes.dom` 的图片静态断言、
+  `textAttachmentGuard` 的上传/下载路径、`writeGuardedRoutes` 的 dataShared 路径。
+- 验证：全量 **4468 pass + 1 skip**；typecheck / lint（25 警告，比上版少 1）/
+  build / 首屏预算 37/37（index **259.10 KB 不变**）/ 冒烟 / a11y / 对比度 /
+  strict-idx（0 报错、豁免 0）/ check:api（185 端点）/ check:brand 全绿。
+- 说明：纯内部重构，无用户可见行为变更。四个文件里剩余的巨型状态机
+  （transfer 的 planMerge、migration 的 migrationImpl、data 的笔记/站点 handler）
+  仍是下一步可继续拆的落点。
+
 ## 2026-12-11 · v41.0.0（R-04 收口：mock.ts 全量按领域拆完）
 
 - `重构`：`src/API/mock.ts` **1401 → 361 行（-74%）**，剩余 83 个方法一次性搬进 6 个域文件，

@@ -209,7 +209,8 @@ test("写闸门必须拿到 trustXFF（否则反代后面所有人共用一个�
     // writeBucket(request, uid, trustXFF) 的第三参默认 false。
     // 自托管部署（VPS + 反代）下不传它 → 所有用户都落进 `unknown` 桶 →
     // 一个人刷满额度，全站被 429。这是最难发现的误伤，必须钉死。
-    for (const file of ["account.ts", "ops.ts", "data.ts"]) {
+    // R-04 拆分后 data 的写闸门在 dataShared.ts（data.ts 只剩路由表与业务 handler）
+    for (const file of ["account.ts", "ops.ts", "dataShared.ts"]) {
         const src = stripComments(readFileSync(path.join(ROUTES_DIR, file), "utf8"));
         const buckets = writeBucketCalls(src);
         assert.ok(buckets.length > 0, `${file} 里没找到 writeBucket 调用`);

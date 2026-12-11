@@ -87,7 +87,9 @@ const FORBIDDEN: readonly string[] = [
  * 这是全仓唯一合法的地方，其余任何文件出现 `COPY` 都算把语法加回来了。
  */
 const ALLOWED_IN: Readonly<Record<string, readonly string[]>> = {
-    COPY: ["API/methods/migration.ts"],
+    // R-04 拆分后清洗函数在 migrationCopy.ts —— 它必须认得这个标记才能删掉它，
+    // 属于「移除能力」而不是「重新引入能力」；渲染/编辑器侧仍然一处都不许有。
+    COPY: ["API/methods/migration.ts", "API/methods/migrationCopy.ts"],
 };
 
 test("复制能力已彻底移除：src/ 源码里不许再出现任何复制块标识符", () => {
@@ -159,10 +161,12 @@ test("历史数据靠迁移收尾：MIGRATION_STEPS 里必须有 notes-copy-call
         true,
         "migrateStripCopyCalloutMarkers 实现不见了"
     );
-    // 纯函数必须是导出的、签名就是 (string) => string —— 迁移与测试共用同一份口径
+    // 纯函数必须是导出的、签名就是 (string) => string —— 迁移与测试共用同一份口径。
+    // R-04 拆分后函数本体在 migrationCopy.ts，守卫跟着读新文件。
+    const migrationCopy = srcCode("API", "methods", "migrationCopy.ts");
     assert.equal(
         /export function stripCopyCalloutMarkers\s*\(\s*content:\s*string\s*\)\s*:\s*string/.test(
-            migration
+            migrationCopy
         ),
         true,
         "stripCopyCalloutMarkers 必须是导出的 (content: string) => string"

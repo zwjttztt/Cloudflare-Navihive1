@@ -31,6 +31,45 @@ import {
 } from "../../../worker/loginGuard";
 import { logger } from "../../../shared/logger";
 import { migrationFailedEvent } from "../../../shared/failureEvents";
+// R-04 拆分：迁移日志与 COPY 清洗各一个文件；这里按需 import 供实现使用，
+// 并把对外符号 re-export，测试与其它调用方的 import 路径不变。
+import {
+    appendMigrationLog,
+    describeMigrationError,
+    isAlreadyExistsError,
+    type MigrationLogEntry,
+} from "./migrationLog";
+import { stripCopyCalloutMarkers } from "./migrationCopy";
+export {
+    MIGRATION_LOG_KEY,
+    MIGRATION_LOG_KEEP,
+    MIGRATION_LOG_ERROR_MAX,
+    type MigrationLogEntry,
+} from "./migrationLog";
+export { stripCopyCalloutMarkers } from "./migrationCopy";
+
+/**
+ * 迁移没跑完时抛的错误（D3）。
+ *
+ * 为什么要有类型而不是裸 Error：调用方（migrate / withSchemaRetry / 未来的健康检查）
+ * 需要能分辨「结构没补齐」与「其它异常」。**它只表示「结构可能不完整」，
+ * 不表示请求必须被拦下** —— 收尾会把 `dbReady` 置 false，仍不改变任何路由的放行语义。
+ *
+ * ⚠️ 2026-11-04（R07）：「dbReady=false」**不再等于 fail-open**。它只让
+ * accounts.ts 的 getAccountSessionState 在「错误明确是缺表 / 缺列」时补跑一次迁移
+ * 再重试；其余情况一律 unavailable（鉴权回 503）。原来的「false 就放行」是那条
+ * 永久生效的豁免，等于把停用 / 清除账号的校验关掉了。
+ */
+export class MigrationIncompleteError extends Error {
+    /** 本次没跑成功的步骤 id */
+    readonly failed: readonly string[];
+
+    constructor(failed: readonly string[]) {
+        super(`迁移步骤未全部完成: ${failed.join(", ")}`);
+        this.name = "MigrationIncompleteError";
+        this.failed = [...failed];
+    }
+}
 
 /**
  * 表结构版本号，**只进不退**。
@@ -132,121 +171,6 @@ export const SCHEMA_VERSION_KEY = "schema.version";
 export const SCHEMA_MIN_READER_KEY = "schema.minReader";
 /** 「已执行过的迁移步骤」集合存在 configs 里的键名（值是 JSON 字符串数组） */
 export const MIGRATION_STEPS_KEY = "schema.steps";
-/**
- * 迁移运行日志存在 configs 里的键名（D3，值是 JSON 数组，最近 50 条环形）。
- *
- * 为什么不新建表：`schema.version` / `schema.steps` 已经在做「跑到哪了」的记账，
- * 缺的只是「这一步花了多久、为什么没过」。新建表反而会引出「快路径会不会把它跳过去」
- * 这个新风险（本文件里那几段注释反复记的就是这类坑）。
- *
- * ⚠️ 只记**步骤 id / 成败 / 起止时刻 / 耗时 / 一句原因**：不记堆栈、不记绑定值 ——
- * 这条记录会跟着 configs 一起进备份文件，安全模块的失败细节不该往外走。
- */
-export const MIGRATION_LOG_KEY = "schema.log";
-/** 日志环形缓冲保留多少条（够看最近几轮冷启动就够，configs 单值不该无限增长） */
-export const MIGRATION_LOG_KEEP = 50;
-/** 每条失败原因的最大长度：一句可读的原因，不要整段噪声 */
-export const MIGRATION_LOG_ERROR_MAX = 200;
-
-/** 一条迁移运行记录 */
-export interface MigrationLogEntry {
-    /** 稳定步骤 id（与 MIGRATION_STEPS 里的 id 一致） */
-    step: string;
-    /** 这一步成功了吗 */
-    ok: boolean;
-    /** 开始时刻（毫秒时间戳） */
-    at: number;
-    /** 耗时（毫秒），成功的步骤也是有用的信号 */
-    ms: number;
-    /** 失败原因（截断到 200 字符，不含堆栈与绑定值） */
-    err?: string;
-}
-
-/**
- * 迁移没跑完时抛的错误（D3）。
- *
- * 为什么要有类型而不是裸 Error：调用方（migrate / withSchemaRetry / 未来的健康检查）
- * 需要能分辨「结构没补齐」与「其它异常」。**它只表示「结构可能不完整」，
- * 不表示请求必须被拦下** —— 收尾会把 `dbReady` 置 false，仍不改变任何路由的放行语义。
- *
- * ⚠️ 2026-11-04（R07）：「dbReady=false」**不再等于 fail-open**。它只让
- * accounts.ts 的 getAccountSessionState 在「错误明确是缺表 / 缺列」时补跑一次迁移
- * 再重试；其余情况一律 unavailable（鉴权回 503）。原来的「false 就放行」是那条
- * 永久生效的豁免，等于把停用 / 清除账号的校验关掉了。
- */
-export class MigrationIncompleteError extends Error {
-    /** 本次没跑成功的步骤 id */
-    readonly failed: readonly string[];
-
-    constructor(failed: readonly string[]) {
-        super(`迁移步骤未全部完成: ${failed.join(", ")}`);
-        this.name = "MigrationIncompleteError";
-        this.failed = [...failed];
-    }
-}
-
-/**
- * 把异常压成一句可读的原因：**不含堆栈、不含绑定值**。
- * 日志会落进 configs（跟着备份走），所以只留「哪一步、为什么」。
- */
-function describeMigrationError(error: unknown): string {
-    const message = error instanceof Error ? error.message : String(error);
-    return message.replace(/\s+/g, " ").trim().slice(0, MIGRATION_LOG_ERROR_MAX);
-}
-
-/**
- * 幂等 DDL 的「已经存在」类错误：只有这一种可以安全忽略。
- * 其它错误（磁盘满、只读库、语法错、列类型冲突）必须往上抛，
- * 否则 runMigrations 会把「没建成」当成「跑成功了」。
- */
-function isAlreadyExistsError(error: unknown): boolean {
-    const message = error instanceof Error ? error.message : String(error);
-    return /already exists|duplicate column name/i.test(message);
-}
-
-/** 读迁移日志；读不到 / JSON 坏了 / 形状不对一律当空数组（日志坏了不该影响迁移） */
-async function readMigrationLog(api: NavigationAPI): Promise<MigrationLogEntry[]> {
-    try {
-        const row = await api.db
-            .prepare("SELECT value FROM configs WHERE key = ?")
-            .bind(MIGRATION_LOG_KEY)
-            .first<{ value: string }>();
-        if (typeof row?.value !== "string" || !row.value) return [];
-        const parsed: unknown = JSON.parse(row.value);
-        if (!Array.isArray(parsed)) return [];
-        return parsed.filter((entry): entry is MigrationLogEntry => {
-            if (!entry || typeof entry !== "object") return false;
-            const candidate = entry as Partial<MigrationLogEntry>;
-            return typeof candidate.step === "string" && typeof candidate.ok === "boolean";
-        });
-    } catch {
-        return [];
-    }
-}
-
-/**
- * 追加一段迁移日志。
- *
- * ⚠️ **写失败只 warn，绝不让迁移因此失败**：日志是诊断用的，不能变成新的故障点
- * （这一步跑在「结构已尽力补齐」之后，此时再抛错等于把一次成功迁移判成失败）。
- */
-async function appendMigrationLog(api: NavigationAPI, entries: MigrationLogEntry[]): Promise<void> {
-    if (entries.length === 0) return;
-    try {
-        const existing = await readMigrationLog(api);
-        const merged = [...existing, ...entries].slice(-MIGRATION_LOG_KEEP);
-        await api.db
-            .prepare(
-                `INSERT INTO configs (key, value, updated_at)
-                 VALUES (?, ?, CURRENT_TIMESTAMP)
-                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`
-            )
-            .bind(MIGRATION_LOG_KEY, JSON.stringify(merged))
-            .run();
-    } catch (error) {
-        logger.warn("写入迁移日志失败（不影响迁移结果）:", { err: error, component: "migration" });
-    }
-}
 
 /** 首次建 owner 这把锁的存活时间：正常 bootstrap 几毫秒就完事，30 秒足够兜住崩掉的进程 */
 export const OWNER_BOOTSTRAP_LOCK_TTL_MS = 30_000;
@@ -807,84 +731,6 @@ export interface MigrationApi {
     withSchemaRetry<T>(run: () => Promise<T>): Promise<T>;
 }
 
-/**
- * 一条「整行都是标记」的 COPY 标记行：可以有任意层引用前缀（`> `、`> > `）、
- * 前后可以有空格或制表符，但标记之后**不许有别的字符**。
- */
-const COPY_MARKER_LINE = /^[ \t]*(?:>[ \t]*)+\[!COPY\][ \t]*$/i;
-/**
- * 「行首是标记、后面还跟着正文」的形态（手写出来的那种：`> [!COPY] 见下`）。
- * 捕获组 1 是引用前缀（含它后面的空格），留给替换时保留。
- */
-const COPY_MARKER_PREFIX = /^([ \t]*(?:>[ \t]*)+)\[!COPY\][ \t]*/i;
-/** 代码围栏的开合行（``` 或 ~~~，允许挂在引用里） */
-const FENCE_LINE = /^[ \t]*(?:>[ \t]*)*(?:`{3,}|~{3,})/;
-
-/**
- * 把笔记正文里残留的 `> [!COPY]` 标记行删掉，**其余字节一律不动**。
- *
- * 背景：复制块（`> [!COPY]`）在 v31 下线了能力、v30→ 这一版连语法一起删了
- * （`CALLOUT_TYPES` 里已经没有 `COPY`）。于是历史笔记里那行源码不再是「被摘掉的
- * 标记」，而是会**原样显示**成 `[!COPY]` 文本。这个函数就是那条一次性洗数据的
- * 实现，也是唯一的口径来源（迁移步骤 `notes-copy-callout-marker` 只负责搬）。
- *
- * 规则（边界都是刻意钉死的）：
- *  1. **只有「整行就是标记」才整行删掉** —— 包含它自己的换行符，
- *     所以删完不会留下空行。首行、末行（末尾没有换行符）、CRLF 都吃得住。
- *  2. 行首是标记、后面还有正文（`> [!COPY] 见下` 这种手写形态）时，
- *     **只删标记本身**、把引用前缀原样留下（`> 见下`）——
- *     整行删掉会把正文一起吃掉，那是数据丢失，不是清理。
- *  3. **行中间的 `[!COPY]` 一个字都不许动**：`这写法来自 [!COPY] 语法` 是一句
- *     正常的话，它在行中没有引用前缀，不会被任何一条规则命中。
- *  4. **代码围栏里的内容不动**：用户可能正在笔记里写一段「COPY 块长这样」的
- *     示例代码，把示例删掉同样是数据丢失。
- *  5. 大小写不敏感、多余空格 / 制表符都认（`  >   [!copy]  ` 也算）。
- *  6. **幂等**：结果里不再有可命中的标记行，跑第二遍一个字节都不变
- *     （迁移步骤重试、或者用户在别的设备上又跑一遍，都必须安全）。
- *
- * 不做的事：不碰 `[!NOTE]` 等其他 callout、不重排空行、不 trim 正文、
- * 不统一换行符（CRLF 原样保留）。洗完之后 `stripCopyCalloutMarkers(x) === x`
- * 是对「其余字节不动」最直接的证据。
- */
-export function stripCopyCalloutMarkers(content: string): string {
-    // 快路径：整篇连一个标记都没有（绝大多数笔记）时原样返回，
-    // 连切行都不做 —— 这是「其余字节不动」最彻底的保证。
-    if (!/\[!copy\]/i.test(content)) return content;
-
-    const lines = content.split("\n");
-    const kept: string[] = [];
-    let inFence = false;
-    for (const raw of lines) {
-        // ⚠️ CRLF 的 `\r` 属于**这一行的行尾**，不参与匹配；留着它才不会把
-        // 一篇 CRLF 笔记洗成混合换行。整行被删时 `\r` 跟着这一行走（连带它的 `\n`）。
-        const hasCr = raw.endsWith("\r");
-        const line = hasCr ? raw.slice(0, -1) : raw;
-
-        if (FENCE_LINE.test(line)) {
-            // 围栏行本身不进任何删除分支（它不可能是标记行），只翻转状态
-            inFence = !inFence;
-            kept.push(raw);
-            continue;
-        }
-        if (inFence) {
-            kept.push(raw);
-            continue;
-        }
-        if (COPY_MARKER_LINE.test(line)) {
-            // 整行都是标记：丢掉这一项 = 连它后面的 `\n` 一起丢掉（join 时不留空行）
-            continue;
-        }
-        const prefixed = COPY_MARKER_PREFIX.exec(line);
-        if (prefixed) {
-            // 只摘标记，正文与引用前缀原样留下
-            const rest = line.slice(prefixed[0].length);
-            kept.push(`${prefixed[1]}${rest}${hasCr ? "\r" : ""}`);
-            continue;
-        }
-        kept.push(raw);
-    }
-    return kept.join("\n");
-}
 
 /**
  * 把十把锁的旧 JSON 存量搬进 `rate_limit_bucket`（一桶一行，schema 29）。
