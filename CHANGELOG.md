@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-11 · v42.1.1（R-04：迁移结构自检清单独立）
+
+- `重构`：`API/methods/migration.ts` **2025 → 1961 行**；把「必须存在哪些表 / 索引 / 列」
+  与从 CREATE 语句抽名字的纯函数搬到 `migrationSchema.ts`（80 行）。
+  `SchemaVerification` 仍从 migration.ts re-export，测试与调用方 import 路径不变。
+- 说明：`MIGRATION_STEPS`、`migrationImpl` 与 `transfer.planMerge` 仍留在主文件 ——
+  它们依赖跨文件的迁移函数网，需要依赖注入式拆分，不能在收尾批次硬切。
+- 验证：迁移相关 60/60；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿。
+
 ## 2026-12-11 · v42.1.0（依赖：Actions 大版本 + mermaid 12.4.1）
 
 - `工程`：GitHub Actions 全部升到当前大版本（SHA 与 Dependabot PR 一致）：
