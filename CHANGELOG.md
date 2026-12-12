@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.4.1（R-12：源码守卫聚合助手）
+
+- `测试治理`：抽出通用 `tests/helpers/source.ts`（`projectDir` / `readSrcFile` /
+  `stripComments`），新增 `tests/helpers/migrationSource.ts`：按「migration.ts +
+  `migration*.ts`」聚合，目录动态扫描。
+- `noteSql` / `schemaMigration` 改用聚合源，R-04 拆分后文件搬动不再需要逐个守卫改路径。
+- 这是 R-12 第一批；其余 54 个直接 `findProjectDir` 的测试按批次迁，不盲改。
+- 验证：noteSql / schemaMigration / migration / copyBlockRemoved **78/78**；全量
+  **4468 pass + 1 skip**；typecheck / lint（25 警告）/ build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.4.0（R-04：剩余 migrateXxx 一次拆完）
 
 - `重构`：`API/methods/migration.ts` **1376 → 796 行**；剩余 10 个 `migrateXxx` 与

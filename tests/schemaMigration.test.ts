@@ -13,6 +13,7 @@ import test from "node:test";
 import { resetMigrationCacheForTests } from "../src/API/http";
 import { NavigationAPI } from "../src/API/navigationApi";
 import { SCHEMA_VERSION } from "../src/API/methods/migration";
+import { migrationSource } from "./helpers/migrationSource";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -352,10 +353,8 @@ test("migrateNoteColumns 里不能有「archived 已存在就 return」这种提
     // 静态守卫：两列必须**各判各的**。一旦有人图省事写回 early-return，
     // 下面那条「notes.folder_id 会被补出来」在全新库上依然会绿（全新库建表语句里
     // 本来就有 folder_id），只有线上那种「老表 + 新代码」才会炸 —— 纯靠运行测不出来。
-    const source = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migrationTableSteps.ts"),
-        "utf-8"
-    );
+    // R-12：聚合 migration*.ts，文件再拆也不用改守卫路径
+    const source = migrationSource();
     const body = /migrateNoteColumns: async function[\s\S]*?\n\},/.exec(source)?.[0] ?? "";
     assert.ok(body, "没找到 migrateNoteColumns 的实现，测试本身该更新");
     assert.ok(

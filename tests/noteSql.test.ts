@@ -17,6 +17,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { notesImpl } from "../src/API/methods/notes";
+import { migrationSource } from "./helpers/migrationSource";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -200,17 +201,10 @@ test("阶段三：建表语句里有 archived，且老库有 ALTER 补列（否�
         /CREATE TABLE IF NOT EXISTS notes \([\s\S]*?archived INTEGER NOT NULL DEFAULT 0/.test(internals),
         "新库建表要带 archived"
     );
-    const migration = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migration.ts"),
-        "utf-8"
-    );
-    // R-04 拆分后补列实现位于 migrationTableSteps.ts
-    const steps = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migrationTableSteps.ts"),
-        "utf-8"
-    );
+    // R-12：聚合 migration*.ts，文件再拆也不用改守卫路径
+    const migration = migrationSource();
     assert.ok(
-        /ALTER TABLE notes ADD COLUMN archived INTEGER NOT NULL DEFAULT 0/.test(steps),
+        /ALTER TABLE notes ADD COLUMN archived INTEGER NOT NULL DEFAULT 0/.test(migration),
         "老库必须靠 ALTER 补列：CREATE TABLE IF NOT EXISTS 对已存在的表不补字段"
     );
     // 📌 写成「版本 >= 5」而不是死钉 `"5"`：
