@@ -12,6 +12,15 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.1.1（R-04：verifySchema 独立）
+
+- `重构`：`API/methods/migration.ts` **1876 → 1788 行**；`verifySchema` 独立成
+  `migrationVerify.ts`（86 行）的 `migrationVerifyMethods`，spread 回 `migrationImpl`。
+- 自检仍只读 `sqlite_master` / `pragma_table_info`，不写版本号；缺表/缺列进 `problems`、
+  缺索引进 `warnings` 的两级判据未变。
+- 验证：迁移相关 **70/70**；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.1.0（R-04：migrationImpl partial 化第一块）
 
 - `重构`：`API/methods/migration.ts` **1969 → 1876 行**；版本记账方法独立成
