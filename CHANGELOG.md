@@ -12,6 +12,13 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.4.4（R-12：第四批封装守卫迁移）
+
+- `lazyPrefetch` / `notesBatch10` 的本地 `readSrc` / `readSrcFile` 封装改走
+  `tests/helpers/source.ts`，删掉各自的 `findProjectDir` 与 fs/path/url 导入。
+- 验证：两个守卫 **37/37**；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.4.3（R-12：第三批单点守卫迁移）
 
 - `markdownCallout` / `prodSmokeGuard` / `securityHeaders` 三个单点源码守卫改用

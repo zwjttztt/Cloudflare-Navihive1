@@ -5,8 +5,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
+import { readSrcFile as readRepoFile } from "./helpers/source";
 import { notesSource as notesSourceAll } from "./helpers/notesSource";
 import {
     noteSharePath,
@@ -14,7 +14,6 @@ import {
     PUBLIC_NOTE_PATH_RE,
     PUBLIC_GROUP_PATH_RE,
 } from "../shared/spaRoutes";
-import { fileURLToPath } from "node:url";
 
 /** 剥掉注释，避免扫到「为什么不用 X」这类说明文字（否则守卫永远红） */
 function stripComments(source: string): string {
@@ -29,21 +28,8 @@ function stripComments(source: string): string {
         .join("\n");
 }
 
-/** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
-function findProjectDir(): string {
-    for (let dir = dirname(fileURLToPath(import.meta.url)), i = 0; i < 6; i++) {
-        try {
-            readFileSync(resolve(dir, "package.json"), "utf-8");
-            return dir;
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
-
 const readSrcFile = (...parts: string[]) =>
-    stripComments(readFileSync(join(findProjectDir(), "src", ...parts), "utf-8"));
+    stripComments(readRepoFile(join("src", ...parts)));
 
 /**
  * 记事本源码（主组件 + 2026-10-12 拆出去的 Markdown 工具栏/预览）。

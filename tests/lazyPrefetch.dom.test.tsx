@@ -12,28 +12,11 @@
 //       这一层守卫跟着换到新文件，语义不变。）
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve, join } from "node:path";
+import { join } from "node:path";
+import { readSrcFile as readRepoFile } from "./helpers/source";
 import { prefetchChunk, isPrefetched, prefetchOnIdle } from "../src/utils/lazyPrefetch";
 
-const here = dirname(fileURLToPath(import.meta.url));
-
-/** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
-function findProjectDir(): string {
-    for (let dir = here, i = 0; i < 6; i++) {
-        try {
-            readFileSync(resolve(dir, "package.json"), "utf8");
-            return dir;
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
-
-const readSrc = (...parts: string[]) =>
-    readFileSync(join(findProjectDir(), "src", ...parts), "utf8");
+const readSrc = (...parts: string[]) => readRepoFile(join("src", ...parts));
 
 /** 剥注释（守卫扫源码的老规矩：注释里的示例代码不算实现） */
 const strip = (code: string) =>
