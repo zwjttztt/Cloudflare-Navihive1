@@ -31,6 +31,7 @@
 //    本文件只负责注入真 fs 和决定「跳过还是失败」。
 
 import { test } from "node:test";
+import { readSrcFile } from "./helpers/source";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -679,7 +680,7 @@ test("真实首屏里搜不到记事本的数据层 SQL", t => {
     if (!fs) return;
     for (const f of fs.files) {
         if (!/\.js$/.test(f.name)) continue;
-        const text = readFileSync(join(findProjectDir(), "dist", "client", "assets", f.name), "utf-8");
+        const text = readSrcFile(join("dist", "client", "assets", f.name));
         assert.ok(!text.includes("cm-content") && !text.includes("cm-scroller"), `${f.name} 含 CodeMirror 编辑器代码，不能进入首屏`);
         assert.ok(
             !text.includes("INSERT INTO notes"),

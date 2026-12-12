@@ -7,26 +7,14 @@
 //   1. 有静态用例盯住源码里不出现那些 sink；
 //   2. 有运行时用例把恶意输入丢进去，看结果里有没有真的标签/脚本被执行。
 import { test } from "node:test";
+import { readSrcFile } from "./helpers/source";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderMarkdownToReact } from "../src/utils/markdownToReact";
 import { UIPrefsProvider } from "../src/context/UIPrefsContext";
 
-function findProjectDir(): string {
-    for (let dir = dirname(fileURLToPath(import.meta.url)), i = 0; i < 6; i++) {
-        try {
-            readFileSync(resolve(dir, "package.json"), "utf-8");
-            return dir;
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
 
 /**
  * 剥掉注释再检查。
@@ -219,10 +207,7 @@ test("渲染层源码里不出现任何 innerHTML sink", async () => {
     // 静态守卫：这是 CSP 兼容的**前提**。运行时测不到「将来有人又加了 sink」，
     // 所以这一条必须在源码层面盯着。
     const source = stripComments(
-        readFileSync(
-            join(findProjectDir(), "src", "utils", "markdownToReact.tsx"),
-            "utf-8"
-        )
+        readSrcFile(join("src", "utils", "markdownToReact.tsx"))
     );
     for (const sink of [
         "dangerouslySetInnerHTML",
@@ -247,10 +232,7 @@ test("公式层（MathNode）不碰任何 CSP 禁用的 sink，且 KaTeX 必须�
     //   - 静态扫：不许出现 innerHTML / outerHTML / insertAdjacentHTML 等 sink；
     //   - 再扫源码：必须写成 `import(` 的动态形式（katex 近 270KB，静态引入会顶穿首屏预算）。
     const source = stripComments(
-        readFileSync(
-            join(findProjectDir(), "src", "utils", "MathNode.tsx"),
-            "utf-8"
-        )
+        readSrcFile(join("src", "utils", "MathNode.tsx"))
     );
     for (const sink of [
         "dangerouslySetInnerHTML",
@@ -290,10 +272,7 @@ test("预览里 $行内$ 与 $$块级$$ 都渲染成公式节点", async () => {
 });
 
 test("渲染层不依赖 markdown-it 的 renderer（只当解析器用）", async () => {
-    const source = readFileSync(
-        join(findProjectDir(), "src", "utils", "markdownToReact.tsx"),
-        "utf-8"
-    );
+    const source = readSrcFile(join("src", "utils", "markdownToReact.tsx"));
     // ⚠️ 两条都要盯 `md.` 前缀、且不能用宽泛的 `.render(`：
     // KaTeX 自己也提供 DOM 入口 katex.render()，公式那条路是合法的，
     // 宽泛匹配会让这条守卫变成假警报。要挡的是**解析器自带的 HTML 输出**。

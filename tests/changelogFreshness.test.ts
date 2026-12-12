@@ -11,6 +11,7 @@
 // 拿不到 git（不是仓库 / 没装 git）时跳过：这条守卫不该因为环境问题把人拦住。
 
 import { test } from "node:test";
+import { readSrcFile } from "./helpers/source";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -77,7 +78,7 @@ test("判据本身：最新一段早于提交日期就是过期，同一天不�
 });
 
 test("CHANGELOG 里解析得到日期分段（守卫本身要站得住）", () => {
-    const text = readFileSync(join(findProjectDir(), "CHANGELOG.md"), "utf8");
+    const text = readSrcFile(join("CHANGELOG.md"));
     const dates = changelogDates(text);
     assert.ok(dates.length >= 3, `只解析出 ${dates.length} 段，解析规则多半失效了`);
     // 格式按日期倒序（文件头就是这么写的），最新一段应该是字典序最大的那个
@@ -85,7 +86,7 @@ test("CHANGELOG 里解析得到日期分段（守卫本身要站得住）", () =
 });
 
 test("CHANGELOG 还是那份更新日志（没被别的东西覆盖成同一个文件）", () => {
-    const text = readFileSync(join(findProjectDir(), "CHANGELOG.md"), "utf8");
+    const text = readSrcFile(join("CHANGELOG.md"));
     // 真实事故（2026-10-24）：REST 推送脚本里「取内容的源路径」和「写回的路径」
     // 张冠李戴 —— 取的是 docker-publish.yml 的内容，却写到 CHANGELOG.md 上，
     // 4924 行历史被 142 行 workflow 注释覆盖。上面那条「解析出 ≥3 段」抓住了它，

@@ -15,6 +15,7 @@
 //   2. `FROM <table>` 后面**不能**直接跟 ` AND `（那是 scopeSql(true) 误用）；
 //   3. 单账号部署（uid 为 NULL）时，SQL 里不该出现 user_id 条件、参数要少一个。
 import { test } from "node:test";
+import { readSrcFile } from "./helpers/source";
 import assert from "node:assert/strict";
 import { notesImpl } from "../src/API/methods/notes";
 import { migrationSource } from "./helpers/migrationSource";
@@ -193,10 +194,7 @@ test("阶段三：NOTE_FIELDS 必须带 archived，否则归档状态永远读�
 });
 
 test("阶段三：建表语句里有 archived，且老库有 ALTER 补列（否则老实例 500）", () => {
-    const internals = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "internals.ts"),
-        "utf-8"
-    );
+    const internals = readSrcFile(join("src", "API", "methods", "internals.ts"));
     assert.ok(
         /CREATE TABLE IF NOT EXISTS notes \([\s\S]*?archived INTEGER NOT NULL DEFAULT 0/.test(internals),
         "新库建表要带 archived"
@@ -226,18 +224,12 @@ test("性能：listNotes 排序覆盖索引 idx_notes_user_order 存在且 SCHEM
     // 旧索引 idx_notes_user 只到 (user_id, pinned, order_num) —— EXPLAIN 实测
     // `USE TEMP B-TREE FOR LAST 2 TERMS OF ORDER BY`，万条级每次列表都做一次临时排序。
     // 这条守卫钉住两件事：索引语句存在 + SCHEMA_VERSION 升号（索引步骤吃快路径，同 19 先例）。
-    const internals = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "internals.ts"),
-        "utf-8"
-    );
+    const internals = readSrcFile(join("src", "API", "methods", "internals.ts"));
     assert.ok(
         /CREATE INDEX IF NOT EXISTS idx_notes_user_order ON notes\(user_id, pinned, order_num, id\)/.test(internals),
         "INDEX_STATEMENTS 里必须有 idx_notes_user_order（补 id 尾列消除列表排序的 TEMP B-TREE）"
     );
-    const migration = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migration.ts"),
-        "utf-8"
-    );
+    const migration = readSrcFile(join("src", "API", "methods", "migration.ts"));
     const version = /\bSCHEMA_VERSION = "(\d+)"/.exec(migration)?.[1];
     assert.ok(
         version !== undefined && Number(version) >= 22,
@@ -246,20 +238,14 @@ test("性能：listNotes 排序覆盖索引 idx_notes_user_order 存在且 SCHEM
 });
 
 test("阶段三收尾：notes.folder_id 建表有、老库也要 ALTER 补列", () => {
-    const internals = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "internals.ts"),
-        "utf-8"
-    );
+    const internals = readSrcFile(join("src", "API", "methods", "internals.ts"));
     assert.ok(
         /CREATE TABLE IF NOT EXISTS notes \([\s\S]*?folder_id INTEGER/.test(internals),
         "新库建表要带 folder_id"
     );
     // ⚠️ 可空、且**不给 NOT NULL 默认值**：老笔记一条都不用回填就自然成了「未归类」。
     // 给 NOT NULL DEFAULT 0 会让 NULL（= 未归类）永远出不来，未归类视图会空掉。
-    const migration = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migrationTableSteps.ts"),
-        "utf-8"
-    );
+    const migration = readSrcFile(join("src", "API", "methods", "migrationTableSteps.ts"));
     assert.ok(
         /ALTER TABLE notes ADD COLUMN folder_id INTEGER(?! NOT NULL)/.test(migration),
         "老库 ALTER 补 folder_id，且必须是可空列"
@@ -267,14 +253,8 @@ test("阶段三收尾：notes.folder_id 建表有、老库也要 ALTER 补列", 
 });
 
 test("阶段三收尾：文件夹 / 标签三张新表，老实例上也要真被建出来", () => {
-    const internals = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "internals.ts"),
-        "utf-8"
-    );
-    const migration = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migrationTableSteps.ts"),
-        "utf-8"
-    );
+    const internals = readSrcFile(join("src", "API", "methods", "internals.ts"));
+    const migration = readSrcFile(join("src", "API", "methods", "migrationTableSteps.ts"));
     // 1) 三张表必须挂在 FOLDER_TAG_TABLE_STATEMENTS 上（而不是只写进 CREATE_STATEMENTS）
     assert.ok(
         /export const FOLDER_TAG_TABLE_STATEMENTS = \[/.test(internals),
@@ -306,10 +286,7 @@ test("阶段三收尾：文件夹 / 标签三张新表，老实例上也要真�
 });
 
 test("阶段三收尾：notes/ 的文件夹/标签路由必须排在通用 notes/ 分支之前", () => {
-    const source = readFileSync(
-        join(findProjectDir(), "worker", "routes", "data.ts"),
-        "utf-8"
-    );
+    const source = readSrcFile(join("worker", "routes", "data.ts"));
     const foldersAt = source.indexOf('path === "notes/folders"');
     const tagsAt = source.indexOf('path === "notes/tags"');
     const genericAt = source.indexOf('path.startsWith("notes/") && method === "GET"');
@@ -327,25 +304,19 @@ test("阶段三收尾：notes/ 的文件夹/标签路由必须排在通用 notes
 test("阶段三收尾：notes 编辑接口认 folder_id（漏了就是静默丢字段）", () => {
     const notes = source;
     // R-04 拆分后笔记编辑 handler 在 dataNotes.ts
-    const route = readFileSync(
-        join(findProjectDir(), "worker", "routes", "dataNotes.ts"),
-        "utf-8"
-    );
+    const route = readSrcFile(join("worker", "routes", "dataNotes.ts"));
     // 数据层：白名单 + 回读字段
     assert.ok(/patch\.folder_id !== undefined/.test(notes), "notes.ts 的更新白名单要认 folder_id");
     assert.ok(/draft\.folder_id \?\? null/.test(notes), "新建笔记要落 folder_id");
     // 路由层：白名单（漏了这条 = HTTP 200 但字段被丢）
     assert.ok(/data\.folder_id !== undefined/.test(route), "路由层要放行 folder_id");
     // 类型层：Note 上要有这个字段，否则 TS 会先在编译期拦住
-    const types = readFileSync(join(findProjectDir(), "src", "API", "types.ts"), "utf-8");
+    const types = readSrcFile(join("src", "API", "types.ts"));
     assert.ok(/folder_id\?: number \| null;/.test(types), "Note 类型要有 folder_id");
 });
 
 test("阶段三：回收站要认出笔记（之前把 note 降级成 site，列表里显示成「站点」）", () => {
-    const recycle = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "recycle.ts"),
-        "utf-8"
-    );
+    const recycle = readSrcFile(join("src", "API", "methods", "recycle.ts"));
     assert.ok(
         /r\.kind === "note"/.test(recycle),
         "要按 kind='note' 分支取标题"

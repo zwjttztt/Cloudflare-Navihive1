@@ -10,25 +10,11 @@
 // 写错了才是指向错误的入口。
 
 import { test } from "node:test";
+import { readSrcFile } from "./helpers/source";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve, join } from "node:path";
+import { join } from "node:path";
 
-const here = dirname(fileURLToPath(import.meta.url));
 
-/** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
-function findProjectDir(): string {
-    for (let dir = here, i = 0; i < 6; i++) {
-        try {
-            readFileSync(resolve(dir, "package.json"), "utf8");
-            return dir;
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
 
 /**
  * 界面上真实渲染出来的项名。
@@ -38,10 +24,7 @@ function findProjectDir(): string {
  * 注册表（`label: "…"`），不再扫 JSX。
  */
 function menuLabels(): string[] {
-    const source = readFileSync(
-        join(findProjectDir(), "src", "components", "navigationCenter", "model.ts"),
-        "utf8"
-    );
+    const source = readSrcFile(join("src", "components", "navigationCenter", "model.ts"));
     const labels: string[] = [];
     for (const m of source.matchAll(/label:\s*"([^"]+)"/g)) {
         labels.push(m[1].trim());
@@ -70,7 +53,7 @@ test("中心里确实取得到项名（守卫本身要站得住）", () => {
 });
 
 test("README 里的每一条「设置 → X」都指向界面上真实存在的条目", () => {
-    const readme = readFileSync(join(findProjectDir(), "README.md"), "utf8");
+    const readme = readSrcFile(join("README.md"));
     const entries = [...new Set(readmeEntries(readme))];
     assert.ok(entries.length > 0, "README 里一条路径都没解析到，正则多半失效了");
 
@@ -85,7 +68,7 @@ test("README 里的每一条「设置 → X」都指向界面上真实存在的�
 });
 
 test("改名前的旧项名不该再出现在 README 里（改名要连文档一起改）", () => {
-    const readme = readFileSync(join(findProjectDir(), "README.md"), "utf8");
+    const readme = readSrcFile(join("README.md"));
     for (const stale of ["数据备份", "账号管理"]) {
         assert.ok(!readme.includes(stale), `README 里还留着改名前旧项名「${stale}」`);
     }

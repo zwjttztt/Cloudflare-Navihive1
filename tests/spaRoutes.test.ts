@@ -12,8 +12,9 @@
 //   2) 静态守卫：三个消费方必须 import 这张表，谁都不许再内联自己的正则。
 
 import test from "node:test";
+import { readSrcFile } from "./helpers/source";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -31,21 +32,9 @@ import { serveStatic } from "../server/static";
 const TOKEN = "a1b2c3d4".repeat(8); // 64 位小写 hex，与真实分享令牌同形
 const NO_RULES: never[] = [];
 
-/** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
-function findProjectDir(): string {
-    for (let dir = process.cwd(), i = 0; i < 6; i++) {
-        try {
-            readFileSync(path.join(dir, "package.json"), "utf8");
-            return dir;
-        } catch {
-            dir = path.dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
 
 function readRepoFile(...segments: string[]): string {
-    return readFileSync(path.join(findProjectDir(), ...segments), "utf8");
+    return readSrcFile(path.join(...segments));
 }
 
 // ============ 路由表判定 ============

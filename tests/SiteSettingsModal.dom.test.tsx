@@ -8,6 +8,7 @@
 //   - 站点没图标时，打开就按「图标 API 模板 + 链接」自动补一个
 // 这几条散在 265 条冒烟里覆盖不全，在这里几行就能锁死。
 import { test, afterEach } from "node:test";
+import { readSrcFile } from "./helpers/source";
 import assert from "node:assert/strict";
 import type { ReactElement } from "react";
 import { act } from "react";
@@ -17,22 +18,8 @@ import { AppConfigProvider } from "../src/context/AppConfigContext";
 import type { AppConfigContextValue } from "../src/context/appConfigStore";
 import { UIPrefsProvider } from "../src/context/UIPrefsContext";
 import type { Site } from "../src/API/http";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 
-/** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
-function findProjectDir(): string {
-    for (let dir = dirname(fileURLToPath(import.meta.url)), i = 0; i < 6; i++) {
-        try {
-            readFileSync(resolve(dir, "package.json"), "utf-8");
-            return dir;
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -584,10 +571,7 @@ test("网站设置**不设任何高度**（恢复原来的自适应，别再撑�
     // 用户连续三轮抱怨「网站设置下面空出一段」。根因是主窗被写了 minHeight / height，
     // 内容少时底部就空一块。这里钉死：主窗那份样式里不许出现任何高度。
     // 放大窗要高度由 notesPaper 单独给（那是内容一个大输入框，撑高不违和）。
-    const source = readFileSync(
-        join(findProjectDir(), "src", "components", "SiteSettingsModal.tsx"),
-        "utf-8"
-    );
+    const source = readSrcFile(join("src", "components", "SiteSettingsModal.tsx"));
     const body = source
         .slice(source.indexOf("function settingsPaper"), source.indexOf("function notesPaper"));
     assert.ok(
@@ -598,10 +582,7 @@ test("网站设置**不设任何高度**（恢复原来的自适应，别再撑�
 });
 
 test("放大窗的高度下限写在 notesPaper 里，且带视口兜底", () => {
-    const source = readFileSync(
-        join(findProjectDir(), "src", "components", "SiteSettingsModal.tsx"),
-        "utf-8"
-    );
+    const source = readSrcFile(join("src", "components", "SiteSettingsModal.tsx"));
     const start = source.indexOf("function notesPaper");
     const body = source.slice(start, source.indexOf("export default function"));
     assert.ok(body.includes("minHeight:"), "notesPaper 里要给放大窗一个高度下限");

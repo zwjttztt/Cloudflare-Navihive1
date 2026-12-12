@@ -11,23 +11,12 @@
 // 免得哪天有人重构脚本时把它当成「临时目录的清理逻辑」顺手删掉。
 
 import test from "node:test";
+import { readSrcFile } from "./helpers/source";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 
-function findProjectDir(): string {
-    for (let dir = process.cwd(), i = 0; i < 6; i++) {
-        try {
-            readFileSync(path.join(dir, "package.json"), "utf8");
-            return dir;
-        } catch {
-            dir = path.dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
 
-const src = readFileSync(path.join(findProjectDir(), "script", "unit-tests.mjs"), "utf8");
+const src = readSrcFile(path.join("script", "unit-tests.mjs"));
 // 注释里会解释「为什么要锁」，只扫真正会执行的部分
 const code = src
     .replace(/\/\*[\s\S]*?\*\//g, "")

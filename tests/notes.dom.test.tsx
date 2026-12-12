@@ -6,6 +6,7 @@
 //   - useNotes 的**乐观更新 + 失败回滚**（这是最容易写错的地方：
 //     不回滚的话，保存失败后界面上会留着一份根本没存下来的内容）。
 import { test, afterEach } from "node:test";
+import { readSrcFile as readRepoFile } from "./helpers/source";
 import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -2232,10 +2233,7 @@ test("插入内容以 textarea 的 DOM 值为准，不能读 draft", () => {
     // 所以这条守卫要跟着看新文件 —— 否则代码搬走后 indexOf 返回 -1，
     // slice(-1, -1) 得到空串，守卫会**静默失效**（比报错更糟）。
     const clean = stripComments(
-        readFileSync(
-            join(findProjectDir(), "src", "hooks", "useEditorTools.ts"),
-            "utf-8"
-        )
+        readSrcFile("hooks", "useEditorTools.ts")
     );
     const from = clean.indexOf("const insertAtCursor");
     const to = clean.indexOf("const insertCallout");
@@ -4923,7 +4921,7 @@ const readNotesPage = () =>
 
 /** 读源码文件（剥注释，避免拿注释里的中文当锚点） */
 const readSrcFile = (...parts: string[]) =>
-    stripComments(readFileSync(join(findProjectDir(), "src", ...parts), "utf-8"));
+    stripComments(readRepoFile(join("src", ...parts)));
 
 test("左下角那块不写死背景色（否则「背景色」设置对它无效）", () => {
     const src = readNotesPage();
@@ -5159,7 +5157,7 @@ test("状态栏搬去 inkstone 那套：26px、六项、无行号无光标、保
 
 test("三栏背景分层在 index.css 里真的定义了（亮/暗两套都要有）", () => {
     const css = stripComments(
-        readFileSync(join(findProjectDir(), "src", "index.css"), "utf-8")
+        readSrcFile("index.css")
     );
     for (const token of ["--bg-sunken", "--bg-base", "--bg-editor"]) {
         assert.ok(css.includes(`${token}:`), `${token} 必须被定义，否则会落到透明，三栏糊成一片`);
@@ -5179,7 +5177,7 @@ test("即时渲染：编辑区内非当前段落被替换成渲染块，点一�
     assert.ok(src.includes("liveRender={liveRender ? liveRenderer : null}"), "要注入渲染函数");
     assert.equal(src.includes("data-inline-render"), false, "不要独立窗口");
     // 扩展本体：装饰替换 + 点击回源码
-    const lp = readFileSync(join(findProjectDir(), "src", "components", "NoteEditorLivePreview.ts"), "utf-8");
+    const lp = readSrcFile("components", "NoteEditorLivePreview.ts");
     assert.ok(lp.includes("Decoration.replace"), "非当前段落要用 Decoration.replace 换成渲染块");
     assert.ok(lp.includes("selection: { anchor: line.from }"), "点渲染块要把光标送回源码行");
     const lpCode = lp
@@ -5243,7 +5241,7 @@ test("标签页标题的分工：主应用挂品牌名，分享页挂笔记名",
         brand.includes('document.title = brandTitle(configs["site.title"])'),
         "主应用的标题由站点配置决定（inkstone 是写死 'Inkstone'，我们站点名可配）"
     );
-    const html = readFileSync(join(findProjectDir(), "index.html"), "utf-8");
+    const html = readRepoFile("index.html");
     assert.ok(
         /<title>[^<]+<\/title>/.test(html),
         "index.html 要有初始标题（首屏到 JS 接管之间标签页不能是空的）"
@@ -5610,7 +5608,7 @@ test("上传响应缺字段时要报错，不能插出 ![undefined]", () => {
 });
 
 test("附件存储：R2 优先、KV 降级、都没配就禁用（对齐 inkstone selectAttachmentStorage）", () => {
-    const store = readSrcFile("..", "worker", "attachments.ts");
+    const store = readRepoFile(join("worker", "attachments.ts"));
     assert.ok(
         /env\.FILES[\s\S]{0,60}return "r2"/.test(store),
         "绑定了 R2（env.FILES）就用 r2"
@@ -5687,7 +5685,7 @@ test("附件表随迁移建出来，且不下车（schema 版本随附件迁移�
 
 test("附件上传必须单独放开 body 额度（通用 256KB 会把普通截图判成 413）", () => {
     const index = stripComments(
-        readFileSync(join(findProjectDir(), "worker", "index.ts"), "utf-8")
+        readRepoFile(join("worker", "index.ts"))
     );
     // ⚠️ 切片要**往前**取：额度是在调 readBoundedBytes **之前**算出来的
     const at = index.indexOf("readBoundedBytes(request.body");
@@ -5702,7 +5700,7 @@ test("附件上传必须单独放开 body 额度（通用 256KB 会把普通截�
     );
     // 额度常量本身必须真的存在（别哪天删了还没人发现）
     const store = stripComments(
-        readFileSync(join(findProjectDir(), "worker", "attachments.ts"), "utf-8")
+        readRepoFile(join("worker", "attachments.ts"))
     );
     assert.ok(
         /export const ATTACHMENT_MAX_BYTES/.test(store),

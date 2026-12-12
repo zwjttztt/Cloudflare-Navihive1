@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "NaviHive API",
-    "version": "43.4.4",
+    "version": "43.5.0",
     "description": "由 script/openapi.mjs 从路由源码生成（谁认领谁的探测结果），请勿手改。\n人工阅读版说明（鉴权、错误形状、限速）见 docs/api.md。"
   },
   "servers": [

@@ -9,27 +9,14 @@
 //   3. 索引建失败不影响启动（纯粹是性能优化）。
 
 import assert from "node:assert/strict";
+import { readSrcFile } from "./helpers/source";
 import test from "node:test";
 import { resetMigrationCacheForTests } from "../src/API/http";
 import { NavigationAPI } from "../src/API/navigationApi";
 import { SCHEMA_VERSION } from "../src/API/methods/migration";
 import { migrationSource } from "./helpers/migrationSource";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 
-/** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
-function findProjectDir(): string {
-    for (let dir = dirname(fileURLToPath(import.meta.url)), i = 0; i < 6; i++) {
-        try {
-            readFileSync(resolve(dir, "package.json"), "utf-8");
-            return dir;
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
 
 /** 内存里的表结构：表名 → 列名集合 */
 type Schema = Map<string, Set<string>>;
@@ -252,10 +239,7 @@ test("版本号不等于旧值 —— 加了新表就必须 +1，否则线上那
     // 已经部署过的实例上一律没有 → 那个表的接口全部 500。
     // 本地测试用 FakeD1，每次都是空库 + 全新迁移，所以**本地永远发现不了**。
     // 只能靠这条静态断言把「建表语句变过、版本号却没变」钉住。
-    const source = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "internals.ts"),
-        "utf-8"
-    );
+    const source = readSrcFile(join("src", "API", "methods", "internals.ts"));
     const tables = [...source.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map(m => m[1]);
 
     // 拿一张「只有老版本才会建的表」当锚点：它一定在，但它属于旧版本
@@ -332,10 +316,7 @@ test("hasColumn 不能用绑定参数查 pragma_table_info（那样恒为 false�
     // pragma_table_info(?) 在 D1 上直接抛语法错，catch 掉之后 hasColumn 永远返回 false，
     // 于是每轮迁移都盲发一次 ALTER、失败还被静默吞掉 —— 列永远补不上。
     // 所以这里要求：表名是白名单校验后**插值**进去的，和 findMissingSiteColumns 一样。
-    const source = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migration.ts"),
-        "utf-8"
-    );
+    const source = readSrcFile(join("src", "API", "methods", "migration.ts"));
     const hasColumnBody = /hasColumn: async function[\s\S]*?\n {4}\},/.exec(source)?.[0] ?? "";
     assert.ok(hasColumnBody, "没找到 hasColumn 的实现，测试本身该更新");
     assert.ok(

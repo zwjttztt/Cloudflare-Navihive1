@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.5.0（R-12 收口：源码直读清零）
+
+- `测试治理`：剩余 10 个测试文件、33 处 `readFileSync(join(findProjectDir(), ...))`
+  一次性迁到 `tests/helpers/source.ts` 的 `readSrcFile`；删除各文件本地
+  `findProjectDir` 与不再使用的 fs/path/url 导入。
+- `notes.dom` 的本地封装改为 `readRepoFile`（显式根路径），修掉 `index.html` /
+  `worker/index.ts` 被误加 `src/` 前缀的两条回归。
+- 新增 `tests/sourceReadGovernance.test.ts`：静态守卫禁止测试再直接拼根目录读源码；
+  读 `dist/` 等构建产物的 `existsSync` 不受影响。
+- 验证：全量 **4470 pass + 1 skip**；typecheck / lint（25 警告）/ build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.4.4（R-12：第四批封装守卫迁移）
 
 - `lazyPrefetch` / `notesBatch10` 的本地 `readSrc` / `readSrcFile` 封装改走
