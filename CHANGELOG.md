@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.2.2（R-04：runMigrations 独立成 runner）
+
+- `重构`：`API/methods/migration.ts` **1435 → 1376 行**；`runMigrations` 搬到
+  `migrationRunner.ts`（144 行）的 `runMigrationsImpl(api, steps, force)`，
+  步骤表由调用方传入，runner 不再 import `MIGRATION_STEPS`。
+- 调度语义不变：按序跑、成功即记、失败不进集合、日志最后写、`dbReady` / 模块级 ready
+  同步置位；主文件保留薄包装。
+- `migration.ts` 现在只剩：版本常量、`MigrationApi` 接口、`migrationImpl` 业务步骤与调度包装。
+- 验证：迁移 + FTS + 日志 **81/81**；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.2.1（R-04：migrateIfNeeded 独立成 runner）
 
 - `重构`：`API/methods/migration.ts` **1517 → 1435 行**；`migrateIfNeeded` 搬到

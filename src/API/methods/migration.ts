@@ -33,12 +33,7 @@ import { logger } from "../../../shared/logger";
 import { migrationFailedEvent } from "../../../shared/failureEvents";
 // R-04 拆分：迁移日志与 COPY 清洗各一个文件；这里按需 import 供实现使用，
 // 并把对外符号 re-export，测试与其它调用方的 import 路径不变。
-import {
-    appendMigrationLog,
-    describeMigrationError,
-    isAlreadyExistsError,
-    type MigrationLogEntry,
-} from "./migrationLog";
+import { isAlreadyExistsError } from "./migrationLog";
 import { stripCopyCalloutMarkers } from "./migrationCopy";
 // R-04 拆分：结构自检清单独立成 migrationSchema.ts（纯常量 + 纯函数）
 import type { SchemaVerification } from "./migrationSchema";
@@ -68,9 +63,8 @@ export {
     type MigrationLogEntry,
 } from "./migrationLog";
 export { stripCopyCalloutMarkers } from "./migrationCopy";
-import { MigrationIncompleteError } from "./migrationErrors";
 export { MigrationIncompleteError } from "./migrationErrors";
-import { migrateIfNeededImpl } from "./migrationRunner";
+import { migrateIfNeededImpl, runMigrationsImpl } from "./migrationRunner";
 
 
 /**
@@ -656,60 +650,7 @@ export const migrationImpl: MigrationApi = {
      * 事后想知道是哪一步、卡多久、什么原因，只能翻日志平台。
      */
     runMigrations: async function (this: NavigationAPI, force = false): Promise<void> {
-        // force 时**不读**已完成清单：那份清单本身可能就是错的（步骤记成已做，列却没补上）
-        const done = new Set(force ? [] : await this.readMigrationSteps());
-        const failed: string[] = [];
-        const log: MigrationLogEntry[] = [];
-        for (const step of MIGRATION_STEPS) {
-            if (done.has(step.id)) continue;
-            const startedAt = Date.now();
-            try {
-                await step.run(this);
-                done.add(step.id);
-                log.push({ step: step.id, ok: true, at: startedAt, ms: Date.now() - startedAt });
-            } catch (error) {
-                // 单独一步挂了不挡着其它步骤继续补（索引挂了不该挡住补列）；
-                // 但**不把它记进集合** —— 下次冷启动要再试一次。
-                logger.error(`迁移步骤 ${step.id} 执行失败（下次冷启动会重试）:`, { err: error, component: "migration" })
-                failed.push(step.id);
-                log.push({
-                    step: step.id,
-                    ok: false,
-                    at: startedAt,
-                    ms: Date.now() - startedAt,
-                    err: describeMigrationError(error),
-                });
-            }
-        }
-        // 成功的先落库：即便下面抛错，重试时也只要补失败的那几步
-        await this.writeMigrationSteps([...done]);
-        // 日志最后写，且写失败只 warn（appendMigrationLog 内部吞掉）——
-        // 诊断信息不该变成新的故障点。
-        await appendMigrationLog(this, log);
-
-        // ⚠️ dbReady 的语义（D3 改了这里，原来是无条件 true）：
-        //   · true  = 结构已尽力补齐 → 之后查询出错按「真·DB 异常」fail-closed 处理；
-        //   · false = 还有步骤没跑成 → 按「库还没建好」fail-open 处理（见
-        //     accounts.ts 的 getAccountSessionState）。
-        // 原来失败也置 true，等于「迁移挂了就把全站锁在门外」—— 迁移失败时结构本来就
-        // 不完整，那时候 fail-closed 只会让人连登录页都进不去，方向是错的。
-        // 所以有失败就保持 false：**更宽松，不是更严**。
-        // 代价：这期间一个「被停用的账号」可能靠旧令牌再过一次（窗口 = 迁移修好之前），
-        // 两害相权取轻 —— 迁移失败时优先保证站点能进得来。
-        //
-        // ⚠️ 两条路径都要落模块级（2026-11-04，R07）：这条全量迁移的路径原先漏了
-        // 模块级写入，只有版本对得上的快路径置位 —— 表现是「第一次部署/升级之后，
-        // 第二个请求起就当作未就绪」，与 dbReady 存实例上那个 bug 叠加成同一个后果。
-        this.dbReady = failed.length === 0;
-        migrationState.ready = failed.length === 0;
-
-        if (failed.length > 0) {
-            // 往上抛是为了让 migrate() 清掉缓存的 promise —— 否则这一个 isolate 里
-            // 失败的步骤再也没机会重试了。代价是本次请求拿到的结构可能不完整，
-            // 但 withSchemaRetry 会在「no such column/table」时再兜一次。
-            // ⚠️ 抛错不代表「拦请求」：migrate() 会吞掉它，路由照常跑（fail-open 语义不变）。
-            throw new MigrationIncompleteError(failed);
-        }
+        return runMigrationsImpl(this, MIGRATION_STEPS, force);
     },
 
 
