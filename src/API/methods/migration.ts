@@ -48,6 +48,14 @@ import {
     type SchemaVerification,
 } from "./migrationSchema";
 export type { SchemaVerification } from "./migrationSchema";
+// R-04：migrationImpl 的版本记账方法独立成 partial，spread 回原对象
+import { migrationVersionMethods } from "./migrationVersion";
+// 键名搬到 migrationKeys.ts 后仍从主文件 re-export，测试与调用方路径不变
+export {
+    MIGRATION_STEPS_KEY,
+    SCHEMA_MIN_READER_KEY,
+    SCHEMA_VERSION_KEY,
+} from "./migrationKeys";
 export {
     MIGRATION_LOG_KEY,
     MIGRATION_LOG_KEEP,
@@ -169,16 +177,6 @@ export class MigrationIncompleteError extends Error {
 // 往 MIGRATION_STEPS 加一条步骤、或往 INDEX_STATEMENTS 加一条索引，落库的版本串会
 // 自动往前走一格。手工改这个字面量，只在「搬数据但没新增步骤」这类情况下才还需要。
 export const SCHEMA_VERSION = "30";
-/** 版本号存在 configs 里的键名 */
-export const SCHEMA_VERSION_KEY = "schema.version";
-/**
- * 「最低兼容读者」：迁移成功后由**当前代码**写入自己的 MIGRATION_VERSION。
- * 回滚到旧镜像时，旧代码读到比自己高的 minReader → 503，而不是拿旧结构去读新库。
- * 审计 P2-12（2026-12-02）。
- */
-export const SCHEMA_MIN_READER_KEY = "schema.minReader";
-/** 「已执行过的迁移步骤」集合存在 configs 里的键名（值是 JSON 字符串数组） */
-export const MIGRATION_STEPS_KEY = "schema.steps";
 
 /** 首次建 owner 这把锁的存活时间：正常 bootstrap 几毫秒就完事，30 秒足够兜住崩掉的进程 */
 export const OWNER_BOOTSTRAP_LOCK_TTL_MS = 30_000;
@@ -788,6 +786,8 @@ async function migrateRateLimitBuckets(api: NavigationAPI): Promise<void> {
 
 
 export const migrationImpl: MigrationApi = {
+    // 版本 / 最低读者 / 已执行步骤的读写（migrationVersion.ts）
+    ...migrationVersionMethods,
 
     // 初始化数据库表
     // 修改initDB方法，将SQL语句分开执行
@@ -841,31 +841,6 @@ export const migrationImpl: MigrationApi = {
         return migrationState.promise;
     },
 
-    readSchemaMinReader: async function (this: NavigationAPI): Promise<string | null> {
-        try {
-            const row = await this.db
-                .prepare("SELECT value FROM configs WHERE key = ?")
-                .bind(SCHEMA_MIN_READER_KEY)
-                .first<{ value: string }>();
-            return typeof row?.value === "string" && row.value ? row.value : null;
-        } catch {
-            return null;
-        }
-    },
-    writeSchemaMinReader: async function (this: NavigationAPI, version: string): Promise<void> {
-        try {
-            await this.db
-                .prepare(
-                    `INSERT INTO configs (key, value, updated_at)
-                     VALUES (?, ?, CURRENT_TIMESTAMP)
-                     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`
-                )
-                .bind(SCHEMA_MIN_READER_KEY, version)
-                .run();
-        } catch (error) {
-            logger.error("写入最低读者版本失败:", { err: error, component: "migration" })
-        }
-    },
 
     migrateIfNeeded: async function (this: NavigationAPI ): Promise<void> {
         // 版本串读不到（库是空的、configs 表还没建、D1 抖动）一律按「需要迁移」处理：
@@ -1022,74 +997,6 @@ export const migrationImpl: MigrationApi = {
         };
     },
 
-    /** 读结构版本号；读不到返回 null */
-    readSchemaVersion: async function (this: NavigationAPI ): Promise<string | null> {
-        try {
-            const row = await this.db
-                .prepare("SELECT value FROM configs WHERE key = ?")
-                .bind(SCHEMA_VERSION_KEY)
-                .first<{ value: string }>();
-            return typeof row?.value === "string" && row.value ? row.value : null;
-        } catch {
-            return null;
-        }
-    },
-
-    /** 写结构版本号。写不进去不影响功能，只是下次冷启动要多跑一次迁移 */
-    writeSchemaVersion: async function (this: NavigationAPI, version: string): Promise<void> {
-        try {
-            await this.db
-                .prepare(
-                    `INSERT INTO configs (key, value, updated_at)
-                     VALUES (?, ?, CURRENT_TIMESTAMP)
-                     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`
-                )
-                .bind(SCHEMA_VERSION_KEY, version)
-                .run();
-        } catch (error) {
-            logger.error("写入结构版本号失败（下次冷启动会重跑一次迁移）:", { err: error, component: "migration" })
-        }
-    },
-    /**
-     * 读「已执行过的迁移步骤」集合。
-     *
-     * 存在 configs 的 `schema.steps` 里（一个 JSON 字符串数组）。复用现成的 configs 表
-     * 而不是新建一张表：这张表早就在备份 / 导出里了，多一个键没有额外代价；
-     * 而新建一张表本身又会引出「快路径会不会把它跳过去」这个新风险。
-     *
-     * 读不到 / JSON 坏了 / 类型不对，一律按**空集合**处理：宁可把跑过的步骤再跑一遍
-     * （每一步自身都是幂等的），也不能因为一条脏记录就把该补的列永久跳过。
-     */
-    readMigrationSteps: async function (this: NavigationAPI ): Promise<string[]> {
-        try {
-            const row = await this.db
-                .prepare("SELECT value FROM configs WHERE key = ?")
-                .bind(MIGRATION_STEPS_KEY)
-                .first<{ value: string }>();
-            if (typeof row?.value !== "string" || !row.value) return [];
-            const parsed: unknown = JSON.parse(row.value);
-            if (!Array.isArray(parsed)) return [];
-            return parsed.filter((id): id is string => typeof id === "string");
-        } catch {
-            return [];
-        }
-    },
-
-    /** 写回「已执行过的迁移步骤」集合（整份覆盖）。写不进去只是下次多跑几步，不影响功能 */
-    writeMigrationSteps: async function (this: NavigationAPI, ids: string[]): Promise<void> {
-        try {
-            await this.db
-                .prepare(
-                    `INSERT INTO configs (key, value, updated_at)
-                     VALUES (?, ?, CURRENT_TIMESTAMP)
-                     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`
-                )
-                .bind(MIGRATION_STEPS_KEY, JSON.stringify(ids))
-                .run();
-        } catch (error) {
-            logger.error("写入迁移步骤集合失败（下次冷启动会重跑这几步）:", { err: error, component: "migration" })
-        }
-    },
 
     /**
      * 跑迁移：**只跑「已执行集合」里没有的那些步骤**，而不是一段从头到尾的直叙代码。

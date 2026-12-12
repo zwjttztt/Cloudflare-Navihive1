@@ -12,6 +12,18 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.1.0（R-04：migrationImpl partial 化第一块）
+
+- `重构`：`API/methods/migration.ts` **1969 → 1876 行**；版本记账方法独立成
+  `migrationVersion.ts`（104 行）的 `migrationVersionMethods`，用 spread 合并回
+  `migrationImpl`：读/写结构版本、读/写最低读者版本、读/写已执行步骤。
+- `schema.version` / `schema.minReader` / `schema.steps` 三个键搬到 `migrationKeys.ts`，
+  仍从 migration.ts re-export，测试与调用方路径不变。
+- 这是 `migrationImpl` partial 化的第一块（只碰 configs、不碰建表/补列/搬数据）；
+  主流程 `migrateIfNeeded` / `runMigrations` / `verifySchema` 仍在主文件。
+- 验证：迁移相关 **70/70**；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿。
+
 ## 2026-12-11 · v43.0.0（R-04：transfer 规划阶段独立）
 
 - `重构`：`src/API/methods/transfer.ts` **1467 → 754 行**；导入的规划阶段整体搬到
