@@ -44,6 +44,14 @@ export function resolveWorkerConfig() {
         .sort((a, b) => b.mtime - a.mtime);
 
     if (!candidates.length) {
+        // 插件 2.x 不再往 dist 写 wrangler.json（产物在 .cloudflare/output）。
+        // e2e 退回仓库根的 wrangler.jsonc：wrangler dev 会自己 bundle worker 源码，
+        // 验的是「当前源码 + 真实 D1」，不再验 dist 里的构建包。
+        const rootConfig = path.join(ROOT, "wrangler.jsonc");
+        if (fs.existsSync(rootConfig)) {
+            console.warn("dist 下没有构建产物配置（插件 2.x），e2e 退回 wrangler.jsonc，直接跑 worker 源码");
+            return { config: rootConfig, stale: [] };
+        }
         return { error: `${dist} 下没有找到任何 <目录>/wrangler.json，先跑 npm run build` };
     }
     return { config: candidates[0].path, stale: candidates.slice(1) };

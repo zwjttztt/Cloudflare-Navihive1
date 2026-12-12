@@ -12,6 +12,15 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.5.2（vite 2.x 构建链收尾）
+
+- `修复`：Docker builder 阶段安装 `ca-certificates`。插件 2.x 构建期拉起 workerd
+  生成运行时类型，`node:22-slim` 不带系统 CA 会报
+  `No CA certificates were loaded from the system` 并中止镜像构建。
+- `测试`：`resolveWorkerConfig` 在 dist 下找不到 `wrangler.json`（插件 2.x 不再生成）时
+  回退仓库根 `wrangler.jsonc`，e2e 直接跑 worker 源码 + 真实 D1；本地 40/40 通过。
+- 验证：全量 **4471 pass + 1 skip**；typecheck / lint（27 警告）/ build / 预算全绿。
+
 ## 2026-12-12 · v43.5.1（构建链：vite 8.4 + 插件 2.x）
 
 - `升级`：`vite 8.3.4 → 8.4.1`、`@cloudflare/vite-plugin 1.72.1 → 2.0.3`、

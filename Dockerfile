@@ -47,6 +47,13 @@ FROM node:22-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fd
 
 WORKDIR /app
 
+# 插件 2.x 构建期会拉起 workerd 生成运行时类型；slim 镜像不带系统 CA，
+# workerd 会直接报 "No CA certificates were loaded from the system" 并中止构建。
+# 只装在 builder 阶段，运行镜像仍然不需要 CA 之外的东西。
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 # 先只拷依赖清单再 npm ci：依赖没变时这一层命中缓存，不用每次重装
 COPY package.json package-lock.json ./
 RUN npm ci
