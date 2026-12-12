@@ -79,3 +79,4 @@ artifacts/
 !.dev.vars.example
 !.env.example
 .cloudflare/
+.wrangler-e2e.jsonc

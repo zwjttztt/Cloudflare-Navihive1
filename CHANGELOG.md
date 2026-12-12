@@ -12,6 +12,12 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.5.4（e2e 临时配置放回项目根）
+
+- `修复`：临时 wrangler 配置放在 `.wrangler-e2e/` 子目录时，`main: worker/index.ts`
+  按配置目录解析会找不到入口。改为写到项目根 `.wrangler-e2e.jsonc`（已 gitignore）。
+- 验证：本地 `npm run e2e` **40/40**。
+
 ## 2026-12-12 · v43.5.3（e2e 临时配置补 assets.directory）
 
 - `修复`：插件 2.x 下 e2e 回退到根 `wrangler.jsonc` 时，`assets` 段缺 `directory`

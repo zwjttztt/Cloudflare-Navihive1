@@ -51,9 +51,8 @@ export function resolveWorkerConfig() {
         if (fs.existsSync(rootConfig)) {
             // 根配置的 assets 段没有 directory（构建期由插件补）。wrangler dev 直接读会报
             // "assets property is missing directory"，所以生成一份临时配置补上 synced 产物目录。
-            const dir = path.join(ROOT, ".wrangler-e2e");
-            fs.mkdirSync(dir, { recursive: true });
-            const temp = path.join(dir, "wrangler.e2e.jsonc");
+            // 必须放在项目根：配置里的 main / assets.directory 都相对配置文件解析。
+            const temp = path.join(ROOT, ".wrangler-e2e.jsonc");
             const text = fs
                 .readFileSync(rootConfig, "utf8")
                 .replace(/"assets"\s*:\s*\{/, '"assets": {\n        "directory": "dist/client",');
