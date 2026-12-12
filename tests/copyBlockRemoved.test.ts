@@ -89,7 +89,7 @@ const FORBIDDEN: readonly string[] = [
 const ALLOWED_IN: Readonly<Record<string, readonly string[]>> = {
     // R-04 拆分后清洗函数在 migrationCopy.ts —— 它必须认得这个标记才能删掉它，
     // 属于「移除能力」而不是「重新引入能力」；渲染/编辑器侧仍然一处都不许有。
-    COPY: ["API/methods/migration.ts", "API/methods/migrationCopy.ts"],
+    COPY: ["API/methods/migration.ts", "API/methods/migrationCopy.ts", "API/methods/migrationTableSteps.ts"],
 };
 
 test("复制能力已彻底移除：src/ 源码里不许再出现任何复制块标识符", () => {
@@ -154,7 +154,8 @@ test("历史数据靠迁移收尾：MIGRATION_STEPS 里必须有 notes-copy-call
 
     // ⚠️ 剥注释再查：文件里有多处「不动 updated_at」的说明文字，
     //    不剥的话那条禁止性断言会被自己的注释判红。
-    const migration = srcCode("API", "methods", "migration.ts");
+    // R-04 拆分后清洗步骤在 migrationTableSteps.ts
+    const migration = srcCode("API", "methods", "migrationTableSteps.ts");
     // 注册了步骤但方法不存在 = 一条空转的步骤（tsc 会拦，这里再钉一次文本）
     assert.equal(
         /migrateStripCopyCalloutMarkers\s*:\s*async function/.test(migration),

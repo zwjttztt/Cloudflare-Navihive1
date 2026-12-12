@@ -12,6 +12,19 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.4.0（R-04：剩余 migrateXxx 一次拆完）
+
+- `重构`：`API/methods/migration.ts` **1376 → 796 行**；剩余 10 个 `migrateXxx` 与
+  `encryptLegacySitePasswords` 一次性搬到 `migrationTableSteps.ts`（469 行）：
+  补列 / 文件夹标签三表 / 附件表 / 分享列 / FTS 表 / 星标 rev / 链接计数 /
+  COPY 标记清洗 / 分组分享表 / 保险库表 / 历史明文凭据加密。
+- `migrationTableStepMethods` partial spread 回 `migrationImpl`；步骤体逐字搬运。
+- 守卫同步：`noteSql` / `schemaMigration` / `copyBlockRemoved` 改读新文件，
+  COPY 扫描白名单加入 `migrationTableSteps.ts`。
+- 验证：迁移 + FTS + 日志 + noteSql + copyBlock **全绿**；全量 **4468 pass + 1 skip**；
+  typecheck / lint（25 警告）/ build / 预算 37/37 全绿。
+- 说明：`migration.ts` 只剩接口、常量、`MIGRATION_STEPS` 元数据与薄包装。
+
 ## 2026-12-12 · v43.3.0（R-04：owner 归属迁移步骤独立）
 
 - `重构`：`API/methods/migration.ts` **1376 → 1248 行**；`migrateOwnerColumns` /

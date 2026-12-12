@@ -353,10 +353,10 @@ test("migrateNoteColumns 里不能有「archived 已存在就 return」这种提
     // 下面那条「notes.folder_id 会被补出来」在全新库上依然会绿（全新库建表语句里
     // 本来就有 folder_id），只有线上那种「老表 + 新代码」才会炸 —— 纯靠运行测不出来。
     const source = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migration.ts"),
+        join(findProjectDir(), "src", "API", "methods", "migrationTableSteps.ts"),
         "utf-8"
     );
-    const body = /migrateNoteColumns: async function[\s\S]*?\n {4}\},/.exec(source)?.[0] ?? "";
+    const body = /migrateNoteColumns: async function[\s\S]*?\n\},/.exec(source)?.[0] ?? "";
     assert.ok(body, "没找到 migrateNoteColumns 的实现，测试本身该更新");
     assert.ok(
         !/if \(await this\.hasColumn\([^)]*\)\) return;/.test(body),

@@ -204,8 +204,13 @@ test("阶段三：建表语句里有 archived，且老库有 ALTER 补列（否�
         join(findProjectDir(), "src", "API", "methods", "migration.ts"),
         "utf-8"
     );
+    // R-04 拆分后补列实现位于 migrationTableSteps.ts
+    const steps = readFileSync(
+        join(findProjectDir(), "src", "API", "methods", "migrationTableSteps.ts"),
+        "utf-8"
+    );
     assert.ok(
-        /ALTER TABLE notes ADD COLUMN archived INTEGER NOT NULL DEFAULT 0/.test(migration),
+        /ALTER TABLE notes ADD COLUMN archived INTEGER NOT NULL DEFAULT 0/.test(steps),
         "老库必须靠 ALTER 补列：CREATE TABLE IF NOT EXISTS 对已存在的表不补字段"
     );
     // 📌 写成「版本 >= 5」而不是死钉 `"5"`：
@@ -258,7 +263,7 @@ test("阶段三收尾：notes.folder_id 建表有、老库也要 ALTER 补列", 
     // ⚠️ 可空、且**不给 NOT NULL 默认值**：老笔记一条都不用回填就自然成了「未归类」。
     // 给 NOT NULL DEFAULT 0 会让 NULL（= 未归类）永远出不来，未归类视图会空掉。
     const migration = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migration.ts"),
+        join(findProjectDir(), "src", "API", "methods", "migrationTableSteps.ts"),
         "utf-8"
     );
     assert.ok(
@@ -273,7 +278,7 @@ test("阶段三收尾：文件夹 / 标签三张新表，老实例上也要真�
         "utf-8"
     );
     const migration = readFileSync(
-        join(findProjectDir(), "src", "API", "methods", "migration.ts"),
+        join(findProjectDir(), "src", "API", "methods", "migrationTableSteps.ts"),
         "utf-8"
     );
     // 1) 三张表必须挂在 FOLDER_TAG_TABLE_STATEMENTS 上（而不是只写进 CREATE_STATEMENTS）
