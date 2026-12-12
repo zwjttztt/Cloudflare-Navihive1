@@ -12,6 +12,18 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.5.1（构建链：vite 8.4 + 插件 2.x）
+
+- `升级`：`vite 8.3.4 → 8.4.1`、`@cloudflare/vite-plugin 1.72.1 → 2.0.3`、
+  `overrides.rolldown 1.2.13 → 1.3.4`；新增 `cf 1.1.0` 与 `cloudflare.config.ts`
+  （插件 2.x 不再读 `wrangler.jsonc`）。
+- 插件 2.x 把客户端产物写到 `.cloudflare/output/v1/workers/default/assets`，
+  且不认 vite `build.outDir`。新增 `script/sync-client-dist.mjs`，构建末尾同步回
+  `dist/client`，**Dockerfile、体积门禁、预缓存清单、静态守卫的契约全部不变**。
+- 同步脚本刻意不用 `fs.cpSync`：本机 Windows 上它无输出退出 127，改用逐层
+  `mkdir/copyFile`，缺产物时硬失败。
+- 验证：全量 **4471 pass + 1 skip**；typecheck / lint / build / 预算全绿。
+
 ## 2026-12-12 · v43.5.0（R-12 收口：源码直读清零）
 
 - `测试治理`：剩余 10 个测试文件、33 处 `readFileSync(join(findProjectDir(), ...))`

@@ -75,3 +75,7 @@ coverage/
 #    数字」，入库只会让仓库里堆满互相对不上的历史指纹。CI 上它作为 artifact 上传，
 #    本机跑完自己看 ./artifacts/ 即可。
 artifacts/
+
+!.dev.vars.example
+!.env.example
+.cloudflare/
