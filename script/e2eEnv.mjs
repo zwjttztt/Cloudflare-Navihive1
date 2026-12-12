@@ -53,8 +53,13 @@ export function resolveWorkerConfig() {
             // "assets property is missing directory"，所以生成一份临时配置补上 synced 产物目录。
             // 必须放在项目根：配置里的 main / assets.directory 都相对配置文件解析。
             const temp = path.join(ROOT, ".wrangler-e2e.jsonc");
+            // cron-e2e 会对这份文件做 JSON.parse，所以必须去掉 JSONC 注释。
             const text = fs
                 .readFileSync(rootConfig, "utf8")
+                .replace(/\/\*[\s\S]*?\*\//g, "")
+                .split("\n")
+                .filter(line => !line.trim().startsWith("//"))
+                .join("\n")
                 .replace(/"assets"\s*:\s*\{/, '"assets": {\n        "directory": "dist/client",');
             fs.writeFileSync(temp, text);
             console.warn("dist 下没有构建产物配置（插件 2.x），e2e 用临时配置跑 worker 源码 + dist/client");

@@ -12,6 +12,12 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.5.5（e2e 临时配置改为纯 JSON）
+
+- `修复`：`cron-e2e` 会对 e2e 配置做 `JSON.parse`，而临时配置由 `wrangler.jsonc`
+  原样拷贝，带注释会报 `Unexpected token '/'`。现在剥掉块注释与整行 `//` 注释再写。
+- 验证：`npm run e2e` **40/40**、`npm run e2e:cron` **29/29**。
+
 ## 2026-12-12 · v43.5.4（e2e 临时配置放回项目根）
 
 - `修复`：临时 wrangler 配置放在 `.wrangler-e2e/` 子目录时，`main: worker/index.ts`
