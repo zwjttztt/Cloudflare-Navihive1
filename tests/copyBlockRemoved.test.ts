@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
 
 import { MIGRATION_STEPS } from "../src/API/methods/migration";
+import { readSrcFile } from "./helpers/source";
 
 /** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
 function findProjectDir(): string {
@@ -63,7 +64,7 @@ function stripComments(source: string): string {
 
 /** 读 src 下的一个文件，并剥掉注释（守卫一律看「代码」而不是「说明」） */
 function srcCode(...segments: string[]): string {
-    return stripComments(readFileSync(join(ROOT, "src", ...segments), "utf8"));
+    return stripComments(readSrcFile(join("src", ...segments)));
 }
 
 /** 这些标识符任意一个重新出现，就等于复制能力被加回来了 */

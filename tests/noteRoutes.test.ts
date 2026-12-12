@@ -15,22 +15,7 @@ import { handleDataRoutes } from "../worker/routes/data";
 import { errorResponse } from "../worker/lib/apiError";
 import type { RouteCtx } from "../worker/routes/types";
 import type { NavigationAPI } from "../src/API/navigationApi";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join, resolve } from "node:path";
-
-/** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
-function findProjectDir(): string {
-    for (let dir = dirname(fileURLToPath(import.meta.url)), i = 0; i < 6; i++) {
-        try {
-            readFileSync(resolve(dir, "package.json"), "utf-8");
-            return dir;
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
+import { readSrcFile } from "./helpers/source";
 
 const HOST = "https://nav.example.com";
 const IP = "203.0.113.9";
@@ -282,15 +267,9 @@ test("四个写分支都过限速闸（静态检查：漏了不会报错，只�
     // 结构下必然落空。所以改成两步，钉的还是同一件事：
     //   ① 表里确实有这条 path+method 的判据（条件没被删/没被改）
     //   ② 那条判据指向的 handler 里确实调了 writeGate（闸门没被绕过）
-    const source = readFileSync(
-        join(findProjectDir(), "worker", "routes", "data.ts"),
-        "utf-8"
-    );
+    const source = readSrcFile("worker/routes/data.ts");
     // R-04 拆分后 handler 体在 dataNotes.ts，路由表仍在 data.ts
-    const handlersSource = readFileSync(
-        join(findProjectDir(), "worker", "routes", "dataNotes.ts"),
-        "utf-8"
-    );
+    const handlersSource = readSrcFile("worker/routes/dataNotes.ts");
     /** [表里的判据, 它指向的 handler] */
     const writeBranches: Array<[string, string]> = [
         ['path === "notes" && method === "POST"', "handleNoteCreate"],
@@ -336,10 +315,7 @@ test("id 不是数字就报 400，不该拿 NaN 去查库", async () => {
 test("阶段三：路由层 PUT 必须放行 archived（漏了就是静默丢弃）", () => {
     // 实测踩过：notes 数据层认 archived、路由层白名单没认 →
     // PUT archived:true 返回 200 但回显 archived: 0，用户点归档没反应。
-    const routes = readFileSync(
-        join(findProjectDir(), "worker", "routes", "dataNotes.ts"),
-        "utf-8"
-    );
+    const routes = readSrcFile("worker/routes/dataNotes.ts");
     assert.ok(
         /data\.archived !== undefined\) patch\.archived = Boolean\(data\.archived\)/.test(routes),
         "路由层要把 archived 放进 patch，否则字段被静默丢掉"

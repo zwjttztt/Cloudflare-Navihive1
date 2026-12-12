@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.4.2（R-12：第二批守卫迁到通用助手）
+
+- `tests/noteRoutes.test.ts` 改用 `readSrcFile("worker/routes/...")`，删掉本地
+  `findProjectDir` 与 fs/path 导入。
+- `tests/copyBlockRemoved.test.ts` 的 `srcCode()` 改用 `readSrcFile`，根目录解析只走一处。
+- 验证：noteRoutes / copyBlockRemoved / noteSql / schemaMigration / migration **92/92**；
+  全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/ build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.4.1（R-12：源码守卫聚合助手）
 
 - `测试治理`：抽出通用 `tests/helpers/source.ts`（`projectDir` / `readSrcFile` /
