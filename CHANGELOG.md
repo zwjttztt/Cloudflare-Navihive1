@@ -12,6 +12,19 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.2.0（R-04：全文索引探测独立）
+
+- `重构`：`API/methods/migration.ts` **1708 → 1517 行**；全文索引子系统独立成
+  `migrationFts.ts`（212 行）：`readNotesFtsCounts`、`notesFtsIndexTrustworthy`、
+  `probeNotesFtsMatch`、`backfillMissingFtsRows`、`dropOrphanFtsRows`、
+  `reconcileNotesFtsIndex`、`ensureNotesFtsReady`，以及两个补行上限常量。
+- `ensureNotesFtsReady` / `notesFtsIndexTrustworthy` / `readNotesFtsCounts` /
+  `NotesFtsCounts` 仍从 migration.ts re-export，外部 import 路径不变。
+- 这是拆 `migrateIfNeeded` / `runMigrations` 的前置解耦：`migrationState` 本来就在
+  internals.ts，FTS 块独立后不再与迁移调度互相牵连。
+- 验证：迁移 + FTS 相关 **81/81**；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.1.2（R-04：建索引与补列步骤独立）
 
 - `重构`：`API/methods/migration.ts` **1788 → 1708 行**；`createIndexes` 与
