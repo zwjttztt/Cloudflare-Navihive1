@@ -68,29 +68,10 @@ export {
     type MigrationLogEntry,
 } from "./migrationLog";
 export { stripCopyCalloutMarkers } from "./migrationCopy";
+import { MigrationIncompleteError } from "./migrationErrors";
+export { MigrationIncompleteError } from "./migrationErrors";
+import { migrateIfNeededImpl } from "./migrationRunner";
 
-/**
- * 迁移没跑完时抛的错误（D3）。
- *
- * 为什么要有类型而不是裸 Error：调用方（migrate / withSchemaRetry / 未来的健康检查）
- * 需要能分辨「结构没补齐」与「其它异常」。**它只表示「结构可能不完整」，
- * 不表示请求必须被拦下** —— 收尾会把 `dbReady` 置 false，仍不改变任何路由的放行语义。
- *
- * ⚠️ 2026-11-04（R07）：「dbReady=false」**不再等于 fail-open**。它只让
- * accounts.ts 的 getAccountSessionState 在「错误明确是缺表 / 缺列」时补跑一次迁移
- * 再重试；其余情况一律 unavailable（鉴权回 503）。原来的「false 就放行」是那条
- * 永久生效的豁免，等于把停用 / 清除账号的校验关掉了。
- */
-export class MigrationIncompleteError extends Error {
-    /** 本次没跑成功的步骤 id */
-    readonly failed: readonly string[];
-
-    constructor(failed: readonly string[]) {
-        super(`迁移步骤未全部完成: ${failed.join(", ")}`);
-        this.name = "MigrationIncompleteError";
-        this.failed = [...failed];
-    }
-}
 
 /**
  * 表结构版本号，**只进不退**。
@@ -649,72 +630,9 @@ export const migrationImpl: MigrationApi = {
     },
 
 
+    /** 迁移入口：版本快路径 + 全量迁移（实现见 migrationRunner.ts） */
     migrateIfNeeded: async function (this: NavigationAPI ): Promise<void> {
-        // 版本串读不到（库是空的、configs 表还没建、D1 抖动）一律按「需要迁移」处理：
-        // 宁可多跑一次全量建表，也不能因为一次读失败就让站点缺表。
-        if ((await this.readSchemaVersion()) === MIGRATION_VERSION) {
-            // 版本对得上 ≠ 表真的都在。这里是正常启动的快路径，只做一次对象存在性检查
-            // （不查列，省掉每张表的 PRAGMA）：如果版本号是上一次「吞错迁移」写进去的，
-            // 这里就是唯一能把它揪出来的地方。
-            const fastCheck = await this.verifySchema(false);
-            if (!fastCheck.ok) {
-                logger.warn("结构版本一致但对象缺失，强制全量重跑迁移:", {
-                    extra: fastCheck.problems,
-                    component: "migration",
-                });
-                // 步骤表里记的「成功」不可信，清空后全量重跑
-                await this.writeMigrationSteps([]);
-                await this.runMigrations(true);
-                const repaired = await this.verifySchema(true);
-                if (!repaired.ok) {
-                    throw new MigrationIncompleteError(
-                        repaired.problems.map(problem => `schema:${problem}`)
-                    );
-                }
-                await this.writeSchemaVersion(MIGRATION_VERSION);
-                await this.writeSchemaMinReader(MIGRATION_VERSION);
-                await ensureNotesFtsReady(this);
-                this.dbReady = true;
-                migrationState.ready = true;
-                return;
-            }
-            // ⚠️ 版本对得上 ≠ 索引没问题。这里是**正常启动**的路径（线上 99% 的
-            // 冷启动都落在这里），ftsReady 必须来自一次真实探测，而不是「步骤跑过没跑过」。
-            await ensureNotesFtsReady(this);
-            // ⚠️ 两处都要写（2026-11-04，R07）：`dbReady` 是 getter，读的是
-            // `dbReadyOverride ?? migrationState.ready`。实例那一份只管本请求，
-            // 决定「后续请求怎么判」的模块级 ready 必须一起置上 ——
-            // 漏了它，冷启动后第二个请求起又退回「未就绪」，也就是这次要修的那个 bug。
-            // 老库里没有 minReader：补写上，否则回滚保护直到下次结构变化才生效
-            if ((await this.readSchemaMinReader()) === null) {
-                await this.writeSchemaMinReader(MIGRATION_VERSION);
-            }
-            this.dbReady = true;
-            migrationState.ready = true;
-            return;
-        }
-        await this.runMigrations();
-        // 迁移步骤内部有几处「已存在就忽略」的兜底（建表 / 补列）。如果其中混进了
-        // 真错误，runMigrations 仍会把步骤记成完成 —— 这里用真实结构做最后一道闸：
-        // 缺表 / 缺列就不写版本号，并清空步骤表让下一次请求从头重试。
-        const check = await this.verifySchema(true);
-        if (!check.ok) {
-            await this.writeMigrationSteps([]);
-            throw new MigrationIncompleteError(check.problems.map(problem => `schema:${problem}`));
-        }
-        if (check.warnings.length > 0) {
-            // 索引缺失只影响性能，不阻断启动；但仍要留痕，避免「悄悄变慢」。
-            logger.warn("迁移后仍有索引缺失（只影响性能）:", {
-                extra: check.warnings,
-                component: "migration",
-            });
-        }
-        await this.writeSchemaVersion(MIGRATION_VERSION);
-        // minReader 与 version 一起落库：回滚到旧镜像时旧代码看得见这道闸
-        await this.writeSchemaMinReader(MIGRATION_VERSION);
-        // 全量迁移里那两个步骤也会点 ftsReady，但它们点的是「步骤跑成功了」，
-        // 不是「索引现在是齐的」。这里统一再探一次，让两条路径的判据一致。
-        await ensureNotesFtsReady(this);
+        return migrateIfNeededImpl(this, MIGRATION_VERSION);
     },
 
 

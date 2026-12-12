@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.2.1（R-04：migrateIfNeeded 独立成 runner）
+
+- `重构`：`API/methods/migration.ts` **1517 → 1435 行**；`migrateIfNeeded` 搬到
+  `migrationRunner.ts`（78 行）的 `migrateIfNeededImpl(api, version)`，
+  `MigrationIncompleteError` 独立成 `migrationErrors.ts`（22 行）。
+- 版本号改为**由调用方传入**：`MIGRATION_VERSION` 仍由 `MIGRATION_STEPS` /
+  `INDEX_STATEMENTS` 派生并留在主文件，runner 只消费、不反向 import，解开了循环依赖。
+- 主文件保留 `migrateIfNeeded` 薄包装，`MigrationApi` 类型与调用点不变。
+- 验证：迁移 + FTS 相关 **81/81**；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.2.0（R-04：全文索引探测独立）
 
 - `重构`：`API/methods/migration.ts` **1708 → 1517 行**；全文索引子系统独立成
