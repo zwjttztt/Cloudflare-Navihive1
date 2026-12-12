@@ -92,7 +92,6 @@ export interface SiteCardDescriptionProps {
 export const SiteCardDescription = memo(function SiteCardDescription({
     description,
     highlight,
-    compact = false,
 }: SiteCardDescriptionProps) {
     const full = (description || "").trim() || "暂无描述";
     // 展示层只放一句完整意思；完整原文留给 title / Tooltip。
@@ -107,11 +106,11 @@ export const SiteCardDescription = memo(function SiteCardDescription({
             sx={{
                 color: 'text.secondary',
                 display: "-webkit-box",
-                // 标准卡 3 行、紧凑密度 2 行；minHeight 保持同排卡片高度一致。
-                WebkitLineClamp: compact ? 2 : 3,
-                // 短描述仍按两行占位，只有第三行真的要用到时才把卡片撑高；
-                // 不预留 3 行空白，否则演示/短描述卡片底部会空一截。
-                minHeight: "2.5em",
+                // 所有卡片统一 3 行描述：行数固定 + minHeight 预留满 3 行，
+                // 短描述卡片不再比长描述矮一截（用户反馈卡片大小不统一）。
+                // 紧凑密度也不再减到 2 行，否则同一屏里两种高度又回来了。
+                WebkitLineClamp: 3,
+                minHeight: "3.75em",
                 WebkitBoxOrient: "vertical",
                 overflow: "hidden",
                 flexGrow: 1,

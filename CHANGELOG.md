@@ -12,6 +12,13 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.5.7（站点卡片统一三行描述）
+
+- `修复`：`SiteCardDescription` 统一 `WebkitLineClamp: 3` + `minHeight: 3.75em`，
+  短描述卡片不再比长描述矮一截；紧凑密度也不再减到 2 行，避免同屏两种高度。
+- 验证：卡片/描述相关 **28/28**；全量 **4471 pass + 1 skip**；typecheck / lint /
+  build / 预算全绿。
+
 ## 2026-12-12 · v43.5.6（复制胶囊点击不再选中）
 
 - `修复`：`ClipChipNode` 的胶囊本体由 `user-select: all` 改为 `none`。用户反馈
