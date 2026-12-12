@@ -12,6 +12,15 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.5.6（复制胶囊点击不再选中）
+
+- `修复`：`ClipChipNode` 的胶囊本体由 `user-select: all` 改为 `none`。用户反馈
+  点击 `{{clip:…}}` 后整枚内容被蓝色选中，而不是「已复制」的反馈；连点还会反复闪选区。
+  点击行为不变（写剪贴板 + 1.2s 绿勾），只是不再留选区。
+- `测试`：新增断言「胶囊本体必须 user-select:none」。
+- 验证：markdownClipChip **48/48**；全量 **4471 pass + 1 skip**；typecheck / lint /
+  build / 预算全绿。
+
 ## 2026-12-12 · v43.5.5（e2e 临时配置改为纯 JSON）
 
 - `修复`：`cron-e2e` 会对 e2e 配置做 `JSON.parse`，而临时配置由 `wrangler.jsonc`

@@ -45,8 +45,9 @@ const CHIP_BOX: CSSProperties = {
     // 长内容（比如一整条 URL）也只在胶囊内部折行，不外溢
     wordBreak: "break-word",
     cursor: "pointer",
-    // 点一下选中整枚胶囊（「这就是一块可复制内容」的直觉），再按 ⌘C / Ctrl+C 也行
-    userSelect: "all",
+    // 点击只复制，**不选中**：user-select:all 会在点击后留下整枚蓝色选区，
+    // 用户看到的是「选了一段字」而不是「已复制」，连点还会反复闪选区。
+    userSelect: "none",
 };
 
 /** 静止态：配色见 index.css 的 --md-clip-*（亮/暗各一套），这里都带亮色兜底 */

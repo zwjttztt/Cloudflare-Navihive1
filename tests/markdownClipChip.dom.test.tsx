@@ -82,6 +82,12 @@ test("胶囊元素存在：role=button、可访问名带内容、内容以纯文
         "复制：要复制的文本",
         "可访问名必须是「复制：<内容>」（audit:a11y 按 aria-label 判，不看 title）"
     );
+    // 点击只复制，不留下选区（v43.5.6 用户反馈：点完整枚胶囊被选中）
+    assert.equal(
+        (chip!.style.userSelect || chip!.style.getPropertyValue("user-select")) === "none",
+        true,
+        "胶囊本体必须 user-select:none，点击后不能出现蓝色选区"
+    );
     // 内容是**纯文本**（不嵌套解析）：所见 = 复制出去的
     assert.equal(chip!.firstChild?.textContent, "要复制的文本");
     // 正文没丢
