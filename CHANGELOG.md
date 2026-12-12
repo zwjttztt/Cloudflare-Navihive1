@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.3.0（R-04：owner 归属迁移步骤独立）
+
+- `重构`：`API/methods/migration.ts` **1376 → 1248 行**；`migrateOwnerColumns` /
+  `migrateRecoveryKeyToOwner` / `migrateWebdavConfigToOwner` 搬到
+  `migrationOwnerSteps.ts`（143 行）的 `migrationOwnerStepMethods`，spread 回 `migrationImpl`。
+- 步骤语义不变：恢复公钥列先补、owner 判空后回填 groups/sites、再把全局恢复公钥与
+  WebDAV 配置搬进 owner 并删除全局残留。
+- 验证：迁移 + FTS + 日志 + noteSql **99/99**；全量 **4468 pass + 1 skip**；
+  typecheck / lint（25 警告）/ build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.2.2（R-04：runMigrations 独立成 runner）
 
 - `重构`：`API/methods/migration.ts` **1435 → 1376 行**；`runMigrations` 搬到
