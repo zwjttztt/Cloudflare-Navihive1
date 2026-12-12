@@ -12,6 +12,13 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.5.3（e2e 临时配置补 assets.directory）
+
+- `修复`：插件 2.x 下 e2e 回退到根 `wrangler.jsonc` 时，`assets` 段缺 `directory`
+  （构建期由插件补），wrangler dev 报 `assets property is missing directory`。
+  现在生成 `.wrangler-e2e/wrangler.e2e.jsonc`，注入 `"directory": "dist/client"`。
+- 验证：本地 `npm run e2e` **40/40**；镜像双架构 build 已 success（CA 修复生效）。
+
 ## 2026-12-12 · v43.5.2（vite 2.x 构建链收尾）
 
 - `修复`：Docker builder 阶段安装 `ca-certificates`。插件 2.x 构建期拉起 workerd

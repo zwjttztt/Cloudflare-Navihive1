@@ -49,8 +49,17 @@ export function resolveWorkerConfig() {
         // 验的是「当前源码 + 真实 D1」，不再验 dist 里的构建包。
         const rootConfig = path.join(ROOT, "wrangler.jsonc");
         if (fs.existsSync(rootConfig)) {
-            console.warn("dist 下没有构建产物配置（插件 2.x），e2e 退回 wrangler.jsonc，直接跑 worker 源码");
-            return { config: rootConfig, stale: [] };
+            // 根配置的 assets 段没有 directory（构建期由插件补）。wrangler dev 直接读会报
+            // "assets property is missing directory"，所以生成一份临时配置补上 synced 产物目录。
+            const dir = path.join(ROOT, ".wrangler-e2e");
+            fs.mkdirSync(dir, { recursive: true });
+            const temp = path.join(dir, "wrangler.e2e.jsonc");
+            const text = fs
+                .readFileSync(rootConfig, "utf8")
+                .replace(/"assets"\s*:\s*\{/, '"assets": {\n        "directory": "dist/client",');
+            fs.writeFileSync(temp, text);
+            console.warn("dist 下没有构建产物配置（插件 2.x），e2e 用临时配置跑 worker 源码 + dist/client");
+            return { config: temp, stale: [] };
         }
         return { error: `${dist} 下没有找到任何 <目录>/wrangler.json，先跑 npm run build` };
     }
