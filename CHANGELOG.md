@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.1.2（R-04：建索引与补列步骤独立）
+
+- `重构`：`API/methods/migration.ts` **1788 → 1708 行**；`createIndexes` 与
+  `migrateAccountSecurityColumns` / `migrateSessionDeviceColumn` / `migrateInactiveColumns`
+  独立成 `migrationIndexSteps.ts`（80 行）的 `migrationIndexStepMethods`，spread 回
+  `migrationImpl`。
+- 这些步骤保持幂等、索引失败只记日志的既有语义；调度与日志仍在主文件。
+- 验证：迁移相关 **70/70**；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.1.1（R-04：verifySchema 独立）
 
 - `重构`：`API/methods/migration.ts` **1876 → 1788 行**；`verifySchema` 独立成
