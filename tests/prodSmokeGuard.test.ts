@@ -11,23 +11,11 @@
 //   3) 每次请求都必须带超时 —— 线上卡住时定时任务不能挂到 runner 超时。
 
 import test from "node:test";
+import { readSrcFile } from "./helpers/source";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 
-function findProjectDir(): string {
-    for (let dir = process.cwd(), i = 0; i < 6; i++) {
-        try {
-            readFileSync(path.join(dir, "package.json"), "utf8");
-            return dir;
-        } catch {
-            dir = path.dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
 
-const src = readFileSync(path.join(findProjectDir(), "script", "prod-smoke.mjs"), "utf8");
+const src = readSrcFile("script/prod-smoke.mjs");
 // 注释里会提到这些词（本文件开头就在解释为什么不能有 POST），只扫代码部分
 const code = src
     .replace(/\/\*[\s\S]*?\*\//g, "")

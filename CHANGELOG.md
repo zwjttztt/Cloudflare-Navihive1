@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-12 · v43.4.3（R-12：第三批单点守卫迁移）
+
+- `markdownCallout` / `prodSmokeGuard` / `securityHeaders` 三个单点源码守卫改用
+  `readSrcFile`，各自删掉本地 `findProjectDir` 与 fs/path/url 导入。
+- `readSrcFile` 实际接受任意相对项目根的路径（src / script / public），命名保留兼容。
+- 验证：三个守卫 **22/22**；全量 **4468 pass + 1 skip**；typecheck / lint（25 警告）/
+  build / 预算 37/37 全绿。
+
 ## 2026-12-12 · v43.4.2（R-12：第二批守卫迁到通用助手）
 
 - `tests/noteRoutes.test.ts` 改用 `readSrcFile("worker/routes/...")`，删掉本地

@@ -11,9 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import MarkdownIt from "markdown-it";
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readSrcFile } from "./helpers/source";
 
 import { parseCalloutType, registerCallout } from "../src/utils/markdownCallout";
 
@@ -24,18 +22,6 @@ function parseTokens(src: string) {
     return md.parse(src, {});
 }
 
-/** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
-function findProjectDir(): string {
-    for (let dir = dirname(fileURLToPath(import.meta.url)), i = 0; i < 6; i++) {
-        try {
-            readFileSync(resolve(dir, "package.json"), "utf-8");
-            return dir;
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
 
 function parse(src: string) {
     const md = new MarkdownIt({ html: false, linkify: true });
@@ -129,10 +115,7 @@ test("守卫：渲染层取内容前必须先前进游标（否则无限递归�
     // 把后面所有 token（含自己）吞进去递归渲染 → Maximum call stack size exceeded，
     // **整个预览区一起崩**（实测连双链都一起消失了）。
     // 静态判据：callout_open 分支里，取内容的下一行必须先 c.i++。
-    const source = readFileSync(
-        join(findProjectDir(), "src", "utils", "markdownToReact.tsx"),
-        "utf-8"
-    );
+    const source = readSrcFile("src/utils/markdownToReact.tsx");
     const branch = /case "callout_open":[\s\S]*?takeUntilClose\(c, "callout_open"/.exec(source);
     assert.ok(branch, "找不到 callout_open 的渲染分支");
     const body = branch![0];

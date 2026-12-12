@@ -13,28 +13,14 @@
 // 所以这个用例钉的是「**该有的必须有，不该有的不许有**」，而不是「两边一样」。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join, resolve } from "node:path";
+import { readSrcFile } from "./helpers/source";
 import { securityHeaders } from "../worker/util";
 
-const here = dirname(fileURLToPath(import.meta.url));
 
-function findProjectDir(): string {
-    for (let dir = here, i = 0; i < 6; i++) {
-        try {
-            readFileSync(resolve(dir, "package.json"), "utf-8");
-            return dir;
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到项目根目录");
-}
 
 /** 静态资源那边（`public/_headers` 的 `/*` 块）声明了哪些头 */
 function staticHeaders(): Map<string, string> {
-    const text = readFileSync(join(findProjectDir(), "public", "_headers"), "utf-8");
+    const text = readSrcFile("public/_headers");
     const out = new Map<string, string>();
     let inBlock = false;
     // 两个坑都在这行注释里了，别改回去：
