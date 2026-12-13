@@ -45,7 +45,8 @@ interface Handlers {
 // 事故而无人发现（tab 0 从来没被渲染过）。afterEach 保证一条失败不会污染下一条。
 afterEach(cleanup);
 
-function mount(handlers: Handlers = {}) {
+function mount(handlers: Handlers = {}, { persistTabs = false } = {}) {
+    if (!persistTabs) sessionStorage.clear();
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -328,6 +329,19 @@ test("备份 / 恢复用与设置中心同款的两枚吸顶页签，点击能�
 
     await clickAsync(tabs[1]!);
     assert.ok(document.body.textContent?.includes("从本地文件恢复"), "点第二枚应切到恢复页");
+});
+
+test("备份页签在本会话内记住：卸载重挂不回默认页", async t => {
+    t.after(cleanup);
+    mount({ initialTab: 0 });
+    const tabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
+    await clickAsync(tabs[1]!); // 切到「恢复 / 导入」并写入 sessionStorage
+    cleanup();
+    mount({ initialTab: 0 }, { persistTabs: true });
+    assert.ok(
+        document.body.textContent?.includes("从本地文件恢复"),
+        "重挂载后应回到上次的「恢复 / 导入」页签"
+    );
 });
 
 test("「备份」页要写清哪些内容跟着备份走、哪些不会（AI 设置 / 凭据）", () => {

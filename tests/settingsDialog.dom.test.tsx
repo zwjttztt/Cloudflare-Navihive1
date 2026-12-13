@@ -154,7 +154,10 @@ function Harness(o: Opts) {
     );
 }
 
-function render(o: Opts = {}) {
+function render(o: Opts = {}, { persistTabs = false } = {}) {
+    // 页签持久化（usePersistedTab）会把上个用例停的页签带过来 —— 默认每个用例
+    // 都从「无存储」开始；要测「记住」的用例显式传 persistTabs。
+    if (!persistTabs) sessionStorage.clear();
     calls = emptyCalls();
     host = document.createElement("div");
     document.body.appendChild(host);
@@ -183,7 +186,7 @@ const inputById = (id: string) => document.querySelector<HTMLInputElement>(`#${i
 const alerts = () =>
     [...document.querySelectorAll(".MuiAlert-root")].map(el => (el.textContent ?? "").trim());
 
-/** 切到外观段的某个页签（基础 / 视觉 / 搜索与 CSS） */
+/** 切到外观段的某个页签（基础 / 视觉 / 搜索与高级） */
 function switchAppearanceTab(label: string) {
     const t = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el =>
         (el.textContent || "").includes(label)
@@ -255,7 +258,7 @@ test("设置：输入框改动带上配置键名（name），保存才落库靠�
     // TextField（渲染成 textarea），赋值要走 HTMLTextAreaElement 的原生 setter。
     // 数据保留三项已迁「数据安全」，别在这里找它们。
     setInputValue(inputById("site-title")!, "新标题");
-    switchAppearanceTab("搜索与 CSS");
+    switchAppearanceTab("搜索与高级");
     setTextareaValue(document.querySelector<HTMLTextAreaElement>("#site-custom-css")!, "body { color: red }");
     assert.deepEqual(calls.configChanges, [
         { name: "site.title", value: "新标题" },
@@ -384,13 +387,64 @@ test("数据与维护：清理/检测/离线与同步三页签，全部内容归
     );
 });
 
+test("页签选择在本会话内记住：卸载重挂仍停在上次页签", () => {
+    render();
+    switchAppearanceTab("视觉");
+    cleanup();
+    // persistTabs：不清存储，模拟「去别的面板逛一圈再回来」的重挂载
+    render({ section: "appearance" }, { persistTabs: true });
+    const tabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const active = tabs.find(t => t.getAttribute("aria-selected") === "true");
+    assert.ok(active?.textContent?.includes("视觉"), "重挂载后应回到上次的「视觉」页签");
+});
+
+test("恢复默认外观：确认后主色/圆角/字号/毛玻璃/壁纸/CSS 回默认", async () => {
+    cleanup();
+    render({
+        configs: baseConfigs({
+            "site.customCss": "body{}",
+            "site.backgroundImage": "https://example.com/bg.jpg",
+            "site.primaryColor": "#ed6c02",
+        }),
+        radius: "sharp",
+        fontScale: "large",
+        glassEffects: false,
+    });
+    // ConfirmDialogGate 是 lazy + Suspense：打开后要给 chunk 一拍时间
+    await act(async () => {
+        button("重置外观")!.click();
+        await new Promise(r => setTimeout(r, 40));
+    });
+    assert.ok(
+        (document.body.textContent || "").includes("恢复默认外观？"),
+        "重置是整组动作，必须先确认"
+    );
+    // 确认按钮用 data-confirm-action 精确定位：页面上「外观」小节里还有一个
+    // 同名「恢复默认」（主色专用），按文字找会点到它 —— 详见 ConfirmDialog 注释。
+    const confirm = document.querySelector<HTMLButtonElement>('[data-confirm-action="confirm"]');
+    assert.ok(confirm, "确认弹窗缺「恢复默认」按钮");
+    await act(async () => {
+        confirm!.click();
+        await new Promise(r => setTimeout(r, 40));
+    });
+    assert.deepEqual(calls.radius, ["soft"], "圆角回默认 soft");
+    assert.deepEqual(calls.fontScale, ["normal"], "字号回默认 normal");
+    assert.deepEqual(calls.glassEffects, [true], "毛玻璃回默认开");
+    assert.deepEqual(calls.accents, [""], "主色清空（= 默认蓝）");
+    // CSS / 背景图在另外两枚页签上（条件渲染不挂 DOM），草稿从 Harness 状态断言
+    assert.equal(configs["site.customCss"], "", "自定义 CSS 清空");
+    assert.equal(configs["site.backgroundImage"], "", "背景图清空");
+    assert.equal(configs["site.backgroundMaskOpacity"], "0.15", "蒙版回默认 0.15");
+    assert.equal(configs["site.glassBlur"], "", "毛玻璃强度回默认（空 = 14）");
+});
+
 test("摊平模式（B1+A+B）：section=appearance 含说明、表单与自定义 CSS", () => {
     render({ section: "appearance" });
     assert.ok(inputById("site-title"), "基本信息在第一段直接可见");
     assert.equal(
         document.querySelectorAll('[role="tab"]').length,
         3,
-        "外观段拆成 基础 / 视觉 / 搜索与 CSS 三页签"
+        "外观段拆成 基础 / 视觉 / 搜索与高级 三页签"
     );
     assert.ok(
         (document.body.textContent || "").includes("这里改的是"),
@@ -400,7 +454,7 @@ test("摊平模式（B1+A+B）：section=appearance 含说明、表单与自定�
         (document.body.textContent || "").includes("需点「保存设置」"),
         "草稿语义的说明也随第一段出现"
     );
-    switchAppearanceTab("搜索与 CSS");
+    switchAppearanceTab("搜索与高级");
     assert.ok(inputById("site-custom-css"), "自定义 CSS 在第三页签");
 });
 
@@ -449,6 +503,31 @@ test("外观段：页签在独立吸顶头里，不随内容滚动", () => {
     assert.ok(head, "缺少 config-sticky-tabs");
     assert.equal(getComputedStyle(head!).position, "sticky");
     assert.equal(head!.querySelectorAll('[role="tab"]').length, 3);
+});
+
+test("数据与维护跨页签交互：检测动作在「检测」页可用，保存按钮只在「清理」页", async () => {
+    cleanup();
+    render({ section: "data", onRunLinkCheck: () => {} });
+    const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const pick = async (label: string) => {
+        const t = tabs().find(el => (el.textContent || "").includes(label));
+        assert.ok(t, `找不到页签「${label}」`);
+        await act(async () => {
+            t!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            await new Promise(r => setTimeout(r, 30));
+        });
+    };
+    // 「检测」页：保存按钮没有存在的意义（全是即时生效 / 动作），但检测动作可用
+    await pick("检测");
+    assert.equal(button("保存设置"), undefined, "检测页不该出现保存按钮");
+    await act(async () => {
+        button("检测失效链接")!.click();
+        await new Promise(r => setTimeout(r, 30));
+    });
+    assert.equal(calls.linkChecks, 1, "切页签后检测动作仍可用");
+    // 「清理」页：草稿字段（回收站/保留）在这里，保存按钮回来
+    await pick("清理");
+    assert.ok(button("保存设置"), "清理页有草稿字段，保存按钮要在");
 });
 
 test("数据与维护：页签在统一吸顶头里，切换不报错", () => {

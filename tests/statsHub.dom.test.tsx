@@ -21,6 +21,7 @@ let host: HTMLDivElement | null = null;
 let anchor: HTMLButtonElement | null = null;
 
 function cleanup() {
+    sessionStorage.clear();
     if (root) act(() => root!.unmount());
     host?.remove();
     anchor?.remove();

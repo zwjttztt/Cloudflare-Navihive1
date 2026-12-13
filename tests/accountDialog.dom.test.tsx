@@ -174,6 +174,7 @@ function render(o: Opts = {}) {
 }
 
 function cleanup() {
+    sessionStorage.clear();
     if (root) act(() => root!.unmount());
     host?.remove();
     root = null;

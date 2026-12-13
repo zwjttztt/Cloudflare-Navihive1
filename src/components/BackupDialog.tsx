@@ -27,6 +27,7 @@ import {
 import DialogCloseButton from "./DialogCloseButton";
 import { dialogActionsSx, dialogContentSx, dialogTitleSx } from "./dialogShell";
 import { fmtDateTime } from "../utils/format";
+import { usePersistedTab } from "../hooks/usePersistedTab";
 import WorkspaceStickyTop, { workspaceTabsSx } from "./settingsWorkspace/WorkspaceStickyTop";
 
 /** 面板输入：与弹窗共享。尺寸 / 标题 / 关闭按钮一律由调用方（外壳或弹窗）负责 */
@@ -156,7 +157,8 @@ export function BackupPanel({
     /** 正文的滚动容器（WebDAV 测试结果出来后要滚到它底部，见下面那个 effect） */
     const scrollRef = useRef<HTMLDivElement | null>(null);
 
-    const [tab, setTab] = useState(initialTab);
+    // 页签选择本会话内持久化；initialTab（命令面板直达恢复页）变化时仍由下方 effect 接管
+    const [tab, setTab] = usePersistedTab("navihive:tab:backup", initialTab);
     const [config, setConfig] = useState<WebDavConfig>(webdavConfig);
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -256,9 +258,16 @@ export function BackupPanel({
     // （看起来像「保存完表单自己清空了」）。
     // 弹窗关闭时 MUI 不渲染子树，所以「重新打开」=「重新挂载」= 这里重跑一次，
     // 与原来 `if (open)` 的语义完全一致。
+    //
+    // 页签一行（2026-12-13）：initialTab 只在「变化」时才接管页签（命令面板
+    // 直达恢复页）；挂载首跑不再 setTab(0) —— 那会把本会话记住的页签冲掉。
+    const initialTabRef = useRef(initialTab);
     useEffect(() => {
+        if (initialTabRef.current !== initialTab) {
+            initialTabRef.current = initialTab;
+            setTab(initialTab);
+        }
         setConfig(webdavConfig);
-        setTab(initialTab);
         setTestResult(null);
         setLocalFile(null);
         setLocalData(null);

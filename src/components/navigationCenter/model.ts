@@ -53,6 +53,13 @@ export type NavCenterId =
  */
 export type NavCenterAudience = "always" | "authed" | "owner";
 
+/** 面板内一枚页签的可搜索元数据（见 NavCenterItem.tabs） */
+export interface NavPanelTab {
+    index: number;
+    label: string;
+    keywords?: string[];
+}
+
 export interface NavCenterItem {
     id: NavCenterId;
     /** 左栏条目与右栏标题共用这个名字 —— 用户点完要能看到「我到了哪儿」 */
@@ -66,6 +73,12 @@ export interface NavCenterItem {
      * 不写 = 只按「名称 + 一行说明」搜。
      */
     keywords?: string[];
+    /**
+     * 面板内页签元数据（2026-12-13）：左栏搜索命中页签名/别名时，
+     * 打开面板的同时直接落到那个页签 —— 搜「壁纸」不该还要再点一次「视觉」。
+     * 只有真有页签的面板才写；没有 = 点开落默认页签。
+     */
+    tabs?: NavPanelTab[];
     icon: NavCenterIcon;
     audience: NavCenterAudience;
 }
@@ -88,6 +101,10 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 description: "访问统计与运营看板：哪些网站常被点开、什么时候最活跃。",
                 // 「访问 / 看板 / 活跃」说明里都有了，这里只补说明里没有的几种叫法
                 keywords: ["排行", "趋势", "热度"],
+                tabs: [
+                    { index: 0, label: "访问统计", keywords: ["点击", "活跃"] },
+                    { index: 1, label: "运营看板", keywords: ["RUM", "LCP", "INP", "性能", "真实用户"] },
+                ],
                 icon: InsightsIcon,
                 audience: "always",
             },
@@ -97,6 +114,11 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 description: "离线缓存、跨设备同步、失效链接检测与版本升级。",
                 // 缓存 / 同步 / 升级 / 离线 说明里已有；补「死链」（失效链接的俗称）等
                 keywords: ["死链", "更新", "存储"],
+                tabs: [
+                    { index: 0, label: "清理", keywords: ["回收站", "保留", "沉睡", "天数"] },
+                    { index: 1, label: "检测", keywords: ["失效", "死链", "重测", "版本", "升级"] },
+                    { index: 2, label: "离线与同步", keywords: ["离线", "缓存", "同步", "星标", "白名单"] },
+                ],
                 icon: StorageIcon,
                 audience: "always",
             },
@@ -107,10 +129,14 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 // 2026-12-13（用户定）：本屏只留「备份与恢复」；回收站与保留策略迁到
                 // 「数据与维护」，id 保持 backup 以免深链与测试定位失效。
                 label: "备份与恢复",
-                // 2026-12-13（用户反馈）：本屏描述行与面板内重复标题一起去掉，
-                // 正文直接从页签开始；搜索词挪进 keywords，左栏过滤不受影响。
-                description: "",
+                // 2026-12-13（二次定）：描述行曾整行删掉造成「别的屏有、这屏没有」
+                // 的不齐；改回一句不重复标题的短说明，与其他面板保持一致。
+                description: "本地文件与 WebDAV 备份、恢复与导入预览。",
                 keywords: ["还原", "导入", "导出", "WebDAV", "快照", "本地备份", "恢复预览"],
+                tabs: [
+                    { index: 0, label: "备份", keywords: ["导出", "下载", "定时"] },
+                    { index: 1, label: "恢复 / 导入", keywords: ["还原", "覆盖", "导入"] },
+                ],
                 icon: SettingsBackupRestoreIcon,
                 audience: "always",
             },
@@ -138,6 +164,11 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 description: "站点名称、主色、圆角字号、背景壁纸、自定义 CSS、图标与拼音搜索。",
                 // 「主色 / 字号 / 壁纸 / CSS / 图标」说明里已有；补主题向的词
                 keywords: ["主题", "深色", "暗色", "颜色", "字体"],
+                tabs: [
+                    { index: 0, label: "基础", keywords: ["标题", "名称", "站点名"] },
+                    { index: 1, label: "视觉", keywords: ["壁纸", "毛玻璃", "蒙版", "清爽模式", "圆角", "字号", "主色"] },
+                    { index: 2, label: "搜索与高级", keywords: ["CSS", "拼音", "样式"] },
+                ],
                 icon: PaletteIcon,
                 audience: "always",
             },
@@ -170,6 +201,10 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 description: "账号密码、恢复密钥、登录设备与注销账号。",
                 // 「登录 / 设备 / 注销」说明里已有；补会话与改密码
                 keywords: ["会话", "修改密码"],
+                tabs: [
+                    { index: 0, label: "账号信息", keywords: ["密码", "邀请", "注册", "会话"] },
+                    { index: 1, label: "密码健康", keywords: ["强度", "弱密码", "重复", "体检"] },
+                ],
                 icon: ManageAccountsIcon,
                 audience: "authed",
             },
@@ -217,6 +252,37 @@ export type NavCenterPanelId = Exclude<NavCenterId, "logout">;
  */
 export function navSearchText(item: NavCenterItem): string {
     return [item.label, ...(item.keywords ?? []), item.description].join(" ");
+}
+
+/**
+ * 有页签的面板：页签选择持久化的 sessionStorage 键。
+ *
+ * 键跟着**面板 id** 而不是组件走：一个面板换实现（如 ConfigPanelBody 内部
+ * 再拆组件）不该换键，否则用户上次停的页签会「失忆」一次。
+ */
+export const NAV_TAB_STORAGE_KEY: Partial<Record<NavCenterPanelId, string>> = {
+    stats: "navihive:tab:stats",
+    "config-appearance": "navihive:tab:config-appearance",
+    "config-data": "navihive:tab:config-data",
+    backup: "navihive:tab:backup",
+    account: "navihive:tab:account",
+};
+
+/**
+ * 按搜索词找一个面板的页签：页签名或别名包含关键词即命中，返回第一个命中项。
+ *
+ * 只做 `includes`，与左栏过滤同一种匹配语义；不反向包含（关键词比别名还长
+ * 的场景不存在，反向会把「板」这种单字匹配到「运营看板」——那是面板级的事）。
+ * 没写 tabs 的面板、空关键词都返回 null：调用方落默认页签。
+ */
+export function findTabBySearch(item: NavCenterItem, keyword: string): NavPanelTab | null {
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return null;
+    for (const tab of item.tabs ?? []) {
+        const text = [tab.label, ...(tab.keywords ?? [])].join(" ").toLowerCase();
+        if (text.includes(kw)) return tab;
+    }
+    return null;
 }
 
 /** 按 id 取条目（左栏分组与底部危险区都查） */

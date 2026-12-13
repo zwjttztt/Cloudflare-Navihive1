@@ -27,7 +27,12 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve, join } from "node:path";
 import { filterNavGroups } from "../src/components/settingsWorkspace/navFilter";
 import type { WorkspaceNavGroup } from "../src/components/settingsWorkspace/SettingsWorkspaceNav";
-import { NAV_CENTER_GROUPS, navSearchText } from "../src/components/navigationCenter/model";
+import {
+    NAV_CENTER_GROUPS,
+    navSearchText,
+    findTabBySearch,
+    NAV_TAB_STORAGE_KEY,
+} from "../src/components/navigationCenter/model";
 
 /** 单测会被复制到 script/tmp-tests/ 下再跑，逐级向上找真身 */
 function findProjectDir(): string {
@@ -228,3 +233,34 @@ function stripComments(src: string): string {
         })
         .join("\n");
 }
+
+test("搜索直达页签：命中页签名/别名返回对应页签，未命中返回 null", () => {
+    const appearance = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "config-appearance")!;
+    assert.equal(findTabBySearch(appearance, "壁纸")?.index, 1, "「壁纸」→ 视觉页签");
+    assert.equal(findTabBySearch(appearance, "css")?.index, 2, "大小写不敏感（CSS）");
+    assert.equal(findTabBySearch(appearance, "拼音")?.index, 2, "「拼音」→ 搜索与高级");
+    assert.equal(findTabBySearch(appearance, ""), null, "空关键词不命中");
+    assert.equal(findTabBySearch(appearance, "不存在的词"), null, "未命中返回 null");
+
+    const data = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "config-data")!;
+    assert.equal(findTabBySearch(data, "保留")?.index, 0, "「保留」→ 清理页签");
+    assert.equal(findTabBySearch(data, "重测")?.index, 1, "「重测」→ 检测页签");
+    assert.equal(findTabBySearch(data, "星标")?.index, 2, "「星标」→ 离线与同步页签");
+
+    const backup = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "backup")!;
+    assert.equal(findTabBySearch(backup, "还原")?.index, 1, "「还原」→ 恢复页签");
+
+    const vault = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "vault")!;
+    assert.equal(findTabBySearch(vault, "主密码"), null, "没有页签的面板返回 null");
+});
+
+test("页签持久化键与面板 id 对齐：有页签的面板都有键", () => {
+    const panelIds = ["stats", "config-appearance", "config-data", "backup", "account"] as const;
+    for (const id of panelIds) {
+        const item = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === id)!;
+        assert.ok(item.tabs?.length, id + " 应有页签元数据");
+        assert.ok(NAV_TAB_STORAGE_KEY[id], id + " 应有持久化键");
+        // 页签 index 必须从 0 连续递增，别给持久化留洞
+        item.tabs.forEach((tab, i) => assert.equal(tab.index, i, id + " 页签 index 应连续"));
+    }
+});

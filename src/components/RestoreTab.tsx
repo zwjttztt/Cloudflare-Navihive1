@@ -35,7 +35,8 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 
 export interface RestoreTabProps {
     /** 切到「备份」页：导入书签那一节会用到 */
-    setTab: Dispatch<SetStateAction<number>>;
+    /** 恢复成功/取消后跳回「备份」页签：只按值跳，不需要 updater 形态 */
+    setTab: (tab: number) => void;
     /**
      * 导入模式。默认合并（不删任何现有数据）；覆盖会额外删掉「备份里没有」的
      * 分组 / 卡片 —— 唯一会删东西的选项，所以默认关、开着时有红色警示，

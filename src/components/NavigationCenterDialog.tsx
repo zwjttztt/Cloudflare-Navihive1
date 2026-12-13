@@ -31,10 +31,12 @@ import { prefetchChunk } from "../utils/lazyPrefetch";
 import { dialogChunks } from "../utils/dialogChunks";
 import {
     findNavItem,
+    findTabBySearch,
     navSearchText,
     resolveNavActiveId,
     visibleNavDanger,
     visibleNavGroups,
+    NAV_TAB_STORAGE_KEY,
     type NavCenterPanelId,
 } from "./navigationCenter/model";
 // 面板的 props 类型走 `import type`：编译期就擦掉了，
@@ -259,6 +261,28 @@ export default function NavigationCenterDialog({
         onClose();
     };
 
+    // 左栏过滤词（2026-12-13「搜索直达页签」）：nav 外泄关键词到这里，
+    // 点中条目时先看命中了哪枚页签，命中就把目标页签写进 sessionStorage
+    // （键见 model.ts 的 NAV_TAB_STORAGE_KEY，与 usePersistedTab 同一套），
+    // 再打开面板 —— 面板初始化时会读到它，自然落在目标页签。
+    const [navKeyword, setNavKeyword] = useState("");
+    const handleSelectPanel = (id: string) => {
+        const item = findNavItem(id as Parameters<typeof findNavItem>[0]);
+        const kw = navKeyword.trim();
+        if (item && kw) {
+            const tab = findTabBySearch(item, kw);
+            const key = NAV_TAB_STORAGE_KEY[id as NavCenterPanelId];
+            if (tab && key) {
+                try {
+                    sessionStorage.setItem(key, String(tab.index));
+                } catch {
+                    /* 隐私模式：直达页签失效，退化为落默认页签 */
+                }
+            }
+        }
+        setActiveId(id as NavCenterPanelId);
+    };
+
     /** 右栏正文：九屏全部是真实面板（T01~T04 迁完，不再有占位） */
     const renderPanel = (): ReactNode => {
         if (active === "stats") return <StatsPanel {...stats} />;
@@ -291,7 +315,8 @@ export default function NavigationCenterDialog({
                     <SettingsWorkspaceNav
                         groups={navGroups}
                         activeId={active}
-                        onSelect={id => setActiveId(id as NavCenterPanelId)}
+                        onSelect={handleSelectPanel}
+                        onKeywordChange={setNavKeyword}
                         dangerItems={navDanger}
                         onSelectDanger={id => {
                             // 退出登录不是导航项：不改选中态，直接过二次确认

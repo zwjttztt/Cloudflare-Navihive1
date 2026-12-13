@@ -151,6 +151,8 @@ async function cleanup() {
     root = null;
     host = null;
     document.body.innerHTML = "";
+    // 页签持久化跨用例隔离：下个用例总是从「无存储」开始
+    sessionStorage.clear();
 }
 
 /** 左栏条目（危险区那条也带这个属性） */
@@ -393,9 +395,9 @@ test("摊平后的面板：点哪条渲染哪段，中心内不再有二级 Tab"
         });
     }
     // 2026-12-13：外观段按用户要求拆成 3 个页签；这里不再断言「没有 tab」，
-    // 改为断言恰好 3 个，且跨页签内容都能点到（视觉页 / 搜索与 CSS 页）。
+    // 改为断言恰好 3 个，且跨页签内容都能点到（视觉页 / 搜索与高级 页）。
     const tabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
-    assert.equal(tabs.length, 3, "外观段应有 基础 / 视觉 / 搜索与 CSS 三个页签");
+    assert.equal(tabs.length, 3, "外观段应有 基础 / 视觉 / 搜索与高级 三个页签");
     const clickTab = async (label: string) => {
         const t = tabs.find(el => (el.textContent || "").includes(label));
         assert.ok(t, `找不到页签「${label}」`);
@@ -406,10 +408,33 @@ test("摊平后的面板：点哪条渲染哪段，中心内不再有二级 Tab"
         (document.body.textContent || "").includes("获取图标API URL"),
         "视觉页应看到图标 API 设置"
     );
-    await clickTab("搜索与 CSS");
+    await clickTab("搜索与高级");
     assert.ok(
         (document.body.textContent || "").includes("自定义CSS"),
         "第三页应看到自定义 CSS"
+    );
+});
+
+test("左栏搜索命中页签别名：打开面板直接落到目标页签", async t => {
+    t.after(cleanup);
+    // 2026-12-13「搜索直达页签」：搜「壁纸」不该落默认页签再手点「视觉」。
+    const { props } = makeProps({ initialPanel: "stats" });
+    await mount(props);
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="搜索设置"]');
+    assert.ok(input, "左栏搜索框在");
+    await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(input!, "壁纸");
+        input!.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise(r => setTimeout(r, 0));
+    });
+    const item = document.querySelector<HTMLElement>('[data-workspace-nav="config-appearance"]');
+    assert.ok(item, "「壁纸」应命中外观与搜索");
+    await click(item);
+    assert.equal(
+        sessionStorage.getItem("navihive:tab:config-appearance"),
+        "1",
+        "命中「视觉」页签：打开前把目标页签写进 sessionStorage"
     );
 });
 

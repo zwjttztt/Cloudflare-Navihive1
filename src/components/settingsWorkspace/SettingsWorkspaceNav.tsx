@@ -100,6 +100,12 @@ export interface SettingsWorkspaceNavProps {
     /** 沉在左栏最底部的危险动作（退出登录一类）：error 色 + 隔一条分隔线 */
     dangerItems?: WorkspaceNavItem[];
     onSelectDanger?: (id: string) => void;
+    /**
+     * 过滤词外泄（2026-12-13）：调用方要拿它做「搜索直达页签」——
+     * 命中页签别名时，打开面板前把目标页签写进 sessionStorage
+     * （键在 model.ts 的 NAV_TAB_STORAGE_KEY）。可选：不传行为不变。
+     */
+    onKeywordChange?: (keyword: string) => void;
 }
 
 /** 条目的按压态（三种：普通 / 选中 / 危险） */
@@ -221,6 +227,7 @@ export default function SettingsWorkspaceNav({
     onSelect,
     dangerItems = [],
     onSelectDanger,
+    onKeywordChange,
 }: SettingsWorkspaceNavProps) {
     const [keyword, setKeyword] = useState("");
     /** 分组滚动盒：`ArrowDown` 要把焦点交给里面第一个可见条目 */
@@ -260,7 +267,10 @@ export default function SettingsWorkspaceNav({
             {/* 搜索行：轻量、低调（无标签、无描边），有词时才亮出清除按钮 */}
             <WorkspaceNavFilter
                 value={keyword}
-                onChange={setKeyword}
+                onChange={next => {
+                    setKeyword(next);
+                    onKeywordChange?.(next);
+                }}
                 onArrowDown={focusFirstItem}
                 sx={{ mb: 1, mx: 0.5 }}
             />

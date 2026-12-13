@@ -12,7 +12,6 @@
 // 2026-10-29：业务抽成命名导出的 `StatsHubPanel`，弹窗外壳只留一层包装 ——
 // 「设置」统一中心（NavigationCenterDialog）直接复用同一份面板，
 // 尺寸 / 标题 / 关闭按钮交给共享外壳（settingsWorkspace/），这里一行都不写。
-import { useState } from "react";
 import {
     Dialog,
     DialogTitle,
@@ -27,6 +26,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import InsightsIcon from "@mui/icons-material/Insights";
 import type { NavigationClient } from "../API/client";
+import { usePersistedTab } from "../hooks/usePersistedTab";
 import VisitsPanel from "./VisitsPanel";
 import StatsPanel from "./StatsPanel";
 import { dialogActionsSx, dialogContentSx, dialogTitleSx } from "./dialogShell";
@@ -62,7 +62,7 @@ export function StatsHubPanel({
     syncEnabled = false,
 }: StatsHubPanelProps) {
     // 0 = 访问统计，1 = 运营看板（仅 owner 可达）
-    const [tab, setTab] = useState(0);
+    const [tab, setTab] = usePersistedTab("navihive:tab:stats");
 
     return (
         <Box sx={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%" }}>

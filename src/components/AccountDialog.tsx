@@ -10,6 +10,8 @@
 
 import type { ChangeEvent } from "react";
 import { useState } from "react";
+import { usePersistedTab } from "../hooks/usePersistedTab";
+import WorkspaceStickyTop, { workspaceTabsSx } from "./settingsWorkspace/WorkspaceStickyTop";
 import {
     Box,
     Button,
@@ -245,7 +247,7 @@ export function AccountPanel({
 
     // 顶部分页：0 = 账号信息（账号管理各项）；1 = 密码健康（方案 A 面板）。
     // 拆成两页后，「密码健康」不再和账号管理信息堆在同一个长页里（参考「数据备份与恢复」的备份/恢复分页）。
-    const [tab, setTab] = useState(0);
+    const [tab, setTab] = usePersistedTab("navihive:tab:account");
 
     // 生成私钥要单独弹窗输入当前密码：不复用「账号与密码」那组输入框。
     // 否则只是想下载私钥的人被迫先填「当前密码」，再点保存会被判成「没填新密码」。
@@ -369,30 +371,21 @@ export function AccountPanel({
     // 内部内容只写一次：吸顶头（摘要 + 分页）+ 表单（DialogContent）。
     const body = (
         <>
-            <Box
-                className='account-sticky-head'
-                sx={{
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 3,
-                    flexShrink: 0,
-                    bgcolor: "background.paper",
-                    borderBottom: "1px solid",
-                    borderColor: "divider",
-                    pt: 1,
-                }}
-            >
-                <Box sx={{ px: 3, pb: 0.5 }}>{accountSummary}</Box>
+            {/* 2026-12-13：私有吸顶头换成与其他四屏同一枚 WorkspaceStickyTop ——
+                sticky / 不透明底 / 下描边 / 40px 只维护一份。摘要行加回来时
+                用 alignItems: stretch 让两块子内容各占整行。 */}
+            <WorkspaceStickyTop className='account-sticky-head' sx={{ pt: 1, alignItems: "stretch" }}>
+                <Box sx={{ px: 1, pb: 0.5, width: "100%" }}>{accountSummary}</Box>
                 <Tabs
                     value={tab}
                     onChange={(_, value: number) => setTab(value)}
                     variant='fullWidth'
-                    sx={{ px: 2 }}
+                    sx={workspaceTabsSx}
                 >
                     <Tab label='账号信息' />
                     <Tab label='密码健康' />
                 </Tabs>
-            </Box>
+            </WorkspaceStickyTop>
             <DialogContent
                 sx={{
                     ...dialogContentSx,

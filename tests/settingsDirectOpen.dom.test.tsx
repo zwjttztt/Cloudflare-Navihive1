@@ -91,6 +91,7 @@ async function cleanup() {
     host?.remove();
     host = null;
     document.body.innerHTML = "";
+    sessionStorage.clear();
 }
 
 async function click(el: HTMLElement | null | undefined) {
