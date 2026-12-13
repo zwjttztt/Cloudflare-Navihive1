@@ -89,3 +89,16 @@ test("一键收藏：bookmarklet 指向 /?add= 并带上标题", t => {
     assert.equal(href.includes("encodeURIComponent(location.href)"), true);
     assert.equal(href.includes("encodeURIComponent(document.title)"), true);
 });
+
+
+test("关于页入口：指向公开说明 /about.html 且新窗口打开", t => {
+    t.after(cleanup);
+    mount(<ShortcutsDialog open onClose={() => { }} />);
+    const link = [...document.querySelectorAll<HTMLAnchorElement>("a")].find(a =>
+        (a.textContent || "").includes("关于 NaviHive")
+    );
+    assert.ok(link, "帮助里要有关于页入口");
+    assert.equal(link!.getAttribute("href"), "/about.html");
+    assert.equal(link!.getAttribute("target"), "_blank");
+    assert.equal(link!.getAttribute("rel"), "noopener");
+});

@@ -211,6 +211,21 @@ export function ShortcutsPanel({ canInstall = false, onInstallApp }: ShortcutsPa
                 </Box>
             </Box>
 
+            <Box sx={{ mt: 2 }}>
+                <Typography variant='caption' color='text.secondary'>
+                    想了解功能、隐私与部署方式？看{" "}
+                    <Box
+                        component='a'
+                        href='/about.html'
+                        target='_blank'
+                        rel='noopener'
+                        sx={{ color: "primary.main" }}
+                    >
+                        关于 NaviHive
+                    </Box>
+                </Typography>
+            </Box>
+
             {/* 安装入口：只在浏览器给了安装事件时出现（见 props 说明）。
                 原来在弹窗底部按钮区，内联进中心后放进内容底部，关中心的「完成」仍由外层给。 */}
             {canInstall && onInstallApp && (

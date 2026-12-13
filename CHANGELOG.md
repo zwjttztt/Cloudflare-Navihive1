@@ -12,6 +12,15 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-13 · v43.7.5（P2：公开说明页）
+
+- `新增`：`public/about.html` —— 公开的功能、隐私与部署说明，独立静态页，
+  不进 SPA、不需要登录，也不含任何分组/笔记/账号数据；含 title/description/
+  canonical/OG，浅色/深色自适应。
+- `入口`：帮助面板底部「关于 NaviHive」，新窗口打开并 `rel=noopener`。
+- 验证：shortcutsHelp **5/5**；全量 **4488 pass + 1 skip**；typecheck / lint /
+  build / 预算全绿；构建产物确认 `dist/client/about.html`。
+
 ## 2026-12-13 · v43.7.4（P2：一键收藏 bookmarklet）
 
 - `新增`：帮助面板里增加「收藏到 NaviHive」bookmarklet，拖到书签栏后可在任意页面

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>关于 NaviHive · 个人导航站与笔记</title>
+        <meta name="description" content="NaviHive 是一个自托管的个人导航站：分组管理常用网站、健康检测、笔记与版本历史、私密分享、WebDAV 备份与 PWA 离线。" />
+        <meta name="theme-color" content="#1976d2" />
+        <link rel="canonical" href="https://home.zwjttzt.com/about.html" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="NaviHive" />
+        <meta property="og:title" content="关于 NaviHive · 个人导航站与笔记" />
+        <meta property="og:description" content="自托管个人导航站：分组、健康检测、笔记、私密分享、备份与离线。" />
+        <meta property="og:url" content="https://home.zwjttzt.com/about.html" />
+        <meta property="og:image" content="https://home.zwjttzt.com/icons/icon-512.png" />
+        <style>
+            :root {
+                color-scheme: light dark;
+                --bg: #f7f8fb;
+                --surface: #ffffff;
+                --text: #1b1f27;
+                --muted: #5b6472;
+                --border: #dfe3ea;
+                --accent: #1976d2;
+                --radius: 14px;
+            }
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --bg: #0f1218;
+                    --surface: #171b23;
+                    --text: #e8ecf3;
+                    --muted: #a2acbb;
+                    --border: #2a3140;
+                    --accent: #7cb3ff;
+                }
+            }
+            * { box-sizing: border-box; }
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--text);
+                font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif;
+            }
+            main { max-width: 760px; margin: 0 auto; padding: 48px 20px 72px; }
+            header { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+            header img { width: 40px; height: 40px; border-radius: 10px; }
+            h1 { font-size: 30px; line-height: 1.25; margin: 0 0 8px; }
+            h2 { font-size: 19px; margin: 36px 0 10px; }
+            p, li { color: var(--text); }
+            .lead { color: var(--muted); margin: 0 0 24px; }
+            section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; }
+            section + section { margin-top: 16px; }
+            ul { margin: 8px 0 0; padding-left: 1.2em; }
+            li + li { margin-top: 6px; }
+            code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; background: color-mix(in srgb, var(--accent) 10%, transparent); padding: 1px 6px; border-radius: 6px; }
+            .muted { color: var(--muted); font-size: 14px; }
+            a { color: var(--accent); text-decoration: none; }
+            a:hover { text-decoration: underline; }
+            .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
+            .btn { display: inline-flex; align-items: center; padding: 9px 16px; border-radius: 10px; border: 1px solid var(--border); color: var(--text); }
+            .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+            .btn-primary:hover { text-decoration: none; filter: brightness(1.05); }
+        </style>
+    </head>
+    <body>
+        <main>
+            <header>
+                <img src="/icons/icon-192.png" alt="" width="40" height="40" />
+                <strong>NaviHive</strong>
+            </header>
+
+            <h1>一个自托管的个人导航站</h1>
+            <p class="lead">
+                把每天要打开的网站收进分组，把「为什么收藏它」写进备注，再用笔记和私密分享把上下文留住。
+                数据在你自己的服务器或 Cloudflare 账号里，不经过第三方统计。
+            </p>
+
+            <section>
+                <h2>核心能力</h2>
+                <ul>
+                    <li><strong>导航与分组</strong>：拖拽排序、跨组移动、星标、标签筛选、最近访问、密度与视图切换。</li>
+                    <li><strong>链接健康</strong>：定时检测并在卡片上标注可疑链接；区分 403/429/超时等状态，支持人工纠偏。</li>
+                    <li><strong>笔记</strong>：Markdown 编辑、双向链接、标签/文件夹、版本历史、附件、导出 PDF。</li>
+                    <li><strong>私密分享</strong>：笔记或分组生成 token 链接，可选有效期与访问口令；分享页 <code>noindex</code>，不进搜索引擎。</li>
+                    <li><strong>备份与离线</strong>：WebDAV 自动备份、整站导入导出、PWA 安装与离线外壳。</li>
+                    <li><strong>可选 AI</strong>：站点元信息补全、语义搜索与标签建议；不配置也能完整使用。</li>
+                </ul>
+            </section>
+
+            <section>
+                <h2>数据与隐私</h2>
+                <ul>
+                    <li>默认单用户自托管，没有广告、没有第三方分析脚本。</li>
+                    <li>性能指标（RUM）只存 LCP/INP/CLS/TTFB 数值，不存 URL、IP、账号或设备标识。</li>
+                    <li>分享链接等同密码：知道链接即可访问；设了口令的分享不会把标题写进社交预览。</li>
+                    <li>站点密码、WebDAV/AI 口令按需读取，不随首屏数据全量下发。</li>
+                </ul>
+            </section>
+
+            <section>
+                <h2>部署方式</h2>
+                <ul>
+                    <li><strong>Cloudflare</strong>：Workers + D1 + KV，静态资源由 Workers Assets 提供。</li>
+                    <li><strong>自托管</strong>：Docker 镜像 + SQLite 数据卷，反代（Nginx）提供 TLS；支持 ARM64。</li>
+                    <li>备份可只依赖 WebDAV，不绑定某一家云服务。</li>
+                </ul>
+                <p class="muted">本页是公开说明，不包含任何私人分组、笔记或账号数据。</p>
+            </section>
+
+            <div class="actions">
+                <a class="btn btn-primary" href="/">进入导航站</a>
+                <a class="btn" href="https://github.com/zwjttztt/Cloudflare-Navihive1" rel="noopener">查看源码</a>
+            </div>
+        </main>
+    </body>
+</html>
