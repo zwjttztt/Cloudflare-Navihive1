@@ -12,6 +12,18 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-13 · v43.6.0（P0：分享预览 + 移动端更多入口）
+
+- `分享预览`：新增 `worker/shareMeta.ts`，`/s/<token>`、`/sg/<token>` 的 HTML 在
+  `</head>` 前注入 `og:*` / `twitter:*` / `canonical`；标题取笔记/分组名，摘要取正文前
+  120 字。设了口令的分享降级为「受保护的分享」，**不泄露标题与摘要**；noindex 不变。
+  非分享路由零额外开销。
+- `移动端`：卡片新增触屏常显「更多操作」按钮，复用现有右键菜单，账号/密码/编辑/
+  笔记/删除在手机上重新可达（不再需要先进设置绕一圈）。桌面仍靠右键/菜单键。
+- 验证：shareMeta **6/6**、siteCard **22/22**；全量 **4478 pass + 1 skip**；
+  typecheck / lint（27 警告）/ build / 预算全绿。
+- 未完成：P0-2（web-vitals RUM）需新增公开写端点与每日聚合存储，单独一轮做。
+
 ## 2026-12-12 · v43.5.7（站点卡片统一三行描述）
 
 - `修复`：`SiteCardDescription` 统一 `WebkitLineClamp: 3` + `minHeight: 3.75em`，

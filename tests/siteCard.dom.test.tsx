@@ -595,3 +595,13 @@ test("#477 预览里的附件链接要开附件预览弹窗，而不是整页跳
         "必须拦下默认行为 —— 不拦的话浏览器整页跳到 /api/notes/attachments/…，记事本都被顶掉"
     );
 });
+
+test("触屏更多入口：卡片始终渲染可访问的「更多操作」（账号/密码/编辑在手机上够得着）", () => {
+    // 手机上右键菜单不可达，nav-touch 又隐藏了复制账号/密码与星标；
+    // 这个按钮是那些操作的唯一显性入口，不能被后续「精简卡片」时顺手删掉。
+    mount(<SiteCard site={makeSite({ username: "u", password: "p" })} onUpdate={() => {}} onDelete={() => {}} />);
+    const more = byLabel("更多操作");
+    assert.ok(more, "缺少 aria-label=更多操作 的入口");
+    assert.equal(more!.className.includes("nav-card-more"), true, "显隐由 .nav-card-more 的设备口径控制");
+    cleanup();
+});

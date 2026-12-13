@@ -38,6 +38,7 @@ import { handleAccountRoutes } from "./routes/account";
 import { handleAiRoutes } from "./routes/ai";
 import { handleBackupRoutes } from "./routes/backup";
 import { handleConfigRoutes } from "./routes/config";
+import { buildShareMetaTags, injectShareMeta, parseSharePath, summarizeForMeta, type ShareMeta } from "./shareMeta";
 import { handleDataRoutes } from "./routes/data";
 import { handleVaultRoutes } from "./routes/vault";
 import { enforceAuth, enforceMaintenance, type TokenSession } from "./routes/middleware";
@@ -137,6 +138,77 @@ async function recordServerError(
     }
 }
 
+
+/**
+ * 分享页的 OG 元数据（P0-1）。查不到 / 表未迁移 / 设了口令都返回降级信息，
+ * 绝不让一次 meta 查询把整页 500 掉。
+ */
+async function resolveShareMeta(env: Env, pathname: string): Promise<ShareMeta | null> {
+    const parsed = parseSharePath(pathname);
+    if (!parsed) return null;
+    const db = env?.DB;
+    if (!db) return null;
+    try {
+        if (parsed.kind === "note") {
+            const row = await db
+                .prepare(
+                    `SELECT n.title AS title, n.content AS content, s.password AS password
+                     FROM note_share s
+                     JOIN notes n ON n.id = s.note_id AND n.uuid = s.note_uuid AND n.user_id IS s.user_id
+                     WHERE s.token = ? AND (s.expires_at IS NULL OR s.expires_at > ?)`
+                )
+                .bind(parsed.token, Date.now())
+                .first<{ title: string | null; content: string | null; password: string | null }>();
+            if (!row) return null;
+            return {
+                kind: "note",
+                title: row.title || "未命名笔记",
+                description: summarizeForMeta(row.content || ""),
+                passwordProtected: Boolean(row.password),
+            };
+        }
+        const row = await db
+            .prepare(
+                `SELECT g.name AS name, s.password AS password,
+                        (SELECT COUNT(*) FROM sites WHERE group_id = g.id) AS count
+                 FROM group_share s
+                 JOIN groups g ON g.id = s.group_id
+                 WHERE s.token = ? AND (s.expires_at IS NULL OR s.expires_at > ?)`
+            )
+            .bind(parsed.token, Date.now())
+            .first<{ name: string | null; password: string | null; count: number | null }>();
+        if (!row) return null;
+        return {
+            kind: "group",
+            title: row.name || "分享的分组",
+            description: `${row.count ?? 0} 个站点的公开分组`,
+            passwordProtected: Boolean(row.password),
+        };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * 给分享页 HTML 注入 OG。只改 </head> 前的一小段，其余字节原样返回；
+ * 缓存/编码头要重算（text() 已解压，content-length 不能沿用）。
+ */
+async function withSharePreview(response: Response, requestUrl: URL, env: Env): Promise<Response> {
+    const meta = await resolveShareMeta(env, requestUrl.pathname);
+    if (!meta) return response;
+    try {
+        const html = await response.text();
+        const tags = buildShareMetaTags(meta, requestUrl.toString(), requestUrl.origin);
+        const headers = new Headers(response.headers);
+        headers.delete("content-length");
+        headers.delete("content-encoding");
+        headers.set("content-type", "text/html; charset=utf-8");
+        return new Response(injectShareMeta(html, tags), { status: response.status, headers });
+    } catch {
+        return response;
+    }
+}
+
 async function handleRequest(request: Request, env: Env, rid: string): Promise<Response> {
     const url = new URL(request.url);
 
@@ -196,7 +268,11 @@ async function handleRequest(request: Request, env: Env, rid: string): Promise<R
                 return new Response("Not Found", { status: 404, headers: TEXT_HEADERS() });
             }
             try {
-                return await assets.fetch(new Request(new URL("/index.html", request.url)));
+                const page = await assets.fetch(new Request(new URL("/index.html", request.url)));
+                // P0-1：分享页注入 OG / canonical；非分享路由原样返回，零额外开销。
+                return parseSharePath(url.pathname)
+                    ? await withSharePreview(page, url, env)
+                    : page;
             } catch {
                 return new Response("Not Found", { status: 404, headers: TEXT_HEADERS() });
             }

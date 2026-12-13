@@ -32,6 +32,7 @@ import {
     alpha,
 } from "@mui/material";
 import SettingsIcon from "@mui/icons-material/Settings";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
 import StarIcon from "@mui/icons-material/Star";
 import StarBorderIcon from "@mui/icons-material/StarBorder";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
@@ -413,6 +414,43 @@ const SiteCard = memo(function SiteCard({
                 aria-label='网站设置'
             >
                 <SettingsIcon fontSize='small' />
+            </IconButton>
+        );
+
+    // 触屏「更多」入口：右键菜单在手机上够不着，而 nav-touch 又隐藏了
+    // 复制账号/密码与星标（2026-11-08 的移动端简化）。把同一份菜单挂到一个
+    // 常显按钮上，账号/密码/编辑/笔记/删除都能一键到达，不用先绕进设置。
+    // 桌面端不渲染显隐：CSS 里 .nav-card-more 基础 display:none，
+    // html.nav-touch 下才显示（与设置/笔记按钮同一套设备口径）。
+    const renderMoreButton = () =>
+        !isEditMode &&
+        !isList &&
+        !isWall &&
+        !selectMode && (
+            <IconButton
+                className='nav-card-more'
+                size='small'
+                aria-label='更多操作'
+                onClick={e => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setMenuPos({ left: rect.left, top: rect.bottom + 4 });
+                }}
+                sx={{
+                    position: "absolute",
+                    top: 8,
+                    left: 8,
+                    minWidth: { xs: 32, sm: 28 },
+                    minHeight: { xs: 32, sm: 28 },
+                    p: 0,
+                    bgcolor: "var(--glass-bg-hover)",
+                    backdropFilter: "blur(6px)",
+                    WebkitBackdropFilter: "blur(6px)",
+                    transition: "background-color .2s",
+                    zIndex: 2,
+                    "&:hover": { bgcolor: "action.selected" },
+                }}
+            >
+                <MoreVertIcon fontSize='small' />
             </IconButton>
         );
 
@@ -1011,6 +1049,7 @@ const SiteCard = memo(function SiteCard({
             </Card>
 
             {/* 网站设置按钮（放在链接外面，避免 a 里嵌交互元素） */}
+            {renderMoreButton()}
             {!selectMode && renderSettingsButton()}
 
             {/* 星标与多选勾选都浮在卡片上，不进链接内部 */}
