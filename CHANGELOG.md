@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-13 · v43.7.6（RUM 数据接上看板）
+
+- `新增`：运营看板（owner）增加「真实用户性能（近 7 天）」：LCP / INP / CLS / TTFB 的
+  P75 + 样本数；阈值绿/黄标注（LCP 2500/4000ms、INP 200/500ms、CLS 0.1/0.25）。
+- 接口独立于 `/api/stats`：老部署没有 `/api/ops/rum` 或还没有样本时静默退回占位，
+  不影响主看板；单测里的假 client 没有 `request` 也会跳过。
+- 验证：statsDashboard **3/3**；全量 **4489 pass + 1 skip**；typecheck / lint / build / 预算全绿。
+
 ## 2026-12-13 · v43.7.5（P2：公开说明页）
 
 - `新增`：`public/about.html` —— 公开的功能、隐私与部署说明，独立静态页，

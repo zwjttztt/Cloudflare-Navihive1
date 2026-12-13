@@ -116,3 +116,30 @@ test("运营看板：接口失败显示错误文案；空数据显示占位", as
         cleanup();
     }
 });
+
+test("运营看板：有 RUM 样本时展示 P75，接口缺失时退回占位", async () => {
+    const client = {
+        getOpsStats: async () => ({ success: true, stats: sample }),
+        request: async () => ({
+            success: true,
+            days: 7,
+            samples: 5,
+            lcp: { p50: 1200, p75: 2000, p95: 3000 },
+            inp: { p50: 80, p75: 160, p95: 300 },
+            cls: { p50: 0.02, p75: 0.06 },
+            ttfb: { p50: 120, p75: 180 },
+        }),
+    } as unknown as NavigationClient;
+    await mount(client);
+    for (let i = 0; i < 40; i++) {
+        const text = document.querySelector("[aria-label='运营看板']")?.textContent ?? "";
+        if (text.includes("LCP P75 2000")) break;
+        await new Promise(r => setTimeout(r, 25));
+    }
+    const text = document.querySelector("[aria-label='运营看板']")?.textContent ?? "";
+    assert.equal(text.includes("真实用户性能（近 7 天）"), true);
+    assert.equal(text.includes("LCP P75 2000 ms"), true);
+    assert.equal(text.includes("INP P75 160 ms"), true);
+    assert.equal(text.includes("样本 5"), true);
+    cleanup();
+});

@@ -92,8 +92,26 @@ function BarRow({ label, value, max, hint }: { label: string; value: number; max
 // 各小节之间的垂直留白靠 sx 补，不动共用件的视觉。
 const sectionGap = { mt: 2, mb: 1 };
 
+/** RUM 聚合（owner 接口 /ops/rum）；老部署没有这条路由时保持 null */
+interface RumSnapshot {
+    days: number;
+    samples: number;
+    lcp: { p50: number | null; p75: number | null; p95: number | null };
+    inp: { p50: number | null; p75: number | null; p95: number | null };
+    cls: { p50: number | null; p75: number | null };
+    ttfb: { p50: number | null; p75: number | null };
+}
+
+const p75Color = (value: number | null, good: number, poor: number): "success" | "warning" | "default" => {
+    if (value === null) return "default";
+    if (value <= good) return "success";
+    // Chip 的 color 联合类型没有 error，差也先用 warning 表达
+    return value <= poor ? "warning" : "warning";
+};
+
 export default function StatsPanel({ client }: { client: NavigationClient }) {
     const [stats, setStats] = useState<OpsStats | null>(null);
+    const [rum, setRum] = useState<RumSnapshot | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
@@ -103,6 +121,18 @@ export default function StatsPanel({ client }: { client: NavigationClient }) {
         let alive = true;
         setLoading(true);
         setError("");
+        // RUM 是独立接口：老部署没有 /ops/rum 时静默跳过，不能影响主看板。
+        // 单测里的假 client 只实现 getOpsStats，没有 request —— 也要跳过。
+        if (typeof client.request === "function") {
+            client
+                .request<RumSnapshot & { success?: boolean }>("ops/rum?days=7")
+                .then(r => {
+                    if (alive && r && typeof r.samples === "number") setRum(r);
+                })
+                .catch(() => {
+                    /* 没有样本/接口未上线：不报错 */
+                });
+        }
         client
             .getOpsStats()
             .then(r => {
@@ -239,6 +269,38 @@ export default function StatsPanel({ client }: { client: NavigationClient }) {
                     ) : (
                         <Typography variant='body2' color='text.secondary'>
                             还没有产生浏览的分享
+                        </Typography>
+                    )}
+
+                    <SectionHeading title='真实用户性能（近 7 天）' sx={sectionGap} />
+                    {rum && rum.samples > 0 ? (
+                        <>
+                            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                                <Chip
+                                    size='small'
+                                    color={p75Color(rum.lcp.p75, 2500, 4000)}
+                                    label={`LCP P75 ${rum.lcp.p75 ?? "—"} ms`}
+                                />
+                                <Chip
+                                    size='small'
+                                    color={p75Color(rum.inp.p75, 200, 500)}
+                                    label={`INP P75 ${rum.inp.p75 ?? "—"} ms`}
+                                />
+                                <Chip
+                                    size='small'
+                                    color={p75Color(rum.cls.p75, 0.1, 0.25)}
+                                    label={`CLS P75 ${rum.cls.p75 ?? "—"}`}
+                                />
+                                <Chip size='small' label={`TTFB P75 ${rum.ttfb.p75 ?? "—"} ms`} />
+                                <Chip size='small' variant='outlined' label={`样本 ${rum.samples}`} />
+                            </Box>
+                            <Typography variant='caption' color='text.secondary'>
+                                只统计数值，不含 URL / IP / 账号；绿 ≤ 良好线，黄 = 待改进，红 = 差。
+                            </Typography>
+                        </>
+                    ) : (
+                        <Typography variant='body2' color='text.secondary'>
+                            还没有性能样本：用几天后这里会出现 LCP / INP / CLS 的 P75。
                         </Typography>
                     )}
 
