@@ -40,6 +40,7 @@ import ConfirmDialog from "./components/ConfirmDialogGate";
 // 浮层挂载点：纯渲染的 JSX，从 App 的渲染树里抽出来
 // （背景装饰层已随 AppOverlays 一起搬走，见上面那条 import）
 import OverlayHost from "./components/OverlayHost";
+import FirstRunGuide from "./components/FirstRunGuide";
 import BuildBadge from "./components/BuildBadge";
 import { useDocumentEffects } from "./hooks/useDocumentEffects";
 import { useConfigController } from "./hooks/useConfigController";
@@ -338,6 +339,36 @@ function App() {
     // 新增认证状态（这两个开关留在 App：useSites 的鉴权失败回调比账号 hook 更早用到它们的 setter）
     const [isAuthRequired, setIsAuthRequired] = useState(false);
     const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+    // 首运行向导：登录后库里一个分组都没有时弹一次。写一次性标记，
+    // 以后把分组删空也不会再弹（否则清理数据会被当新用户）。
+    const FIRST_RUN_KEY = "navihive:firstRunDone";
+    const [showFirstRun, setShowFirstRun] = useState(false);
+    useEffect(() => {
+        if (loading || !isAuthenticated || groups.length > 0) return;
+        try {
+            if (localStorage.getItem(FIRST_RUN_KEY) === "1") return;
+        } catch {
+            /* 隐私模式下 localStorage 可能不可写：仍然弹，关闭时再尝试写 */
+        }
+        setShowFirstRun(true);
+    }, [loading, isAuthenticated, groups.length]);
+    const dismissFirstRun = () => {
+        setShowFirstRun(false);
+        try {
+            localStorage.setItem(FIRST_RUN_KEY, "1");
+        } catch {
+            /* 写不进去就下次再弹，不影响本次关闭 */
+        }
+    };
+    const importFromFirstRun = () => {
+        dismissFirstRun();
+        setBookmarkOpen(true);
+    };
+    const addGroupFromFirstRun = () => {
+        dismissFirstRun();
+        handleOpenAddGroup();
+    };
     // 懒弹窗块的空闲预取（2026-10-17 首开延迟排查）：首屏渲染完、浏览器空闲时，
     // 按「常用优先」把「设置」菜单、卡片菜单与各弹窗的块逐个备齐 ——
     // 用户第一次点击任何按键都不用再现场等块下载（详见 utils/lazyPrefetch.ts 头注）。
@@ -2447,6 +2478,12 @@ function App() {
                 </Container>
 
                 {/* 手机端底部导航：搜索 / 分组 / 新增 / 更多 */}
+                <FirstRunGuide
+                    open={showFirstRun}
+                    onImport={importFromFirstRun}
+                    onAddGroup={addGroupFromFirstRun}
+                    onDismiss={dismissFirstRun}
+                />
                 <OverlayHost
                     mobile={{
                         onSearch: () => {

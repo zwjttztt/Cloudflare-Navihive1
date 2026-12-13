@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-13 · v43.7.3（P1：首运行向导）
+
+- `新增`：登录后库里没有任何分组时弹一次「三步搭好导航页」：导入书签 / 新建分组 /
+  备份提示；两个按钮直接复用现有导入与建组入口，不在向导里重复表单。
+- 关闭或操作后写 `navihive:firstRunDone`，以后把分组删空也不会再弹；
+  localStorage 不可写（隐私模式）仍可正常关闭。
+- 弹窗遵循仓库规范：`dialogShell` 公共内边距 + `DialogCloseButton` 可见关闭出口。
+- 验证：firstRunGuide **2/2** + 弹窗规范 **12/12**；全量 **4486 pass + 1 skip**；
+  typecheck / lint / build / 预算全绿。
+
 ## 2026-12-13 · v43.7.2（P1：收藏理由在卡片可见）
 
 - `内容表达`：站点备注（`site.notes`，即「为什么收藏它」）有值时，标题行挂一个
