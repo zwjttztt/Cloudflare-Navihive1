@@ -164,6 +164,53 @@ export function ShortcutsPanel({ canInstall = false, onInstallApp }: ShortcutsPa
                 </TableBody>
             </Table>
 
+            {/* 从任意页面一键收藏：bookmarklet 把当前页 URL + 标题送到 /?add=，
+                站点打开后直接进「新增网站」并预填。拖到书签栏即可长期使用。 */}
+            <Box sx={{ mt: 2.5 }}>
+                <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>
+                    从任意页面一键收藏
+                </Typography>
+                <Typography variant='caption' color='text.secondary' component='p' sx={{ mt: 0.5 }}>
+                    把下面这个按钮拖到浏览器书签栏；以后在任意页面点它，就会带着网址和标题回到这里。
+                </Typography>
+                <Box
+                    component='a'
+                    // React 19 会把 javascript: href 改写成抛错占位（安全策略），
+                    // 但 bookmarklet 本来就只能是 javascript: —— 挂载后用原生 API 写属性，
+                    // 不经过 React 的 URL 检查。点击时阻止跳转（CSP 也不允许执行）。
+                    ref={(el: HTMLAnchorElement | null) => {
+                        if (el) {
+                            const origin = typeof window !== "undefined" ? window.location.origin : "";
+                            el.setAttribute(
+                                "href",
+                                `javascript:(()=>{location.href='${origin}/?add='+encodeURIComponent(location.href)+'&name='+encodeURIComponent(document.title)})()`
+                            );
+                        }
+                    }}
+                    onClick={(e: React.MouseEvent) => e.preventDefault()}
+                    draggable
+                    sx={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 0.75,
+                        mt: 1,
+                        px: 1.5,
+                        py: 0.75,
+                        borderRadius: "10px",
+                        border: "1px dashed",
+                        borderColor: "divider",
+                        color: "text.primary",
+                        textDecoration: "none",
+                        fontSize: 13,
+                        cursor: "grab",
+                        userSelect: "none",
+                        "&:hover": { bgcolor: "action.hover" },
+                    }}
+                >
+                    收藏到 NaviHive
+                </Box>
+            </Box>
+
             {/* 安装入口：只在浏览器给了安装事件时出现（见 props 说明）。
                 原来在弹窗底部按钮区，内联进中心后放进内容底部，关中心的「完成」仍由外层给。 */}
             {canInstall && onInstallApp && (

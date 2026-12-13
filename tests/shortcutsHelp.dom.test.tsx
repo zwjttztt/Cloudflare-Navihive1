@@ -75,3 +75,17 @@ test("没给安装事件：不出现「安装到桌面」（别放一个点了�
     assert.ok(!buttons().includes("安装到桌面"), `实际 ${JSON.stringify(buttons())}`);
     assert.ok(buttons().includes("知道了"), "关闭按钮照旧");
 });
+
+test("一键收藏：bookmarklet 指向 /?add= 并带上标题", t => {
+    t.after(cleanup);
+    mount(<ShortcutsDialog open onClose={() => { }} />);
+    const link = [...document.querySelectorAll<HTMLAnchorElement>("a")].find(a =>
+        (a.textContent || "").includes("收藏到 NaviHive")
+    );
+    assert.ok(link, "帮助里要有可拖拽的收藏入口");
+    const href = link!.getAttribute("href") || "";
+    assert.equal(href.startsWith("javascript:"), true, "必须是 bookmarklet");
+    assert.equal(href.includes("/?add="), true, `必须带 add 深链：${href}`);
+    assert.equal(href.includes("encodeURIComponent(location.href)"), true);
+    assert.equal(href.includes("encodeURIComponent(document.title)"), true);
+});

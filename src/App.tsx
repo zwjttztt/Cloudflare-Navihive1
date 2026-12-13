@@ -1199,6 +1199,32 @@ function App() {
         onMenuClose: handleMenuClose,
     });
 
+    // bookmarklet：/?add=<url>&name=<title> 直接进「新增网站」并预填。
+    // 只在登录后处理（未登录时参数留着，登录回来再消费）；处理完清掉参数，
+    // 避免刷新重复弹窗。
+    useEffect(() => {
+        if (!isAuthenticated) return;
+        const params = new URLSearchParams(window.location.search);
+        const add = params.get("add");
+        if (!add) return;
+        let parsed: URL;
+        try {
+            parsed = new URL(add);
+        } catch {
+            return;
+        }
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
+        const title = params.get("name") || "";
+        // 必须落到一个具体分组：没有分组时先不弹新增（用户需要先建组）。
+        const targetGroup = groups[0]?.id;
+        if (typeof targetGroup !== "number") return;
+        handleOpenAddSite(targetGroup, { url: parsed.toString(), ...(title ? { name: title } : {}) });
+        params.delete("add");
+        params.delete("name");
+        const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}${window.location.hash}`;
+        window.history.replaceState(null, "", next);
+    }, [isAuthenticated, groups, handleOpenAddSite]);
+
     // 新增站点弹窗的 AI 补全（超时 + 请求号防串台）整套搬到 hooks/useNewSiteAiAssist.ts。
     // 引用点名字保持不变，下面的 JSX 一行都不用改。
     const {

@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-13 · v43.7.4（P2：一键收藏 bookmarklet）
+
+- `新增`：帮助面板里增加「收藏到 NaviHive」bookmarklet，拖到书签栏后可在任意页面
+  一键把当前 URL + 标题送回本站。
+- `深链`：App 登录后消费 `/?add=<url>&name=<title>`，直接打开「新增网站」并预填；
+  只接受 http/https，处理完清掉参数避免刷新重弹。没有分组时不弹（需先建组）。
+- `实现细节`：React 19 会把 `javascript:` href 改写成抛错占位，因此 href 在挂载后
+  由原生 `setAttribute` 写入；点击被阻止，CSP 不执行脚本。
+- 验证：shortcutsHelp **4/4**；全量 **4487 pass + 1 skip**；typecheck / lint /
+  build / 预算全绿。
+
 ## 2026-12-13 · v43.7.3（P1：首运行向导）
 
 - `新增`：登录后库里没有任何分组时弹一次「三步搭好导航页」：导入书签 / 新建分组 /
