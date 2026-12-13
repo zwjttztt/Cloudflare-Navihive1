@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "NaviHive API",
-    "version": "43.6.0",
+    "version": "43.7.0",
     "description": "由 script/openapi.mjs 从路由源码生成（谁认领谁的探测结果），请勿手改。\n人工阅读版说明（鉴权、错误形状、限速）见 docs/api.md。"
   },
   "servers": [
@@ -4316,6 +4316,62 @@
         ],
         "summary": "POST /report-error",
         "operationId": "handlepublicroutes-post-report-error",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/rum": {
+      "get": {
+        "tags": [
+          "handleOpsRoutes"
+        ],
+        "summary": "GET /rum",
+        "operationId": "handleopsroutes-get-rum",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "handlePublicRoutes"
+        ],
+        "summary": "POST /rum",
+        "operationId": "handlepublicroutes-post-rum",
         "security": [],
         "responses": {
           "200": {

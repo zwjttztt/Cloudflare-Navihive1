@@ -8,6 +8,7 @@ import { ApiError, API_ERROR_CODES, errorResponse } from "../lib/apiError";
 import { DEFAULT_TOKEN_TTL, REMEMBER_TOKEN_TTL, type LoginRequest } from "../../src/API/http";
 import { handleCspReport } from "../csp";
 import { reportError } from "../errorReport";
+import { recordRum, sanitizeRumSample } from "../rum";
 import { proxyIcon, proxyIcons } from "../icon";
 import {
     bumpGuard,
@@ -286,6 +287,20 @@ export async function handlePublicRoutes(ctx: RouteCtx): Promise<Response | null
     // 客户端错误上报（不鉴权：崩在登录态外的崩溃更不该被挡）
     if (path === "report-error" && method === "POST") {
         return await reportError(request, env);
+    }
+
+    // RUM（真实用户性能）上报：公开、永不失败。
+    // 分享页与未登录用户也要能报；写库失败、body 非法都静默 204 ——
+    // 性能采集不能反过来给用户制造错误。
+    if (path === "rum" && method === "POST") {
+        try {
+            const body = await readJsonBody<Record<string, unknown>>(request);
+            const sample = sanitizeRumSample(body);
+            if (sample) await recordRum(env.DB, sample);
+        } catch {
+            /* 静默：采集失败不影响页面 */
+        }
+        return new Response(null, { status: 204 });
     }
 
     // 登录路由 - 不需要验证

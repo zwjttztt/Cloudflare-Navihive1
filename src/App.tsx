@@ -1,5 +1,6 @@
 import { reportError } from "./utils/errorReporter";
 import { prefetchOnIdle } from "./utils/lazyPrefetch";
+import { installRum } from "./utils/rum";
 import { dialogChunks } from "./utils/dialogChunks";
 import {
     useState,
@@ -319,6 +320,9 @@ function App() {
     useEffect(() => {
         groupsRef.current = groups;
     }, [groups]);
+
+    // 真实用户性能采集：挂一次，页面隐藏时发一次；失败静默。
+    useEffect(() => installRum(), []);
 
     // D2 双向绑定：把站点列表喂给模块级索引，记事本那边 `[[站名]]` 才认得出来。
     // 只存 id / name / url 三个字段的最小快照 —— 索引只用于「名字/网址匹配」，

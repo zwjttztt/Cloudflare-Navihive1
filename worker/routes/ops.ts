@@ -8,6 +8,7 @@ import { ApiError, errorResponse } from "../lib/apiError";
 import { readJsonBody } from "./jsonBody";
 import { enforceWriteGuard, writeBucket } from "../loginGuard";
 import { SLOW_REQUEST_MS, metricsSnapshot } from "../../shared/metrics";
+import { rumSnapshot } from "../rum";
 
 export async function handleOpsRoutes(ctx: RouteCtx): Promise<Response | null> {
     const {
@@ -83,6 +84,18 @@ export async function handleOpsRoutes(ctx: RouteCtx): Promise<Response | null> {
             // 把阈值一起回给前端：否则「slowRequests 到底是什么算慢」只能靠读代码
             slowThresholdMs: SLOW_REQUEST_MS,
         });
+    }
+
+    // 真实用户性能分位数（仅 owner）。与 /metrics 的进程计数分开：
+    // 这里回答「真实网络下 LCP/INP/CLS 多少」，不是「这个 isolate 几个 5xx」。
+    if (path === "rum" && method === "GET") {
+        const uid = api.getCurrentUserId();
+        const me = uid !== null ? await api.getUserById(uid) : null;
+        if (!me || me.role !== "owner") {
+            return errorResponse(ApiError.forbidden("仅站点所有者可以查看性能指标"));
+        }
+        const days = Math.min(30, Math.max(1, Number(url.searchParams.get("days")) || 7));
+        return Response.json({ success: true, rum: await rumSnapshot(api.db, days) });
     }
 
     // 前端错误上报的聚合视图（仅 owner）。

@@ -12,6 +12,18 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-13 · v43.7.0（P0-2：RUM 真实用户性能）
+
+- `采集`：`src/utils/rum.ts` 用原生 PerformanceObserver 采 LCP / INP（最慢一次交互近似）/
+  CLS / TTFB，页面隐藏时 sendBeacon 发一次；不依赖 web-vitals，不占首屏预算。
+- `存储`：公开 `POST /api/rum` 只存数值（不存 URL/UA/IP/账号），按天写入 `configs`
+  的 `rum:YYYY-MM-DD`（每天上限 200 条）；采集失败永远静默 204，不影响页面。
+- `查看`：owner 专属 `GET /api/ops/rum?days=7`，返回 LCP/INP 的 P50/P75/P95 与
+  CLS/TTFB 的 P50/P75；与 `/metrics` 的进程计数语义分开。
+- 隐私：设口令的分享页也能上报，但只报数值；DNT=1 不采集。
+- 验证：rum **3/3**；全量 **4481 pass + 1 skip**；typecheck / lint / build / 预算全绿；
+  OpenAPI 新增两条端点。
+
 ## 2026-12-13 · v43.6.0（P0：分享预览 + 移动端更多入口）
 
 - `分享预览`：新增 `worker/shareMeta.ts`，`/s/<token>`、`/sg/<token>` 的 HTML 在
