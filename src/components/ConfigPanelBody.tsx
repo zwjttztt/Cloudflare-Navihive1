@@ -773,10 +773,10 @@ export function ConfigPanel({
                             }}
                         >
                             {[
-                                ["维护", "cfg-maintenance"],
-                                ["回收站", "cfg-recycle"],
-                                ["数据保留", "cfg-retention"],
-                            ].map(([label, id]) => (
+                                { label: "维护", id: "cfg-maintenance" },
+                                { label: "回收站", id: "cfg-recycle" },
+                                { label: "数据保留", id: "cfg-retention" },
+                            ].map(({ label, id }) => (
                                 <Button
                                     key={id}
                                     size='small'
