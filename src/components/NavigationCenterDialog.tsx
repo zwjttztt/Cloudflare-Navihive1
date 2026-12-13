@@ -61,7 +61,7 @@ void import("../utils/lazyWarm").then(m => m.startLazyWarm()).catch(() => {});
 // 与 App.tsx 里那些 lazy 弹窗不同，这里是「中心之内再分一层」：
 // 打开中心只下外壳块，切到哪个面板才下哪一块（首屏预算经不起九个一起下）。
 const StatsPanel = lazy(() => import("./navigationCenter/panels/StatsPanel"));
-// 「数据安全」（A+B 方案 2026-10-31）：备份与恢复 + 回收站 + 数据保留策略合成的
+// 「备份与恢复」：2026-12-13 起只含备份/恢复；回收站与保留已迁「数据与维护」。
 // 面板块，业务体复用 BackupPanel / RecyclePanel 转发件（详见 DataSafetyPanel.tsx）。
 const DataSafetyPanel = lazy(() => import("./navigationCenter/panels/DataSafetyPanel"));
 const AuditPanel = lazy(() => import("./navigationCenter/panels/AuditPanel"));

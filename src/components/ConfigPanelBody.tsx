@@ -9,11 +9,12 @@
 // section 必填（appearance / data），分段导航交给中心左栏 —— 这里没有页签栏、
 // 不自带 Dialog 外壳。所有值都走「临时副本 + 点保存才落库」，所以组件本身不碰
 // API，只负责渲染和回调；保存按钮放在内容末尾，取消 / 完成由中心统一提供。
-import type { ChangeEvent } from "react";
+import { useState, type ChangeEvent } from "react";
 import type { ClientErrorAlertSummary } from "../utils/clientErrorAlert";
 import type { NavigationClient } from "../API/client";
 import type { MockNavigationClient } from "../API/mock";
 import { Section, SwitchRow } from "./dialogSection";
+import ConfirmDialogGate from "./ConfirmDialogGate";
 import {
     Alert,
     Box,
@@ -115,7 +116,7 @@ interface SettingsDialogProps {
      *
      * 参数 force = 忽略「7 天内检测过」的新鲜窗口，全部重探（假失效纠偏用）。
      */
-    onRunLinkCheck?: (force?: boolean) => void;
+    onRunLinkCheck?: (force?: boolean) => Promise<void> | void;
     /**
      * 前端错误提醒摘要（owner 才有值）。
      * 最近 24 小时里同一指纹反复出现时，在「维护」节挂一行警告 —— 这条通道是为
@@ -206,6 +207,39 @@ export function ConfigPanel({
     isSiteOwner = true,
     section,
 }: ConfigPanelProps) {
+    // 链接检测的运行态：按钮要能立刻变成「检测中…」并禁用，避免连点；
+    // 全部重测是不可逆的整站请求，先确认再跑。
+    const [linkChecking, setLinkChecking] = useState(false);
+    const [askForceCheck, setAskForceCheck] = useState(false);
+    const [lastCheckAt, setLastCheckAt] = useState(() => {
+        try {
+            return localStorage.getItem("navihive:lastLinkCheckAt") || "";
+        } catch {
+            return "";
+        }
+    });
+    const runLinkCheckNow = async (force: boolean) => {
+        if (!onRunLinkCheck || linkChecking) return;
+        setLinkChecking(true);
+        try {
+            await onRunLinkCheck(force);
+            const stamp = new Date().toLocaleString("zh-CN", {
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+            });
+            setLastCheckAt(stamp);
+            try {
+                localStorage.setItem("navihive:lastLinkCheckAt", stamp);
+            } catch {
+                /* 隐私模式：只在本次会话显示 */
+            }
+        } finally {
+            setLinkChecking(false);
+        }
+    };
+
     // 表单内容：section 决定渲染哪一段。分段导航由中心左栏负责 ——
     // 这里不再有页签栏，也不再有「不传 section 时按 tab 推导」的兜底。
     // DialogContent 作为独立 MUI 组件，不依赖 Dialog 父级也能正常渲染。
@@ -687,6 +721,9 @@ export function ConfigPanel({
                     </Stack>
                     ) : (
                     <Stack spacing={2.5}>
+                        <DialogContentText sx={{ fontSize: 13.5 }}>
+                            带「即时生效」的开关改完立刻生效；其余（如数据保留）是草稿，需点底部「保存设置」。
+                        </DialogContentText>
                         {/* 5.5 离线与缓存（图标隐私已挪进「图标与缩略图」，它管的是同一件事） */}
                         {/* hint 删于 2026-10-31：开关的 caption 已经写明
                             「预下载全部功能代码…首次多下载约几百 KB」，
@@ -697,6 +734,7 @@ export function ConfigPanel({
                                 onChange={onOfflineFullChange}
                                 label='离线增强（预下载全部功能）'
                                 ariaLabel='离线增强'
+                                badge='即时生效'
                                 caption='预下载全部功能代码，断网也能打开；首次多下载约几百 KB。'
                             />
                         </Section>
@@ -711,6 +749,7 @@ export function ConfigPanel({
                                 onChange={onSyncHealthChange}
                                 label='失效检测结果'
                                 ariaLabel='同步失效检测结果'
+                                badge='即时生效'
                                 caption='同步失效链接的白名单，换设备不用重测。关着时这些结果只存本机。'
                             />
                             <SwitchRow
@@ -718,6 +757,7 @@ export function ConfigPanel({
                                 onChange={onSyncPrefsChange}
                                 label='星标、标签与访问记录'
                                 ariaLabel='同步星标、标签与访问记录'
+                                badge='即时生效'
                                 caption='默认只存本机；开启后跨设备同步（星标/标签取并集，访问数取最大值）。'
                             />
                         </Section>
@@ -727,20 +767,28 @@ export function ConfigPanel({
                         {onRunLinkCheck && (
                             <Section title='维护' hint='按需执行的检查动作，不会自动跑。'>
                                 <Box>
+                                    {lastCheckAt ? (
+                                        <Typography variant='caption' color='text.secondary' sx={{ display: "block", mb: 0.75 }}>
+                                            上次检测：{lastCheckAt}
+                                        </Typography>
+                                    ) : null}
                                     <Button
                                         size='small'
                                         variant='outlined'
                                         startIcon={<LinkOffIcon fontSize='small' />}
-                                        onClick={() => onRunLinkCheck()}
+                                        disabled={linkChecking}
+                                        onClick={() => void runLinkCheckNow(false)}
                                     >
-                                        检测失效链接
+                                        {linkChecking ? "检测中…" : "检测失效链接"}
                                     </Button>
-                                    {/* 强制重探：只走 force 分支，白名单仍然豁免（人工纠偏不该被推翻） */}
+                                    {/* 强制重探：只走 force 分支，白名单仍然豁免（人工纠偏不该被推翻）。
+                                        整站重探可能几分钟，先确认再跑。 */}
                                     <Button
                                         size='small'
                                         variant='text'
                                         sx={{ ml: 1 }}
-                                        onClick={() => onRunLinkCheck(true)}
+                                        disabled={linkChecking}
+                                        onClick={() => setAskForceCheck(true)}
                                     >
                                         全部重新检测
                                     </Button>
@@ -748,6 +796,7 @@ export function ConfigPanel({
                                         <Button
                                             size='small'
                                             variant='text'
+                                            disabled={linkChecking}
                                             onClick={() => onOpenHygiene("dead")}
                                         >
                                             站点整理
@@ -764,6 +813,10 @@ export function ConfigPanel({
                                         「全部重新检测」会连最近 7 天查过的也重探一遍 ——
                                         链接被误判失效时用它，不用一个个右键重试。
                                     </Typography>
+                                    {/* 读屏播报：按钮变文案不一定被念到 */}
+                                    <Box component='span' role='status' aria-live='polite' sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+                                        {linkChecking ? "正在检测链接，请稍候" : ""}
+                                    </Box>
                                     {clientErrorAlert?.shouldAlert && (
                                         <Alert severity='warning' sx={{ mt: 1 }}>
                                             最近 24 小时同一类前端错误最多重复了{" "}
@@ -778,7 +831,21 @@ export function ConfigPanel({
                             </Section>
                         )}
 
-                        {/* 回收站 + 保留策略（2026-12-13 从「数据安全」迁入）：
+                        <ConfirmDialogGate
+                            open={askForceCheck}
+                            title='全部重新检测？'
+                            description='会重新探测所有链接，包括最近 7 天已经查过的。站点多时可能需要几分钟，期间可以继续用其他页面。'
+                            impact={{ object: "全部链接", undoable: true }}
+                            confirmText='开始重测'
+                            busyText='检测中…'
+                            onConfirm={async () => {
+                                setAskForceCheck(false);
+                                await runLinkCheckNow(true);
+                            }}
+                            onClose={() => setAskForceCheck(false)}
+                        />
+
+                        {/* 回收站 + 保留策略（2026-12-13 从「备份与恢复」迁入）：
                             它们与上面的维护动作同属“清理”，且这里才有保存按钮。 */}
                         {afterSections}
 

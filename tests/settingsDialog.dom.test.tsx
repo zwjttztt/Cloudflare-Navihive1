@@ -56,7 +56,7 @@ function baseConfigs(over: Record<string, string> = {}): Record<string, string> 
 type Opts = {
     isSiteOwner?: boolean;
     saving?: boolean;
-    onRunLinkCheck?: () => void;
+    onRunLinkCheck?: (force?: boolean) => void;
     glassEffects?: boolean;
     radius?: RadiusStyle;
     fontScale?: FontScale;
@@ -148,7 +148,7 @@ function Harness(o: Opts) {
             onSyncHealthChange={setSyncHealth}
             syncPrefs={syncPrefs}
             onSyncPrefsChange={setSyncPrefs}
-            onRunLinkCheck={o.onRunLinkCheck ? () => calls.linkChecks++ : undefined}
+            onRunLinkCheck={o.onRunLinkCheck ? (force?: boolean) => { calls.linkChecks += 1; o.onRunLinkCheck?.(force); } : undefined}
             isSiteOwner={o.isSiteOwner ?? true}
         />
     );
@@ -380,4 +380,43 @@ test("摊平模式（B1+A+B）：section=appearance 含说明、表单与自定�
         (document.body.textContent || "").includes("需点「保存设置」"),
         "草稿语义的说明也随第一段出现"
     );
+});
+
+test("数据与维护：即时生效标记齐全，全部重测必须先确认", async () => {
+    cleanup();
+    const calls = { linkChecks: 0, force: 0 };
+    render({
+        section: "data",
+        onRunLinkCheck: (force?: boolean) => {
+            calls.linkChecks += 1;
+            if (force) calls.force += 1;
+        },
+    });
+    const text = () => document.body.textContent || "";
+    assert.equal(
+        (text().match(/即时生效/g) || []).length >= 3,
+        true,
+        "离线/同步开关都要有即时生效标记"
+    );
+
+    const forceBtn = [...document.querySelectorAll<HTMLElement>("button")].find(b =>
+        (b.textContent || "").includes("全部重新检测")
+    );
+    assert.ok(forceBtn, "缺少全部重新检测按钮");
+    await act(async () => {
+        forceBtn!.click();
+        await new Promise(r => setTimeout(r, 40));
+    });
+    assert.ok(text().includes("全部重新检测？"), "打开确认弹窗");
+    assert.equal(calls.linkChecks, 0, "确认前不许直接跑");
+
+    const confirm = [...document.querySelectorAll<HTMLElement>("button")].find(b =>
+        (b.textContent || "").includes("开始重测")
+    );
+    assert.ok(confirm, "确认按钮缺失");
+    await act(async () => {
+        confirm!.click();
+        await new Promise(r => setTimeout(r, 80));
+    });
+    assert.equal(calls.force, 1, "确认后应以 force 跑一次");
 });

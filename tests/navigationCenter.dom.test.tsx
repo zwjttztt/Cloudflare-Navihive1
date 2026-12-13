@@ -447,7 +447,8 @@ test("数据安全段：只留备份与恢复（保留策略与回收站已迁�
         "保留策略不该再出现在数据安全段"
     );
     assert.equal(document.getElementById("retention-days"), null);
-    assert.equal(text.includes("回收站"), false, "回收站列表不该再出现在数据安全段");
+    assert.equal(text.includes("彻底删除"), false, "回收站列表不该再出现在数据安全段");
+    assert.equal(text.includes("审计与回收站保留"), false, "保留策略也不该在这屏");
     assert.equal(
         document.querySelector('[role="tab"]'),
         null,

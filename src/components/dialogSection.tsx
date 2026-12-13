@@ -119,12 +119,15 @@ export function SwitchRow({
     label,
     ariaLabel,
     caption,
+    badge,
 }: {
     checked: boolean;
     onChange: (checked: boolean) => void;
     label: string;
     ariaLabel: string;
     caption?: string;
+    /** 标签旁的状态标记，如「即时生效」—— 与本页需要保存的配置区分开 */
+    badge?: string;
 }) {
     return (
         <Box>
@@ -138,7 +141,27 @@ export function SwitchRow({
                         slotProps={{ input: { "aria-label": ariaLabel } }}
                     />
                 }
-                label={<Typography variant='body2'>{label}</Typography>}
+                label={
+                    <Box component='span' sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>
+                        <Typography variant='body2'>{label}</Typography>
+                        {badge ? (
+                            <Box
+                                component='span'
+                                sx={{
+                                    fontSize: 10.5,
+                                    lineHeight: 1.6,
+                                    px: 0.75,
+                                    borderRadius: "999px",
+                                    color: "text.secondary",
+                                    border: "1px solid",
+                                    borderColor: "divider",
+                                }}
+                            >
+                                {badge}
+                            </Box>
+                        ) : null}
+                    </Box>
+                }
             />
             {caption ? (
                 <Typography
