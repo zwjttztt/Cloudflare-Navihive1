@@ -413,10 +413,10 @@ test("摊平后的面板：点哪条渲染哪段，中心内不再有二级 Tab"
     );
 });
 
-test("数据与维护段：离线/同步/维护 + 回收站 + 保留策略，共用底部保存", async t => {
+test("数据与维护段：清理/检测/离线与同步三页签，回收站 + 保留在清理页", async t => {
     t.after(cleanup);
-    // 2026-12-13 用户定案 A：回收站与保留策略从「数据安全」迁回这里 ——
-    // 它们属于“清理”，而且这一屏本来就有保存按钮，保留策略不再无处提交。
+    // 2026-12-13 方案A（用户定）：全部内容归入三页签，页签外不再挂常显块；
+    // 回收站与保留策略同屏（保留天数管的就是清理节奏），共用底部保存。
     const { props } = makeProps({ initialPanel: "config-data" });
     await mount(props);
     for (let i = 0; i < 4; i++) {
@@ -425,13 +425,13 @@ test("数据与维护段：离线/同步/维护 + 回收站 + 保留策略，共
         });
     }
     const text = document.body.textContent || "";
-    assert.ok(text.includes("离线增强"), "数据与维护段应看到「离线增强」");
-    assert.ok(text.includes("检查更新"), "版本升级已从「高级」迁到本段尾");
-    assert.ok(text.includes("回收站"), "回收站应迁到本段");
+    assert.ok(text.includes("离线增强"), "「离线与同步」页签应含离线增强开关");
+    assert.ok(text.includes("检查更新"), "「检测」页签应含版本升级");
+    assert.ok(text.includes("回收站"), "回收站应在本段（清理页签）");
     const dataTabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
-    assert.ok(dataTabs.some(el => (el.textContent || "").includes("维护")), "应有维护页签");
-    assert.ok(dataTabs.some(el => (el.textContent || "").includes("回收站")), "应有回收站页签");
-    assert.ok(dataTabs.some(el => (el.textContent || "").includes("数据保留")), "应有数据保留页签");
+    assert.ok(dataTabs.some(el => (el.textContent || "").includes("清理")), "应有清理页签");
+    assert.ok(dataTabs.some(el => (el.textContent || "").includes("检测")), "应有检测页签");
+    assert.ok(dataTabs.some(el => (el.textContent || "").includes("离线与同步")), "应有离线与同步页签");
     assert.ok(document.getElementById("retention-days"), "保留天数仍在 DOM，和保存按钮同屏");
     assert.ok(document.getElementById("cfg-retention"), "保留节要有锚点 id");
 });

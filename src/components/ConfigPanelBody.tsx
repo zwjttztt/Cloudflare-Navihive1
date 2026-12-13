@@ -218,7 +218,7 @@ export function ConfigPanel({
     // 外观与搜索太长：拆成「基础 / 视觉 / 搜索与 CSS」三段。
     // 三段的字段仍写同一份 tempConfigs，切页签不会丢草稿。
     const [appearanceTab, setAppearanceTab] = useState(0);
-    // 数据与维护：维护 / 回收站 / 数据保留；离线同步与版本常显
+    // 数据与维护（方案A）：清理 / 检测 / 离线与同步三页签，全部内容归入页签
     const [dataTab, setDataTab] = useState(0);
     const [linkChecking, setLinkChecking] = useState(false);
     const [askForceCheck, setAskForceCheck] = useState(false);
@@ -753,8 +753,11 @@ export function ConfigPanel({
                     </Stack>
                     ) : (
                     <Stack spacing={2.5}>
-                        {/* 2026-12-13 按用户要求与「外观与搜索」统一为同款页签；
-                            离线同步与版本升级常显，保存按钮仍在底部共用草稿。 */}
+                        {/* 2026-12-13 方案A（用户定）：全部内容归入三页签，页签外不再挂
+                            常显块 —— 「清理」= 回收站 + 数据保留（共用底部保存的草稿）；
+                            「检测」= 失效链接检测 + 版本升级（都是点一下跑检查）；
+                            「离线与同步」= 三个即时生效开关。即时生效看开关上的徽标、
+                            草稿语义看保留字段的 helperText，不再另写说明行。 */}
                         <WorkspaceStickyTop className='config-sticky-tabs' sx={{ px: 0 }}>
                             <Tabs
                                 value={dataTab}
@@ -763,57 +766,24 @@ export function ConfigPanel({
                                 aria-label='数据与维护分区'
                                 sx={workspaceTabsSx}
                             >
-                                <Tab label='维护' />
-                                <Tab label='回收站' />
-                                <Tab label='数据保留' />
+                                <Tab label='清理' />
+                                <Tab label='检测' />
+                                <Tab label='离线与同步' />
                             </Tabs>
                         </WorkspaceStickyTop>
-                        <DialogContentText sx={{ fontSize: 13.5 }}>
-                            带「即时生效」的开关改完立刻生效；其余（如数据保留）是草稿，需点底部「保存设置」。
-                        </DialogContentText>
-                        {/* 5.5 离线与缓存（图标隐私已挪进「图标与缩略图」，它管的是同一件事） */}
-                        {/* hint 删于 2026-10-31：开关的 caption 已经写明
-                            「预下载全部功能代码…首次多下载约几百 KB」，
-                            段落级只多一句「默认按需加载」 */}
-                        <Section title='离线与缓存'>
-                            <SwitchRow
-                                checked={offlineFull}
-                                onChange={onOfflineFullChange}
-                                label='离线增强（预下载全部功能）'
-                                ariaLabel='离线增强'
-                                badge='即时生效'
-                                caption='预下载全部功能代码，断网也能打开；首次多下载约几百 KB。'
-                            />
-                        </Section>
 
-                        {/* 6. 数据同步：两项都是可选，默认关（关着的时候数据只在本机，不上传） */}
-                        {/* hint 删于 2026-10-31：原本那句「关闭时数据只存本机；
-                            打开后写入服务端，可跨设备查看」讲的是**数据去哪儿**，
-                            删掉不能凭空消失 —— 已挪进下面第一个开关的 caption */}
-                        <Section title='数据同步'>
-                            <SwitchRow
-                                checked={syncHealth}
-                                onChange={onSyncHealthChange}
-                                label='失效检测结果'
-                                ariaLabel='同步失效检测结果'
-                                badge='即时生效'
-                                caption='同步失效链接的白名单，换设备不用重测。关着时这些结果只存本机。'
-                            />
-                            <SwitchRow
-                                checked={syncPrefs}
-                                onChange={onSyncPrefsChange}
-                                label='星标、标签与访问记录'
-                                ariaLabel='同步星标、标签与访问记录'
-                                badge='即时生效'
-                                caption='默认只存本机；开启后跨设备同步（星标/标签取并集，访问数取最大值）。'
-                            />
-                        </Section>
-
-                        {/* 维护：这里是「点一下就干活」的动作，不是开关，
-                            单独一节才不会被上面一排同步开关埋掉 */}
+                        {/* 页签1 清理：回收站 + 数据保留。保留天数管的就是回收站/审计的
+                            清理节奏，两者同屏才讲得通；字段是草稿，共用底部「保存设置」。 */}
                         <Box sx={{ display: dataTab === 0 ? "block" : "none" }}>
+                            {dataSections?.recycle}
+                            {dataSections?.retention}
+                        </Box>
+
+                        {/* 页签2 检测：这里是「点一下就干活」的动作，不是开关。
+                            版本升级同样是检查动作（自包含组件，不碰本站 API）。 */}
+                        <Box sx={{ display: dataTab === 1 ? "block" : "none" }}>
                         {onRunLinkCheck && (
-                            <Section id='cfg-maintenance' title='维护' hint='按需执行的检查动作，不会自动跑。'>
+                            <Section id='cfg-maintenance' title='失效链接检测' hint='按需执行的检查动作，不会自动跑。'>
                                 <Box>
                                     {lastCheckAt ? (
                                         <Typography variant='caption' color='text.secondary' sx={{ display: "block", mb: 0.75 }}>
@@ -878,6 +848,7 @@ export function ConfigPanel({
                                 </Box>
                             </Section>
                         )}
+                        <VersionUpgradeSection />
                         </Box>
 
                         <ConfirmDialogGate
@@ -894,21 +865,38 @@ export function ConfigPanel({
                             onClose={() => setAskForceCheck(false)}
                         />
 
-                        <Box sx={{ display: dataTab === 1 ? "block" : "none" }}>
-                            {dataSections?.recycle}
-                        </Box>
+                        {/* 页签3 离线与同步：三个开关都是即时生效，改完立即落库。
+                            （图标隐私已挪进「图标与缩略图」，它管的是同一件事。） */}
                         <Box sx={{ display: dataTab === 2 ? "block" : "none" }}>
-                            {dataSections?.retention}
+                            <Section title='离线与缓存'>
+                                <SwitchRow
+                                    checked={offlineFull}
+                                    onChange={onOfflineFullChange}
+                                    label='离线增强（预下载全部功能）'
+                                    ariaLabel='离线增强'
+                                    badge='即时生效'
+                                    caption='预下载全部功能代码，断网也能打开；首次多下载约几百 KB。'
+                                />
+                            </Section>
+                            <Section title='数据同步'>
+                                <SwitchRow
+                                    checked={syncHealth}
+                                    onChange={onSyncHealthChange}
+                                    label='失效检测结果'
+                                    ariaLabel='同步失效检测结果'
+                                    badge='即时生效'
+                                    caption='同步失效链接的白名单，换设备不用重测。关着时这些结果只存本机。'
+                                />
+                                <SwitchRow
+                                    checked={syncPrefs}
+                                    onChange={onSyncPrefsChange}
+                                    label='星标、标签与访问记录'
+                                    ariaLabel='同步星标、标签与访问记录'
+                                    badge='即时生效'
+                                    caption='默认只存本机；开启后跨设备同步（星标/标签取并集，访问数取最大值）。'
+                                />
+                            </Section>
                         </Box>
-
-                        {/* AI 助手已挪走：「设置 → AI 设置」单独一个面板。
-                            它的配置跟着登录账号走、凭据加密且不进备份，
-                            跟这里管的「站点长什么样」不是一回事，混在一起容易误改。 */}
-
-                        {/* 7. 版本与升级（A+B 方案 2026-10-31 自「高级」迁入）：
-                            显示当前运行版本 + 检查 GitHub 最新版本。自包含组件
-                            （不碰本站 API、无 props），放最后 —— 低频操作。 */}
-                        <VersionUpgradeSection />
                     </Stack>
                     )}
                 </DialogContent>
