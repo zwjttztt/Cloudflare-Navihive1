@@ -345,19 +345,54 @@ export function AccountPanel({
         }
     };
 
-    // 内部内容只写一次：分页（Tabs）+ 表单（DialogContent）。
-    // 独立弹窗（恢复私钥前验证当前密码）也单独抽出来，两种模式下都会 portal 在最上层。
+    // 账号摘要 + 页签做吸顶头：滚到「恢复密钥 / 登录设备」时仍知道当前是哪个账号、
+    // 以及还能切到哪一页。背景必须不透明，否则内容会从下面透出来。
+    const accountSummary = currentUser ? (
+        <DialogContentText sx={{ fontSize: 13.5 }}>
+            当前账号：
+            <Box component='span' sx={{ fontWeight: 600 }}>
+                {currentUser.username}
+            </Box>
+            {currentUser.role === "owner" ? "（站点所有者）" : ""}
+            <Box component='span' sx={{ display: "block", mt: 0.5, color: "text.secondary" }}>
+                {currentUser.role === "owner"
+                    ? "管理密码、恢复密钥与登录设备；站点所有者不提供注销入口。"
+                    : "管理密码、恢复密钥、登录设备与注销账号。"}
+            </Box>
+        </DialogContentText>
+    ) : (
+        <DialogContentText sx={{ fontSize: 13.5 }}>
+            管理当前账号的登录凭据与找回方式。
+        </DialogContentText>
+    );
+
+    // 内部内容只写一次：吸顶头（摘要 + 分页）+ 表单（DialogContent）。
     const body = (
         <>
-            <Tabs
-                value={tab}
-                onChange={(_, value: number) => setTab(value)}
-                variant='fullWidth'
-                sx={{ px: 2 }}
+            <Box
+                className='account-sticky-head'
+                sx={{
+                    position: "sticky",
+                    top: 0,
+                    zIndex: 3,
+                    flexShrink: 0,
+                    bgcolor: "background.paper",
+                    borderBottom: "1px solid",
+                    borderColor: "divider",
+                    pt: 1,
+                }}
             >
-                <Tab label='账号信息' />
-                <Tab label='密码健康' />
-            </Tabs>
+                <Box sx={{ px: 3, pb: 0.5 }}>{accountSummary}</Box>
+                <Tabs
+                    value={tab}
+                    onChange={(_, value: number) => setTab(value)}
+                    variant='fullWidth'
+                    sx={{ px: 2 }}
+                >
+                    <Tab label='账号信息' />
+                    <Tab label='密码健康' />
+                </Tabs>
+            </Box>
             <DialogContent
                 sx={{
                     ...dialogContentSx,
@@ -375,27 +410,7 @@ export function AccountPanel({
                     },
                 }}
             >
-                {currentUser ? (
-                    <DialogContentText sx={{ mb: 1.5, fontSize: 13.5 }}>
-                        当前账号：
-                        <Box component='span' sx={{ fontWeight: 600 }}>
-                            {currentUser.username}
-                        </Box>
-                        {currentUser.role === "owner" ? "（站点所有者）" : ""}
-                        <Box
-                            component='span'
-                            sx={{ display: "block", mt: 0.5, color: "text.secondary" }}
-                        >
-                            {currentUser.role === "owner"
-                                ? "管理密码、恢复密钥与登录设备；站点所有者不提供注销入口。"
-                                : "管理密码、恢复密钥、登录设备与注销账号。"}
-                        </Box>
-                    </DialogContentText>
-                ) : (
-                    <DialogContentText sx={{ mb: 1.5, fontSize: 13.5 }}>
-                        管理当前账号的登录凭据与找回方式。
-                    </DialogContentText>
-                )}
+
 
                 {tab === 0 ? (
                 // 小节之间用留白分隔（20px），不画线：一条线 + 一点留白会让

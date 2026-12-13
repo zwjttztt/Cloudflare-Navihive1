@@ -12,6 +12,15 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-13 · v43.9.1（账号与安全：摘要 + 页签吸顶）
+
+- `修复`：当前账号摘要原来在滚动内容里，滚到「恢复密钥 / 登录设备」就消失；现在与
+  「账号信息 / 密码健康」页签一起放进 `account-sticky-head`（sticky top 0、不透明底、
+  下描边），滚动时始终能看到“当前是谁、还能切哪页”。
+- 摘要从 `DialogContent` 移到滚动容器外的头部，页签仍是 `fullWidth`，未改交互。
+- 验证：accountDialog **29/29**（新增吸顶守卫断言 position=sticky 且摘要/页签同头）；
+  全量 **4491 pass + 1 skip**；typecheck / lint / build / 预算全绿。
+
 ## 2026-12-13 · v43.9.0（设置收尾：改名 + 维护运行态）
 
 - `改名`：左栏「数据安全」→「备份与恢复」，说明同步为“本地/WebDAV 备份、恢复与

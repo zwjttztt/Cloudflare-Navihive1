@@ -526,3 +526,17 @@ test("账号：沉睡阈值只展示不在这儿改（编辑入口统一在设�
     // 阈值不再往父组件回写（onSaveInactivePolicy 这一段已经没人调了）
     assert.equal(calls.policies.length, 0, "这一页不该再提交阈值");
 });
+
+test("账号：摘要与页签在同一个吸顶头里，滚动时不分离", () => {
+    render({});
+    const head = document.querySelector<HTMLElement>(".account-sticky-head");
+    assert.ok(head, "缺少 account-sticky-head");
+    const text = head!.textContent || "";
+    assert.ok(text.includes("当前账号"), "吸顶头里要有账号摘要");
+    assert.ok(text.includes("账号信息") && text.includes("密码健康"), "页签也要在吸顶头里");
+    assert.equal(
+        getComputedStyle(head!).position,
+        "sticky",
+        "必须是 sticky，滚动时固定在顶部"
+    );
+});
