@@ -15,6 +15,7 @@ import { UIPrefsProvider } from "../src/context/UIPrefsContext";
 import { AppConfigProvider } from "../src/context/AppConfigContext";
 import type { AppConfigContextValue } from "../src/context/appConfigStore";
 import { scopedKey } from "../src/utils/accountScope";
+import { readSrcFile } from "./helpers/source";
 
 // 星标 / 访问统计按账号分档存：没绑定账号时落在 anon 这一档
 const STARRED_KEY = scopedKey("navihive:starred", null);
@@ -604,4 +605,17 @@ test("触屏更多入口：卡片始终渲染可访问的「更多操作」（�
     assert.ok(more, "缺少 aria-label=更多操作 的入口");
     assert.equal(more!.className.includes("nav-card-more"), true, "显隐由 .nav-card-more 的设备口径控制");
     cleanup();
+});
+
+
+test("桌面隐藏「更多操作」的规则必须压过 MUI 默认 display", () => {
+    // MUI IconButton 自带 display:inline-flex（0,1,0），单类 .nav-card-more 压不住，
+    // 2026-12-13 用户截图里桌面左上角露出来了。这条守卫钉住特异性写法。
+    const css = readSrcFile("src/index.css");
+    assert.match(
+        css,
+        /html:not\(\.nav-touch\) \.nav-card-more \{\s*display: none;/,
+        "必须用 html:not(.nav-touch) 提特异性，否则桌面会显示"
+    );
+    assert.match(css, /html\.nav-touch \.nav-card-more \{\s*display: inline-flex;/);
 });

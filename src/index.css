@@ -1441,8 +1441,10 @@ html.nav-touch .nav-group-more {
    收藏（星标）与右下角快捷操作（复制账号 / 复制密码）一律隐藏。
    理由：用户明确要求移动端卡片只留设置 + 笔记（2026-11-08）。
    编辑模式下的拖动手柄不在其列 —— 它负责移动端排序，必须保留。 */
-/* 「更多」入口只在触屏出现：桌面有右键 / 菜单键，不需要多一个常显按钮。 */
-.nav-card-more {
+/* 「更多」入口只在触屏出现：桌面有右键 / 菜单键，不需要多一个常显按钮。
+   ⚠️ 必须用 html:not(.nav-touch) 提高特异性：MUI IconButton 自带
+   display:inline-flex（0,1,0），单类 .nav-card-more 压不住，桌面上会露出来。 */
+html:not(.nav-touch) .nav-card-more {
     display: none;
 }
 html.nav-touch .nav-card-more {

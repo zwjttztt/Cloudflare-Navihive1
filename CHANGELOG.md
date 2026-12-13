@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-13 · v43.7.1（桌面隐藏「更多操作」）
+
+- `修复`：`.nav-card-more` 的隐藏规则改成 `html:not(.nav-touch) .nav-card-more`
+  —— 单类选择器（0,1,0）压不过 MUI IconButton 自带的 `display:inline-flex`，
+  桌面左上角仍会露出按钮（用户截图复现）。
+- `测试`：新增守卫，钉住「桌面必须 display:none、触屏才 inline-flex」的特异性写法。
+- 验证：siteCard **23/23**；全量 **4483 pass + 1 skip**；typecheck / lint / build / 预算全绿。
+
 ## 2026-12-13 · v43.7.0（P0-2：RUM 真实用户性能）
 
 - `采集`：`src/utils/rum.ts` 用原生 PerformanceObserver 采 LCP / INP（最慢一次交互近似）/
