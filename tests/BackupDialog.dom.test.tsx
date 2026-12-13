@@ -314,6 +314,22 @@ test("「备份」页能正常渲染（tab 0 曾经整段变成裸文本）", ()
     );
 });
 
+test("备份 / 恢复用与设置中心同款的两枚吸顶页签，点击能切换", async t => {
+    t.after(cleanup);
+    mount({ initialTab: 0 });
+    const head = document.querySelector<HTMLElement>(".backup-sticky-tabs");
+    assert.ok(head, "缺少统一吸顶头");
+    assert.equal(getComputedStyle(head!).position, "sticky");
+    const tabs = [...head!.querySelectorAll<HTMLElement>('[role="tab"]')];
+    assert.equal(tabs.length, 2, "应有备份 / 恢复两枚页签");
+    assert.ok((tabs[0]?.textContent || "").includes("备份"));
+    assert.ok((tabs[1]?.textContent || "").includes("恢复 / 导入"));
+    assert.ok(document.body.textContent?.includes("备份到本地"), "默认在备份页");
+
+    await clickAsync(tabs[1]!);
+    assert.ok(document.body.textContent?.includes("从本地文件恢复"), "点第二枚应切到恢复页");
+});
+
 test("「备份」页要写清哪些内容跟着备份走、哪些不会（AI 设置 / 凭据）", () => {
     // 用户 2026-10-24 直接问「ai 设置、全站设置等内容是否会随着导入导出」——
     // 说明界面上原来一个字都没写。规则本身在 utils/backupScope 里有单测，

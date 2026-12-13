@@ -8,9 +8,10 @@ import type { MockNavigationClient } from "../API/mock";
 import { decryptBackup, isEncryptedBackup } from "../API/crypto";
 import BackupTab from "./BackupTab";
 import RestoreTab from "./RestoreTab";
-import SegmentedSwitch from "./SegmentedSwitch";
 import {
     Dialog,
+    Tabs,
+    Tab,
     DialogTitle,
     DialogContent,
     DialogActions,
@@ -26,7 +27,7 @@ import {
 import DialogCloseButton from "./DialogCloseButton";
 import { dialogActionsSx, dialogContentSx, dialogTitleSx } from "./dialogShell";
 import { fmtDateTime } from "../utils/format";
-import WorkspaceStickyTop from "./settingsWorkspace/WorkspaceStickyTop";
+import WorkspaceStickyTop, { workspaceTabsSx } from "./settingsWorkspace/WorkspaceStickyTop";
 
 /** 面板输入：与弹窗共享。尺寸 / 标题 / 关闭按钮一律由调用方（外壳或弹窗）负责 */
 export interface BackupPanelProps {
@@ -658,24 +659,21 @@ export function BackupPanel({
                 </Alert>
             ) : null}
 
-            {/* 视图切换（原 MUI Tabs 改成紧凑分段控件）：两条整宽下划线页签
-                叠在「回收站」的页签上会像「页签里套页签」，而且这两页共享
-                同一份 config / remoteFiles / selectedRemote / overwrite ——
-                其实是筛同一个集合，不是平级视图。详见 SegmentedSwitch 头注释。
-                `tab` / `setTab` 状态机一行没动（命令面板直达恢复页靠它）。 */}
-            <WorkspaceStickyTop className='backup-sticky-switch' sx={{ px: 0, alignItems: "stretch" }}>
-                <SegmentedSwitch
+            {/* 视图切换：2026-12-13 按用户要求与「外观与搜索 / 数据与维护」统一为
+                同款 MUI 页签（吸顶头 + 整宽 Tabs）。筛的还是同一份 config /
+                remoteFiles / selectedRemote / overwrite，`tab` / `setTab` 状态机
+                一行没动（命令面板直达恢复页靠它）。 */}
+            <WorkspaceStickyTop className='backup-sticky-tabs'>
+                <Tabs
                     value={tab}
-                    options={[{ value: 0, label: "备份" }, { value: 1, label: "恢复 / 导入" }]}
-                    onChange={setTab}
-                    ariaLabel='备份视图'
-                    dataAttr='backup-view'
-                    sx={{
-                        width: "100%",
-                        flexWrap: "nowrap",
-                        "& > button": { flex: 1, py: 0.75, fontSize: 13 },
-                    }}
-                />
+                    onChange={(_, next: number) => setTab(next)}
+                    variant='fullWidth'
+                    aria-label='备份与恢复分区'
+                    sx={workspaceTabsSx}
+                >
+                    <Tab label='备份' />
+                    <Tab label='恢复 / 导入' />
+                </Tabs>
             </WorkspaceStickyTop>
 
             {/* 正文自己滚：视图切换与导入进度钉在上下两端，中间这块装满剩余高度 */}

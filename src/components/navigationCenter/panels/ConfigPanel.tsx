@@ -34,29 +34,28 @@ export function ConfigDataPanel({ api, isSiteOwner = true, recycle, ...rest }: C
     // 「前端错误提醒」的拉取放在这一层（39.4.0）：只在这个面板里显示的东西，
     // 挂在 App 上等于让首屏白背一个 hook + 判定函数；放这儿就跟着面板一起懒加载。
     const alert = useClientErrorAlert(api!, Boolean(api) && isSiteOwner);
-    // 回收站 + 保留策略：都插在保存条之前，和「数据与维护」共用同一份草稿与提交入口。
-    const afterSections = (
-        <>
-            {recycle && (
-                <Box id='cfg-recycle'>
-                    <SectionHeading title='回收站' sx={{ mb: 1.5 }} />
-                    <RecycleBody {...recycle} />
-                </Box>
-            )}
+    const dataSections = {
+        recycle: recycle ? (
+            <Box id='cfg-recycle'>
+                <SectionHeading title='回收站' sx={{ mb: 1.5 }} />
+                <RecycleBody {...recycle} />
+            </Box>
+        ) : null,
+        retention: (
             <RetentionPolicySection
                 tempConfigs={rest.tempConfigs}
                 onConfigInputChange={rest.onConfigInputChange}
                 isSiteOwner={isSiteOwner}
             />
-        </>
-    );
+        ),
+    };
     return (
         <ConfigPanelBody
             {...rest}
             api={api}
             isSiteOwner={isSiteOwner}
             clientErrorAlert={alert}
-            afterSections={afterSections}
+            dataSections={dataSections}
             section='data'
         />
     );

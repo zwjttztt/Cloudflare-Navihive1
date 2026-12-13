@@ -428,13 +428,12 @@ test("数据与维护段：离线/同步/维护 + 回收站 + 保留策略，共
     assert.ok(text.includes("离线增强"), "数据与维护段应看到「离线增强」");
     assert.ok(text.includes("检查更新"), "版本升级已从「高级」迁到本段尾");
     assert.ok(text.includes("回收站"), "回收站应迁到本段");
-    assert.ok(document.getElementById("retention-days"), "保留天数应在本段，和保存按钮同屏");
+    const dataTabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
+    assert.ok(dataTabs.some(el => (el.textContent || "").includes("维护")), "应有维护页签");
+    assert.ok(dataTabs.some(el => (el.textContent || "").includes("回收站")), "应有回收站页签");
+    assert.ok(dataTabs.some(el => (el.textContent || "").includes("数据保留")), "应有数据保留页签");
+    assert.ok(document.getElementById("retention-days"), "保留天数仍在 DOM，和保存按钮同屏");
     assert.ok(document.getElementById("cfg-retention"), "保留节要有锚点 id");
-    assert.equal(
-        document.querySelector('[role="tab"]'),
-        null,
-        "摊平后中心内不许再有二级 Tab"
-    );
 });
 
 test("数据安全段：只留备份与恢复（保留策略与回收站已迁数据与维护）", async t => {
@@ -442,7 +441,7 @@ test("数据安全段：只留备份与恢复（保留策略与回收站已迁�
     // 2026-12-13 用户定案 A：本屏只负责“怎么不丢 / 怎么找回”；
     // 清理规则与回收站列表搬到「数据与维护」，避免一屏三种保存语义。
     //
-    // 备份 / 恢复用的是紧凑分段控件（role=group + aria-pressed），不是假页签。
+    // 2026-12-13 起备份 / 恢复也改成与「外观与搜索」同款的两枚 MUI 页签。
     const { props } = makeProps({ initialPanel: "backup" });
     await mount(props);
     for (let i = 0; i < 4; i++) {
@@ -460,9 +459,8 @@ test("数据安全段：只留备份与恢复（保留策略与回收站已迁�
     assert.equal(document.getElementById("retention-days"), null);
     assert.equal(text.includes("彻底删除"), false, "回收站列表不该再出现在数据安全段");
     assert.equal(text.includes("审计与回收站保留"), false, "保留策略也不该在这屏");
-    assert.equal(
-        document.querySelector('[role="tab"]'),
-        null,
-        "数据安全段里不许再有 [role=tab]"
-    );
+    const tabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
+    assert.equal(tabs.length, 2, "备份与恢复应有两枚同款页签");
+    assert.ok(tabs.some(el => (el.textContent || "").includes("备份")));
+    assert.ok(tabs.some(el => (el.textContent || "").includes("恢复 / 导入")));
 });

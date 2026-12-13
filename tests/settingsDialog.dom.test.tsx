@@ -368,16 +368,21 @@ test("设置：圆角 / 字号切换回调对应档位；再点已选中的档�
     assert.deepEqual(calls.radius, ["sharp"], "点已选中的档位不该再回调一次");
 });
 
-test("摊平模式（B1+A+B）：section=data 渲染离线/同步/维护/版本升级，无页签栏", () => {
-    render({ section: "data" });
-    assert.equal(document.querySelector('[role="tab"]'), null, "摊平模式不渲染页签栏");
-    assert.equal(
-        inputById("retention-days"),
-        null,
-        "数据保留已迁「数据安全」，数据与维护段不该再有它"
+test("数据与维护：维护/回收站/数据保留三页签，离线同步与保存常显", () => {
+    render({ section: "data", onRunLinkCheck: () => {} });
+    const tabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
+    assert.equal(tabs.length, 3, "应有维护 / 回收站 / 数据保留三页签");
+    assert.ok(tabs.some(t => t.textContent?.includes("维护")));
+    assert.ok(tabs.some(t => t.textContent?.includes("回收站")));
+    assert.ok(tabs.some(t => t.textContent?.includes("数据保留")));
+    // 默认落在「维护」页，检测按钮可见
+    assert.ok(button("检测失效链接"), "维护页应显示检测按钮");
+    assert.ok(button("保存设置"), "保存按钮仍在 —— 共用同一份草稿");
+    // 离线/同步常显（不随三页签切换）
+    assert.ok(
+        document.querySelector('input[aria-label="离线增强"]'),
+        "离线增强开关应常显，不随三页签切换"
     );
-    assert.ok(inputById("inactive-disable-days") === null, "沉睡治理同样迁走");
-    assert.ok(button("保存设置"), "保存按钮仍在 —— 两段共用同一份草稿");
 });
 
 test("摊平模式（B1+A+B）：section=appearance 含说明、表单与自定义 CSS", () => {
@@ -447,17 +452,14 @@ test("外观段：页签在独立吸顶头里，不随内容滚动", () => {
     assert.equal(head!.querySelectorAll('[role="tab"]').length, 3);
 });
 
-test("数据与维护：锚点条与三个目标 id 对齐", () => {
+test("数据与维护：页签在统一吸顶头里，切换不报错", () => {
     render({ section: "data", onRunLinkCheck: () => {} });
-    const bar = document.querySelector<HTMLElement>(".config-anchor-bar");
-    assert.ok(bar, "缺少锚点条");
-    for (const label of ["维护", "回收站", "数据保留"]) {
-        const btn = [...bar!.querySelectorAll<HTMLElement>("button")].find(b =>
-            (b.textContent || "").includes(label)
-        );
-        assert.ok(btn, `缺少锚点「${label}」`);
-    }
-    // retention 在 ConfigDataPanel 的 afterSections 里，本用例直接挂业务体，
-    // 只断言维护节的 id；保留节的 id 由 navigationCenter 用例覆盖。
-    assert.ok(document.getElementById("cfg-maintenance"), "缺少目标 #cfg-maintenance");
+    const head = document.querySelector<HTMLElement>(".config-sticky-tabs");
+    assert.ok(head, "缺少统一吸顶头");
+    assert.equal(head!.querySelectorAll('[role="tab"]').length, 3);
+    const tabs = [...head!.querySelectorAll<HTMLElement>('[role="tab"]')];
+    click(tabs.find(t => t.textContent?.includes("回收站"))!);
+    click(tabs.find(t => t.textContent?.includes("数据保留"))!);
+    // 本用例直接挂业务体，recycle/retention 节点为空；能切过去且维护区隐藏即可
+    assert.ok(document.getElementById("cfg-maintenance"), "维护节仍在 DOM（隐藏而非卸载）");
 });

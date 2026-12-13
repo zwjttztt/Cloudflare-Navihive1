@@ -155,7 +155,10 @@ export interface ConfigPanelProps extends SettingsDialogProps {
      * 插在保存条**之前** —— 这些字段属于同一份 tempConfigs 草稿，必须共用
      * 页面底部的「保存设置」，不能再让它们落在没有提交入口的屏里。
      */
-    afterSections?: React.ReactNode;
+    dataSections?: {
+        recycle?: React.ReactNode;
+        retention?: React.ReactNode;
+    };
 }
 
 /** 窄屏堆叠、宽屏并排的两列栅格：短字段用它省掉一整行高度 */
@@ -175,7 +178,7 @@ function TwoCol({ children }: { children: React.ReactNode }) {
 
 export function ConfigPanel({
     onSave,
-    afterSections,
+    dataSections,
     tempConfigs,
     setTempConfigs,
     onConfigInputChange,
@@ -215,6 +218,8 @@ export function ConfigPanel({
     // 外观与搜索太长：拆成「基础 / 视觉 / 搜索与 CSS」三段。
     // 三段的字段仍写同一份 tempConfigs，切页签不会丢草稿。
     const [appearanceTab, setAppearanceTab] = useState(0);
+    // 数据与维护：维护 / 回收站 / 数据保留；离线同步与版本常显
+    const [dataTab, setDataTab] = useState(0);
     const [linkChecking, setLinkChecking] = useState(false);
     const [askForceCheck, setAskForceCheck] = useState(false);
     const [lastCheckAt, setLastCheckAt] = useState(() => {
@@ -748,29 +753,20 @@ export function ConfigPanel({
                     </Stack>
                     ) : (
                     <Stack spacing={2.5}>
-                        {/* 这屏把动作、列表、配置混在一起，改用锚点条而不是页签：
-                            页签会把「保存」语义藏起来，锚点只做滚动定位。 */}
-                        <WorkspaceStickyTop className='config-anchor-bar' sx={{ gap: 1, px: 1 }}>
-                            {[
-                                { label: "维护", id: "cfg-maintenance" },
-                                { label: "回收站", id: "cfg-recycle" },
-                                { label: "数据保留", id: "cfg-retention" },
-                            ].map(({ label, id }) => (
-                                <Button
-                                    key={id}
-                                    size='small'
-                                    variant='text'
-                                    sx={{ flex: 1, minHeight: 32, textTransform: "none" }}
-                                    onClick={() =>
-                                        document.getElementById(id)?.scrollIntoView({
-                                            behavior: "smooth",
-                                            block: "center",
-                                        })
-                                    }
-                                >
-                                    {label}
-                                </Button>
-                            ))}
+                        {/* 2026-12-13 按用户要求与「外观与搜索」统一为同款页签；
+                            离线同步与版本升级常显，保存按钮仍在底部共用草稿。 */}
+                        <WorkspaceStickyTop className='config-sticky-tabs' sx={{ px: 0 }}>
+                            <Tabs
+                                value={dataTab}
+                                onChange={(_, v: number) => setDataTab(v)}
+                                variant='fullWidth'
+                                aria-label='数据与维护分区'
+                                sx={workspaceTabsSx}
+                            >
+                                <Tab label='维护' />
+                                <Tab label='回收站' />
+                                <Tab label='数据保留' />
+                            </Tabs>
                         </WorkspaceStickyTop>
                         <DialogContentText sx={{ fontSize: 13.5 }}>
                             带「即时生效」的开关改完立刻生效；其余（如数据保留）是草稿，需点底部「保存设置」。
@@ -815,6 +811,7 @@ export function ConfigPanel({
 
                         {/* 维护：这里是「点一下就干活」的动作，不是开关，
                             单独一节才不会被上面一排同步开关埋掉 */}
+                        <Box sx={{ display: dataTab === 0 ? "block" : "none" }}>
                         {onRunLinkCheck && (
                             <Section id='cfg-maintenance' title='维护' hint='按需执行的检查动作，不会自动跑。'>
                                 <Box>
@@ -881,6 +878,7 @@ export function ConfigPanel({
                                 </Box>
                             </Section>
                         )}
+                        </Box>
 
                         <ConfirmDialogGate
                             open={askForceCheck}
@@ -896,9 +894,12 @@ export function ConfigPanel({
                             onClose={() => setAskForceCheck(false)}
                         />
 
-                        {/* 回收站 + 保留策略（2026-12-13 从「备份与恢复」迁入）：
-                            它们与上面的维护动作同属“清理”，且这里才有保存按钮。 */}
-                        {afterSections}
+                        <Box sx={{ display: dataTab === 1 ? "block" : "none" }}>
+                            {dataSections?.recycle}
+                        </Box>
+                        <Box sx={{ display: dataTab === 2 ? "block" : "none" }}>
+                            {dataSections?.retention}
+                        </Box>
 
                         {/* AI 助手已挪走：「设置 → AI 设置」单独一个面板。
                             它的配置跟着登录账号走、凭据加密且不进备份，
