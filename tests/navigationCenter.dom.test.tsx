@@ -403,10 +403,10 @@ test("摊平后的面板：点哪条渲染哪段，中心内不再有二级 Tab"
     );
 });
 
-test("数据与维护段：只有离线/同步/维护/版本升级，数据保留已迁走", async t => {
+test("数据与维护段：离线/同步/维护 + 回收站 + 保留策略，共用底部保存", async t => {
     t.after(cleanup);
-    // 数据保留迁家（A+B）：规则跟着被管的东西走 —— 它管的是回收站/审计的
-    // 过期清除，所以必须住在「数据安全」，不许再出现在「数据与维护」里。
+    // 2026-12-13 用户定案 A：回收站与保留策略从「数据安全」迁回这里 ——
+    // 它们属于“清理”，而且这一屏本来就有保存按钮，保留策略不再无处提交。
     const { props } = makeProps({ initialPanel: "config-data" });
     await mount(props);
     for (let i = 0; i < 4; i++) {
@@ -417,11 +417,8 @@ test("数据与维护段：只有离线/同步/维护/版本升级，数据保�
     const text = document.body.textContent || "";
     assert.ok(text.includes("离线增强"), "数据与维护段应看到「离线增强」");
     assert.ok(text.includes("检查更新"), "版本升级已从「高级」迁到本段尾");
-    assert.equal(
-        document.getElementById("retention-days"),
-        null,
-        "数据保留不许留在「数据与维护」—— 它已经迁进「数据安全」"
-    );
+    assert.ok(text.includes("回收站"), "回收站应迁到本段");
+    assert.ok(document.getElementById("retention-days"), "保留天数应在本段，和保存按钮同屏");
     assert.equal(
         document.querySelector('[role="tab"]'),
         null,
@@ -429,16 +426,12 @@ test("数据与维护段：只有离线/同步/维护/版本升级，数据保�
     );
 });
 
-test("数据安全段：保留策略 + 备份与恢复 + 回收站，三节同屏", async t => {
+test("数据安全段：只留备份与恢复（保留策略与回收站已迁数据与维护）", async t => {
     t.after(cleanup);
-    // A+B：「备份与恢复」+「回收站」合成一个讲完整故事的面板，
-    // 数据保留策略住在最上面（先定策略、再看现状）。
+    // 2026-12-13 用户定案 A：本屏只负责“怎么不丢 / 怎么找回”；
+    // 清理规则与回收站列表搬到「数据与维护」，避免一屏三种保存语义。
     //
-    // 2026-11（第二波）：本面板原来叠着两条整宽下划线 Tab 栏（备份 / 恢复 / 导入、
-    // 站点 / 分组），现在都换成了紧凑分段控件 SegmentedSwitch（role=group +
-    // aria-pressed 的按钮组）。原实现根本没兑现 ARIA Tab 契约（没有 role=tabpanel、
-    // 没有 aria-controls/id 配对、没有 roving tabindex），所以这里是「把假页签拆掉」
-    // 而不是「多了一层合法页签」——中心内现在真的**一个** [role=tab] 都没有了。
+    // 备份 / 恢复用的是紧凑分段控件（role=group + aria-pressed），不是假页签。
     const { props } = makeProps({ initialPanel: "backup" });
     await mount(props);
     for (let i = 0; i < 4; i++) {
@@ -447,12 +440,17 @@ test("数据安全段：保留策略 + 备份与恢复 + 回收站，三节同�
         });
     }
     const text = document.body.textContent || "";
-    for (const marker of ["审计与回收站保留", "备份与恢复", "回收站"]) {
-        assert.ok(text.includes(marker), `数据安全段应看到「${marker}」`);
-    }
+    assert.ok(text.includes("备份与恢复"), "数据安全段应看到「备份与恢复」");
+    assert.equal(
+        text.includes("审计与回收站保留"),
+        false,
+        "保留策略不该再出现在数据安全段"
+    );
+    assert.equal(document.getElementById("retention-days"), null);
+    assert.equal(text.includes("回收站"), false, "回收站列表不该再出现在数据安全段");
     assert.equal(
         document.querySelector('[role="tab"]'),
         null,
-        "备份视图 / 回收站类型已改成分段控件，数据安全段里不许再有 [role=tab]"
+        "数据安全段里不许再有 [role=tab]"
     );
 });

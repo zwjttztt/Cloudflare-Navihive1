@@ -9,8 +9,13 @@
 // ConfigPanel），只在 `section` 上分叉。两个 lazy 入口指向**同一个模块**，
 // 打包器只会出**一个** chunk —— 拆成两个文件会把这个大块复制两份进两个 chunk，
 // 首屏预算经不起这种手滑。
+import Box from "@mui/material/Box";
 import { ConfigPanel as ConfigPanelBody, type ConfigPanelProps } from "../../ConfigPanelBody";
 import { useClientErrorAlert } from "../../../hooks/useClientErrorAlert";
+import RecycleBody from "./RecyclePanel";
+import RetentionPolicySection from "../../RetentionPolicySection";
+import { SectionHeading } from "../../dialogSection";
+import type { RecycleCenterPanelProps } from "./RecyclePanel";
 /** 中心侧传入的 props：section 由下面两个转发件各自补上，所以这里去掉它 */
 export type ConfigCenterPanelProps = Omit<ConfigPanelProps, "section">;
 
@@ -19,17 +24,39 @@ export function ConfigAppearancePanel(props: ConfigCenterPanelProps) {
     return <ConfigPanelBody {...props} section='appearance' />;
 }
 
-/** 数据与维护（原第二张 Tab：离线 / 同步 / 维护 + 版本升级；数据保留已迁「数据安全」） */
-export function ConfigDataPanel({ api, isSiteOwner = true, ...rest }: ConfigCenterPanelProps) {
+/** 数据与维护（离线 / 同步 / 维护 + 回收站 + 保留策略 + 版本升级） */
+export type ConfigDataPanelProps = ConfigCenterPanelProps & {
+    /** 回收站（2026-12-13 从「数据安全」迁入；不传则不渲染这一节） */
+    recycle?: RecycleCenterPanelProps;
+};
+
+export function ConfigDataPanel({ api, isSiteOwner = true, recycle, ...rest }: ConfigDataPanelProps) {
     // 「前端错误提醒」的拉取放在这一层（39.4.0）：只在这个面板里显示的东西，
     // 挂在 App 上等于让首屏白背一个 hook + 判定函数；放这儿就跟着面板一起懒加载。
     const alert = useClientErrorAlert(api!, Boolean(api) && isSiteOwner);
+    // 回收站 + 保留策略：都插在保存条之前，和「数据与维护」共用同一份草稿与提交入口。
+    const afterSections = (
+        <>
+            {recycle && (
+                <Box>
+                    <SectionHeading title='回收站' sx={{ mb: 1.5 }} />
+                    <RecycleBody {...recycle} />
+                </Box>
+            )}
+            <RetentionPolicySection
+                tempConfigs={rest.tempConfigs}
+                onConfigInputChange={rest.onConfigInputChange}
+                isSiteOwner={isSiteOwner}
+            />
+        </>
+    );
     return (
         <ConfigPanelBody
             {...rest}
             api={api}
             isSiteOwner={isSiteOwner}
             clientErrorAlert={alert}
+            afterSections={afterSections}
             section='data'
         />
     );

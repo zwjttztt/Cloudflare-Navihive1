@@ -252,7 +252,7 @@ export function AccountPanel({
     const [recoveryPwdOpen, setRecoveryPwdOpen] = useState(false);
     const [recoveryPwd, setRecoveryPwd] = useState("");
 
-    // 沉睡治理阈值在这里只读展示：改它的入口统一放在「设置 → 全站设置 → 数据保留」，
+    // 沉睡治理阈值在这里只读展示：改它的入口统一放在「设置 → 数据与维护 → 数据保留」，
     // 两处读写的是同一份全站配置，开两个编辑框只会让人不知道该信哪一个
     // 手动扫描：与「保存阈值」分开 —— 它是一次性动作，结果要把停用/清除的条数报出来
     const [sweepBusy, setSweepBusy] = useState(false);
@@ -779,7 +779,7 @@ export function AccountPanel({
                                             display: "block",
                                             mt: 0.5
                                         }}>
-                                        要改这两个天数，去「设置 → 全站设置 → 数据保留」；这里显示的是同一份配置，只是不在这里改。
+                                        要改这两个天数，去「设置 → 数据与维护 → 数据保留」；这里显示的是同一份配置，只是不在这里改。
                                     </Typography>
                                     <Stack
                                         direction='row'

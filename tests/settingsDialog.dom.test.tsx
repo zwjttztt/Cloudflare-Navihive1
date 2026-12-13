@@ -212,7 +212,7 @@ const sliders = () => [...document.querySelectorAll(".MuiSlider-root")];
 
 test.afterEach(cleanup);
 
-test("设置：站点所有者看不到「外观按账号保存」提示；数据保留已迁「数据安全」", () => {
+test("设置：站点所有者看不到「外观按账号保存」提示；数据保留已迁「数据与维护」", () => {
     // 所有者（外观段）：不该看到「按账号保存」的说明
     render({ isSiteOwner: true });
     assert.equal(
@@ -226,7 +226,7 @@ test("设置：站点所有者看不到「外观按账号保存」提示；数�
     assert.equal(
         inputById("retention-days"),
         null,
-        "数据保留不许留在设置面板 —— 真源在中心「数据安全」"
+        "数据保留不走 ConfigPanelBody，真源在中心「数据与维护」"
     );
 });
 

@@ -146,6 +146,12 @@ export interface ConfigPanelProps extends SettingsDialogProps {
      * 独立弹窗模式已删除 —— 不传 section 时「按页签推导」的兜底一并去掉。
      */
     section: ConfigSection;
+    /**
+     * 「数据与维护」段末尾的附加内容（回收站 / 保留策略）。
+     * 插在保存条**之前** —— 这些字段属于同一份 tempConfigs 草稿，必须共用
+     * 页面底部的「保存设置」，不能再让它们落在没有提交入口的屏里。
+     */
+    afterSections?: React.ReactNode;
 }
 
 /** 窄屏堆叠、宽屏并排的两列栅格：短字段用它省掉一整行高度 */
@@ -165,6 +171,7 @@ function TwoCol({ children }: { children: React.ReactNode }) {
 
 export function ConfigPanel({
     onSave,
+    afterSections,
     tempConfigs,
     setTempConfigs,
     onConfigInputChange,
@@ -770,6 +777,10 @@ export function ConfigPanel({
                                 </Box>
                             </Section>
                         )}
+
+                        {/* 回收站 + 保留策略（2026-12-13 从「数据安全」迁入）：
+                            它们与上面的维护动作同属“清理”，且这里才有保存按钮。 */}
+                        {afterSections}
 
                         {/* AI 助手已挪走：「设置 → AI 设置」单独一个面板。
                             它的配置跟着登录账号走、凭据加密且不进备份，

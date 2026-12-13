@@ -104,9 +104,10 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
             // 从「数据与同步」迁来：规则跟着被管的东西走）。见 panels/DataSafetyPanel.tsx。
             {
                 id: "backup",
+                // 2026-12-13（用户定）：本屏只留「备份与恢复」；回收站与保留策略迁到
+                // 「数据与维护」，id 保持 backup 以免深链与测试定位失效。
                 label: "数据安全",
-                description: "数据保留策略、备份与恢复、回收站：怎么不丢、怎么找回、留多久。",
-                // 「备份 / 恢复 / 回收站 / 保留」说明里已有，补导出导入这些动作词
+                description: "备份与恢复：本地与 WebDAV 备份、恢复与导入预览。",
                 keywords: ["还原", "导入", "导出", "WebDAV", "快照"],
                 icon: SettingsBackupRestoreIcon,
                 audience: "always",

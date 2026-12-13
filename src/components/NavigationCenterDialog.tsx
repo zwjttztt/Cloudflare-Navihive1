@@ -262,14 +262,13 @@ export default function NavigationCenterDialog({
     /** 右栏正文：九屏全部是真实面板（T01~T04 迁完，不再有占位） */
     const renderPanel = (): ReactNode => {
         if (active === "stats") return <StatsPanel {...stats} />;
-        // 数据安全（备份与恢复 + 回收站 + 保留策略）：三份 props 原样传入，
-        // 面板块内部按小节拼接（保留策略读的是 config 里的 tempConfigs）
-        if (active === "backup")
-            return <DataSafetyPanel backup={backup} recycle={recycle} config={config} />;
+        // 数据安全：只留备份与恢复（2026-12-13 用户定案 A）。
+        // 回收站与保留策略已迁到「数据与维护」，见下面的 ConfigDataPanel。
+        if (active === "backup") return <DataSafetyPanel backup={backup} />;
         if (active === "audit") return <AuditPanel {...audit} />;
         // 全站设置两段（B1）：同一份 props（同一份草稿），业务体内部按 section 分叉
         if (active === "config-appearance") return <ConfigAppearancePanel {...config} />;
-        if (active === "config-data") return <ConfigDataPanel {...config} />;
+        if (active === "config-data") return <ConfigDataPanel {...config} recycle={recycle} />;
         if (active === "account") return <AccountPanel {...account} />;
         if (active === "shortcuts") return <ShortcutsPanel {...shortcuts} />;
         if (active === "vault") return <VaultPanel {...vault} />;
