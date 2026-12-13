@@ -231,8 +231,8 @@ for (const width of [375, 599]) {
         assert.ok(panelTitle(), "窄屏直达时要直接看到面板");
         assert.equal(panelTitle()!.textContent?.trim(), "外观与搜索", "落到的必须是命令指定的那一屏");
         assert.ok(
-            (document.body.textContent || "").includes("获取图标API URL"),
-            "面板业务体要真的是「外观与搜索」这一屏，不能只是个空壳标题"
+            (document.body.textContent || "").includes("网站标题"),
+            "面板业务体要真的是「外观与搜索」这一屏（默认落在「基础」页签）"
         );
         // 焦点接力：落到面板标题上（而不是掉回 body）
         assert.equal(

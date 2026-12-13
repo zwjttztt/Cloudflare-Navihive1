@@ -88,18 +88,21 @@ export function SectionHeading({
 
 /** 分组：标题行 + 可选组说明 + 组内字段纵向排布 */
 export function Section({
+    id,
     title,
     hint,
     icon,
     children,
 }: {
+    /** 可选的锚点 id：设置中心用它做页内跳转 */
+    id?: string;
     title: string;
     hint?: string;
     icon?: React.ReactNode;
     children?: React.ReactNode;
 }) {
     return (
-        <Box>
+        <Box id={id}>
             <SectionHeading title={title} hint={hint} icon={icon} />
             {/* children 可能为空（纯标题小节）：`== null` 判 null/undefined，
                 不能用真值判断 —— 0 与空串都是合法的子节点 */}

@@ -23,6 +23,8 @@ import {
     DialogContentText,
     IconButton,
     Slider,
+    Tab,
+    Tabs,
     FormControlLabel,
     Stack,
     Switch,
@@ -209,6 +211,9 @@ export function ConfigPanel({
 }: ConfigPanelProps) {
     // 链接检测的运行态：按钮要能立刻变成「检测中…」并禁用，避免连点；
     // 全部重测是不可逆的整站请求，先确认再跑。
+    // 外观与搜索太长：拆成「基础 / 视觉 / 搜索与 CSS」三段。
+    // 三段的字段仍写同一份 tempConfigs，切页签不会丢草稿。
+    const [appearanceTab, setAppearanceTab] = useState(0);
     const [linkChecking, setLinkChecking] = useState(false);
     const [askForceCheck, setAskForceCheck] = useState(false);
     const [lastCheckAt, setLastCheckAt] = useState(() => {
@@ -245,6 +250,32 @@ export function ConfigPanel({
     // DialogContent 作为独立 MUI 组件，不依赖 Dialog 父级也能正常渲染。
     const content = (
         <>
+                {section === "appearance" && (
+                    <Box
+                        className='config-sticky-tabs'
+                        sx={{
+                            position: "sticky",
+                            top: 0,
+                            zIndex: 3,
+                            flexShrink: 0,
+                            bgcolor: "background.paper",
+                            borderBottom: "1px solid",
+                            borderColor: "divider",
+                        }}
+                    >
+                        <Tabs
+                            value={appearanceTab}
+                            onChange={(_, v: number) => setAppearanceTab(v)}
+                            variant='fullWidth'
+                            aria-label='外观与搜索分区'
+                            sx={{ px: 2, minHeight: 40 }}
+                        >
+                            <Tab label='基础' sx={{ minHeight: 40 }} />
+                            <Tab label='视觉' sx={{ minHeight: 40 }} />
+                            <Tab label='搜索与 CSS' sx={{ minHeight: 40 }} />
+                        </Tabs>
+                    </Box>
+                )}
                 <DialogContent
                     sx={{
                         ...dialogContentSx,
@@ -290,6 +321,7 @@ export function ConfigPanel({
                     {section === "appearance" ? (
                     <Stack spacing={2.5}>
                         {/* 1. 基本信息：最常改，放最上面 */}
+                        {appearanceTab === 0 && (<>
                         <Section title='基本信息'>
                             <TwoCol>
                                 <TextField
@@ -475,6 +507,8 @@ export function ConfigPanel({
 
                         {/* 3. 背景与毛玻璃：都属于「背后的画面」，合成一组。
                             毛玻璃总开关原本在「设置」菜单里，菜单变短后移到这里和强度滑块作伴。 */}
+                        </>)}
+                        {appearanceTab === 1 && (<>
                         <Section title='背景与毛玻璃'>
                             {/* 内置壁纸预设：点一下即用，也可以自己在下面填图片 URL */}
                             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
@@ -685,6 +719,8 @@ export function ConfigPanel({
                         </Section>
 
                         {/* 5. 搜索 */}
+                        </>)}
+                        {appearanceTab === 2 && (<>
                         <Section title='搜索'>
                             <SwitchRow
                                 checked={pinyinSearch}
@@ -717,10 +753,45 @@ export function ConfigPanel({
                                 helperText='直接注入页面，写错可能影响显示。'
                             />
                         </Section>
+                        </>)}
 
                     </Stack>
                     ) : (
                     <Stack spacing={2.5}>
+                        {/* 这屏把动作、列表、配置混在一起，改用锚点条而不是页签：
+                            页签会把「保存」语义藏起来，锚点只做滚动定位。 */}
+                        <Box
+                            className='config-anchor-bar'
+                            sx={{
+                                position: "sticky",
+                                top: 0,
+                                zIndex: 2,
+                                display: "flex",
+                                gap: 1,
+                                py: 0.5,
+                                bgcolor: "background.paper",
+                            }}
+                        >
+                            {[
+                                ["维护", "cfg-maintenance"],
+                                ["回收站", "cfg-recycle"],
+                                ["数据保留", "cfg-retention"],
+                            ].map(([label, id]) => (
+                                <Button
+                                    key={id}
+                                    size='small'
+                                    variant='text'
+                                    onClick={() =>
+                                        document.getElementById(id)?.scrollIntoView({
+                                            behavior: "smooth",
+                                            block: "center",
+                                        })
+                                    }
+                                >
+                                    {label}
+                                </Button>
+                            ))}
+                        </Box>
                         <DialogContentText sx={{ fontSize: 13.5 }}>
                             带「即时生效」的开关改完立刻生效；其余（如数据保留）是草稿，需点底部「保存设置」。
                         </DialogContentText>
@@ -765,7 +836,7 @@ export function ConfigPanel({
                         {/* 维护：这里是「点一下就干活」的动作，不是开关，
                             单独一节才不会被上面一排同步开关埋掉 */}
                         {onRunLinkCheck && (
-                            <Section title='维护' hint='按需执行的检查动作，不会自动跑。'>
+                            <Section id='cfg-maintenance' title='维护' hint='按需执行的检查动作，不会自动跑。'>
                                 <Box>
                                     {lastCheckAt ? (
                                         <Typography variant='caption' color='text.secondary' sx={{ display: "block", mb: 0.75 }}>

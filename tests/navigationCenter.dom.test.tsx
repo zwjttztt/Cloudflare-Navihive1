@@ -392,14 +392,24 @@ test("摊平后的面板：点哪条渲染哪段，中心内不再有二级 Tab"
             await new Promise(r => setTimeout(r, 0));
         });
     }
-    const text = document.body.textContent || "";
-    for (const marker of ["获取图标API URL", "自定义CSS"]) {
-        assert.ok(text.includes(marker), `选中 config-appearance 后应看到「${marker}」`);
-    }
-    assert.equal(
-        document.querySelector('[role="tab"]'),
-        null,
-        "摊平后中心内不许再有二级 Tab（那层藏东西的目录已删）"
+    // 2026-12-13：外观段按用户要求拆成 3 个页签；这里不再断言「没有 tab」，
+    // 改为断言恰好 3 个，且跨页签内容都能点到（视觉页 / 搜索与 CSS 页）。
+    const tabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
+    assert.equal(tabs.length, 3, "外观段应有 基础 / 视觉 / 搜索与 CSS 三个页签");
+    const clickTab = async (label: string) => {
+        const t = tabs.find(el => (el.textContent || "").includes(label));
+        assert.ok(t, `找不到页签「${label}」`);
+        await click(t!);
+    };
+    await clickTab("视觉");
+    assert.ok(
+        (document.body.textContent || "").includes("获取图标API URL"),
+        "视觉页应看到图标 API 设置"
+    );
+    await clickTab("搜索与 CSS");
+    assert.ok(
+        (document.body.textContent || "").includes("自定义CSS"),
+        "第三页应看到自定义 CSS"
     );
 });
 
@@ -419,6 +429,7 @@ test("数据与维护段：离线/同步/维护 + 回收站 + 保留策略，共
     assert.ok(text.includes("检查更新"), "版本升级已从「高级」迁到本段尾");
     assert.ok(text.includes("回收站"), "回收站应迁到本段");
     assert.ok(document.getElementById("retention-days"), "保留天数应在本段，和保存按钮同屏");
+    assert.ok(document.getElementById("cfg-retention"), "保留节要有锚点 id");
     assert.equal(
         document.querySelector('[role="tab"]'),
         null,

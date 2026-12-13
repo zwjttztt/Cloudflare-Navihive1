@@ -183,6 +183,15 @@ const inputById = (id: string) => document.querySelector<HTMLInputElement>(`#${i
 const alerts = () =>
     [...document.querySelectorAll(".MuiAlert-root")].map(el => (el.textContent ?? "").trim());
 
+/** 切到外观段的某个页签（基础 / 视觉 / 搜索与 CSS） */
+function switchAppearanceTab(label: string) {
+    const t = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el =>
+        (el.textContent || "").includes(label)
+    );
+    assert.ok(t, `找不到页签「${label}」`);
+    click(t!);
+}
+
 function click(el: Element) {
     act(() => {
         el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -246,6 +255,7 @@ test("设置：输入框改动带上配置键名（name），保存才落库靠�
     // TextField（渲染成 textarea），赋值要走 HTMLTextAreaElement 的原生 setter。
     // 数据保留三项已迁「数据安全」，别在这里找它们。
     setInputValue(inputById("site-title")!, "新标题");
+    switchAppearanceTab("搜索与 CSS");
     setTextareaValue(document.querySelector<HTMLTextAreaElement>("#site-custom-css")!, "body { color: red }");
     assert.deepEqual(calls.configChanges, [
         { name: "site.title", value: "新标题" },
@@ -270,6 +280,7 @@ test("设置：点预设配色回调该颜色，「恢复默认」回调空串",
 
 test("设置：预设壁纸点一下写入背景、再点一下清空（同一个按钮来回切）", () => {
     render();
+    switchAppearanceTab("视觉");
     const preset = byLabel("使用壁纸 极光")!;
     assert.ok(preset);
     click(preset);
@@ -288,6 +299,7 @@ test("设置：预设壁纸点一下写入背景、再点一下清空（同一�
 
 test("设置：毛玻璃总开关关掉后，强度滑块跟着失效，蒙版滑块不受影响", () => {
     render({ glassEffects: true });
+    switchAppearanceTab("视觉");
     assert.equal(sliders().length, 2, "页面上应该有且只有两个滑块");
     assert.equal(
         sliders().filter(s => s.classList.contains("Mui-disabled")).length,
@@ -371,7 +383,11 @@ test("摊平模式（B1+A+B）：section=data 渲染离线/同步/维护/版本�
 test("摊平模式（B1+A+B）：section=appearance 含说明、表单与自定义 CSS", () => {
     render({ section: "appearance" });
     assert.ok(inputById("site-title"), "基本信息在第一段直接可见");
-    assert.ok(inputById("site-custom-css"), "自定义 CSS 已自「高级」迁入外观段");
+    assert.equal(
+        document.querySelectorAll('[role="tab"]').length,
+        3,
+        "外观段拆成 基础 / 视觉 / 搜索与 CSS 三页签"
+    );
     assert.ok(
         (document.body.textContent || "").includes("这里改的是"),
         "作用域说明随第一段出现"
@@ -380,6 +396,8 @@ test("摊平模式（B1+A+B）：section=appearance 含说明、表单与自定�
         (document.body.textContent || "").includes("需点「保存设置」"),
         "草稿语义的说明也随第一段出现"
     );
+    switchAppearanceTab("搜索与 CSS");
+    assert.ok(inputById("site-custom-css"), "自定义 CSS 在第三页签");
 });
 
 test("数据与维护：即时生效标记齐全，全部重测必须先确认", async () => {
@@ -419,4 +437,27 @@ test("数据与维护：即时生效标记齐全，全部重测必须先确认",
         await new Promise(r => setTimeout(r, 80));
     });
     assert.equal(calls.force, 1, "确认后应以 force 跑一次");
+});
+
+test("外观段：页签在独立吸顶头里，不随内容滚动", () => {
+    render({ section: "appearance" });
+    const head = document.querySelector<HTMLElement>(".config-sticky-tabs");
+    assert.ok(head, "缺少 config-sticky-tabs");
+    assert.equal(getComputedStyle(head!).position, "sticky");
+    assert.equal(head!.querySelectorAll('[role="tab"]').length, 3);
+});
+
+test("数据与维护：锚点条与三个目标 id 对齐", () => {
+    render({ section: "data", onRunLinkCheck: () => {} });
+    const bar = document.querySelector<HTMLElement>(".config-anchor-bar");
+    assert.ok(bar, "缺少锚点条");
+    for (const label of ["维护", "回收站", "数据保留"]) {
+        const btn = [...bar!.querySelectorAll<HTMLElement>("button")].find(b =>
+            (b.textContent || "").includes(label)
+        );
+        assert.ok(btn, `缺少锚点「${label}」`);
+    }
+    // retention 在 ConfigDataPanel 的 afterSections 里，本用例直接挂业务体，
+    // 只断言维护节的 id；保留节的 id 由 navigationCenter 用例覆盖。
+    assert.ok(document.getElementById("cfg-maintenance"), "缺少目标 #cfg-maintenance");
 });

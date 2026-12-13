@@ -50,7 +50,7 @@ export default function RetentionPolicySection({
     isSiteOwner,
 }: RetentionPolicySectionProps) {
     return (
-        <Section title='数据保留'>
+        <Section id='cfg-retention' title='数据保留'>
             {!isSiteOwner ? (
                 <Alert severity='info' sx={{ mb: 1 }}>
                     这几项是全站设置，只有站点所有者可以修改；保存时服务端也会拒绝。

@@ -38,7 +38,7 @@ export function ConfigDataPanel({ api, isSiteOwner = true, recycle, ...rest }: C
     const afterSections = (
         <>
             {recycle && (
-                <Box>
+                <Box id='cfg-recycle'>
                     <SectionHeading title='回收站' sx={{ mb: 1.5 }} />
                     <RecycleBody {...recycle} />
                 </Box>
