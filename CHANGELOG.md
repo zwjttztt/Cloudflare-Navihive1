@@ -21,7 +21,7 @@
 - `查看`：owner 专属 `GET /api/ops/rum?days=7`，返回 LCP/INP 的 P50/P75/P95 与
   CLS/TTFB 的 P50/P75；与 `/metrics` 的进程计数语义分开。
 - 隐私：设口令的分享页也能上报，但只报数值；DNT=1 不采集。
-- 验证：rum **3/3**；全量 **4481 pass + 1 skip**；typecheck / lint / build / 预算全绿；
+- 验证：rum **4/4**（含假环境下 installRum 回调/上报/卸载全走一遍）；全量 **4482 pass + 1 skip**；typecheck / lint / build / 预算全绿；
   OpenAPI 新增两条端点。
 
 ## 2026-12-13 · v43.6.0（P0：分享预览 + 移动端更多入口）

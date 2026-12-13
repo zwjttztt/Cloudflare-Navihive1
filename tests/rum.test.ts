@@ -1,7 +1,7 @@
 // P0-2 RUM：客户端收敛 + 服务端清洗/分位数的纯函数单测。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finalizeRum } from "../src/utils/rum";
+import { finalizeRum, installRum } from "../src/utils/rum";
 import { percentile, sanitizeRumSample } from "../worker/rum";
 
 test("finalizeRum：丢弃非有限/负数，保留两位小数，全空返回 null", () => {
@@ -31,4 +31,69 @@ test("percentile：线性插值，空数组返回 null", () => {
     assert.equal(percentile([100], 0.75), 100);
     assert.equal(percentile([10, 20, 30, 40], 0.5), 25);
     assert.equal(percentile([10, 20, 30, 40], 0.75), 32.5);
+});
+
+test("installRum：观察器回调与 pagehide 上报都真实走一遍（函数覆盖）", () => {
+    const g = globalThis as Record<string, unknown>;
+    const keys = ["window", "document", "navigator", "performance", "PerformanceObserver"] as const;
+    const saved = Object.fromEntries(keys.map(k => [k, Object.getOwnPropertyDescriptor(g, k)]));
+    // Node 22 的 navigator 是只读 getter，直接赋值会 TypeError
+    const setGlobal = (key: string, value: unknown) =>
+        Object.defineProperty(g, key, { value, configurable: true, writable: true });
+    const winListeners: Record<string, () => void> = {};
+    const docListeners: Record<string, () => void> = {};
+    const observers: Array<{ type: string; cb: (entries: unknown[]) => void; disconnected: boolean }> = [];
+    let beaconed: string | null = null;
+
+    class FakeObserver {
+        private entry: { type: string; cb: (entries: unknown[]) => void; disconnected: boolean };
+        constructor(cb: (entries: unknown[]) => void) {
+            this.entry = { type: "", cb, disconnected: false };
+            observers.push(this.entry);
+        }
+        observe(init: { type?: string }) {
+            this.entry.type = init.type ?? "";
+        }
+        disconnect() {
+            this.entry.disconnected = true;
+        }
+    }
+
+    try {
+        setGlobal("window", {
+            addEventListener: (name: string, cb: () => void) => { winListeners[name] = cb; },
+            removeEventListener: (name: string) => { delete winListeners[name]; },
+        });
+        setGlobal("document", {
+            addEventListener: (name: string, cb: () => void) => { docListeners[name] = cb; },
+            removeEventListener: (name: string) => { delete docListeners[name]; },
+        });
+        setGlobal("navigator", { doNotTrack: "0", sendBeacon: (_url: string, body: Blob) => { beaconed = body.size > 0 ? "yes" : null; return true; } });
+        setGlobal("performance", { getEntriesByType: () => [{ responseStart: 123 }] });
+        setGlobal("PerformanceObserver", FakeObserver);
+
+        const uninstall = installRum();
+        assert.equal(observers.length, 3, "LCP / layout-shift / event 三个观察器");
+        // 真实 PerformanceObserver 回调收到的是 entry list，不是数组
+        const fire = (ob: { cb: (list: unknown) => void }, entries: unknown[]) =>
+            ob.cb({ getEntries: () => entries });
+        for (const ob of observers) {
+            if (ob.type === "largest-contentful-paint") fire(ob, [{ startTime: 1500 }]);
+            if (ob.type === "layout-shift") fire(ob, [{ value: 0.1, hadRecentInput: false }, { value: 0.2, hadRecentInput: true }]);
+            if (ob.type === "event") fire(ob, [{ duration: 96 }, { duration: 40 }]);
+        }
+        docListeners.visibilitychange?.();
+        assert.equal(beaconed, "yes", "隐藏页面时必须发一次 beacon");
+
+        uninstall();
+        assert.equal(observers.every(o => o.disconnected), true, "卸载要断开观察器");
+        assert.equal("visibilitychange" in docListeners, false);
+        assert.equal("pagehide" in winListeners, false);
+    } finally {
+        for (const k of keys) {
+            const d = saved[k];
+            if (d) Object.defineProperty(g, k, d);
+            else delete g[k];
+        }
+    }
 });
