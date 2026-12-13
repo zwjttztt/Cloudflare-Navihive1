@@ -619,3 +619,15 @@ test("桌面隐藏「更多操作」的规则必须压过 MUI 默认 display", (
     );
     assert.match(css, /html\.nav-touch \.nav-card-more \{\s*display: inline-flex;/);
 });
+
+test("收藏理由：有备注才显示可访问标记，没有就不占位", () => {
+    mount(<SiteCard site={makeSite({ notes: "这里放运维面板和监控，别外传" })} onUpdate={() => {}} onDelete={() => {}} />);
+    const mark = document.querySelector<HTMLElement>('[aria-label^="收藏理由："]');
+    assert.ok(mark, "有备注时必须给一个可聚焦/可读的标记");
+    assert.equal(mark!.getAttribute("aria-label")!.includes("运维面板"), true);
+    cleanup();
+
+    mount(<SiteCard site={makeSite({ notes: "   " })} onUpdate={() => {}} onDelete={() => {}} />);
+    assert.equal(document.querySelector('[aria-label^="收藏理由："]'), null, "空白备注不该出现标记");
+    cleanup();
+});

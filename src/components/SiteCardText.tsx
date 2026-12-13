@@ -13,6 +13,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { memo } from "react";
 import Highlighted from "./Highlighted";
+import StickyNote2Outlined from "@mui/icons-material/StickyNote2Outlined";
 import { summarizeDescription } from "../utils/description";
 
 export interface SiteCardTitleProps {
@@ -23,6 +24,8 @@ export interface SiteCardTitleProps {
     dead?: boolean;
     /** 墙视图用更小的字号 */
     compactTitle?: boolean;
+    /** 收藏理由（站点备注）：有值才挂一个可读的标记，不占描述行 */
+    notes?: string;
 }
 
 export const SiteCardTitle = memo(function SiteCardTitle({
@@ -30,6 +33,7 @@ export const SiteCardTitle = memo(function SiteCardTitle({
     highlight,
     dead = false,
     compactTitle = false,
+    notes = "",
 }: SiteCardTitleProps) {
     return (
         <Box
@@ -67,6 +71,27 @@ export const SiteCardTitle = memo(function SiteCardTitle({
                 }}>
                 <Highlighted text={name} query={highlight} />
             </Typography>
+            {notes.trim() !== "" && (
+                // 备注是「为什么收藏它」，比站点自带的 SEO 描述更可信；
+                // 但卡片已经固定三行描述，不能再加一行 —— 收进一个可聚焦的标记里，
+                // 鼠标悬停/键盘聚焦都能读到完整理由。
+                <Tooltip title={notes.length > 240 ? `${notes.slice(0, 240)}…` : notes} placement='bottom-start'>
+                    <Box
+                        component='span'
+                        className='nav-note-mark'
+                        aria-label={`收藏理由：${notes.slice(0, 40)}`}
+                        sx={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            flexShrink: 0,
+                            color: "var(--accent)",
+                            cursor: "help",
+                        }}
+                    >
+                        <StickyNote2Outlined sx={{ fontSize: 14 }} />
+                    </Box>
+                </Tooltip>
+            )}
             {dead && (
                 // 说清「两次」很重要：用户看到自己天天用的站被标灰，第一反应是这个功能不准。
                 // 告诉他判定依据、以及怎么纠偏（右键里那条「标记为可访问」）。

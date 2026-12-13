@@ -339,6 +339,7 @@ const SiteCard = memo(function SiteCard({
             highlight={highlight}
             dead={isDead}
             compactTitle={isWall}
+            notes={site.notes}
         />
     );
 
