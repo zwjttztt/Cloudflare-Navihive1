@@ -107,8 +107,10 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 // 2026-12-13（用户定）：本屏只留「备份与恢复」；回收站与保留策略迁到
                 // 「数据与维护」，id 保持 backup 以免深链与测试定位失效。
                 label: "备份与恢复",
-                description: "本地与 WebDAV 备份、恢复与导入预览；回收站与保留在「数据与维护」。",
-                keywords: ["还原", "导入", "导出", "WebDAV", "快照"],
+                // 2026-12-13（用户反馈）：本屏描述行与面板内重复标题一起去掉，
+                // 正文直接从页签开始；搜索词挪进 keywords，左栏过滤不受影响。
+                description: "",
+                keywords: ["还原", "导入", "导出", "WebDAV", "快照", "本地备份", "恢复预览"],
                 icon: SettingsBackupRestoreIcon,
                 audience: "always",
             },

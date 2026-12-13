@@ -5,10 +5,12 @@
 // 且那一屏本来就有保存按钮，顺带修掉保留策略“改完没处存”的缺陷。
 // id 仍是 backup，外部深链（打开备份）不用改。
 //
+// 2026-12-13（用户反馈）：删掉面板内的重复小节标题 —— 外壳已经渲染了
+// 「备份与恢复」主标题，面板里再画一行同名的 SectionHeading 是纯重复；
+// 面板描述行也一并去掉（model.ts 里该屏 description 置空），正文直接从页签开始。
+//
 // ⚠️ 懒加载面板块：只能被 NavigationCenterDialog 用 lazy(() => import(...)) 引入。
-import Box from "@mui/material/Box";
 import BackupBody from "./BackupPanel";
-import { SectionHeading } from "../../dialogSection";
 import type { BackupCenterPanelProps } from "./BackupPanel";
 
 export interface DataSafetyPanelProps {
@@ -16,10 +18,5 @@ export interface DataSafetyPanelProps {
 }
 
 export default function DataSafetyPanel({ backup }: DataSafetyPanelProps) {
-    return (
-        <Box>
-            <SectionHeading title='备份与恢复' sx={{ mb: 1.5 }} />
-            <BackupBody {...backup} />
-        </Box>
-    );
+    return <BackupBody {...backup} />;
 }
