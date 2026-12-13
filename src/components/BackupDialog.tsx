@@ -26,6 +26,7 @@ import {
 import DialogCloseButton from "./DialogCloseButton";
 import { dialogActionsSx, dialogContentSx, dialogTitleSx } from "./dialogShell";
 import { fmtDateTime } from "../utils/format";
+import WorkspaceStickyTop from "./settingsWorkspace/WorkspaceStickyTop";
 
 /** 面板输入：与弹窗共享。尺寸 / 标题 / 关闭按钮一律由调用方（外壳或弹窗）负责 */
 export interface BackupPanelProps {
@@ -662,13 +663,20 @@ export function BackupPanel({
                 同一份 config / remoteFiles / selectedRemote / overwrite ——
                 其实是筛同一个集合，不是平级视图。详见 SegmentedSwitch 头注释。
                 `tab` / `setTab` 状态机一行没动（命令面板直达恢复页靠它）。 */}
-            <SegmentedSwitch
-                value={tab}
-                options={[{ value: 0, label: "备份" }, { value: 1, label: "恢复 / 导入" }]}
-                onChange={setTab}
-                ariaLabel='备份视图'
-                dataAttr='backup-view'
-            />
+            <WorkspaceStickyTop className='backup-sticky-switch' sx={{ px: 0, alignItems: "stretch" }}>
+                <SegmentedSwitch
+                    value={tab}
+                    options={[{ value: 0, label: "备份" }, { value: 1, label: "恢复 / 导入" }]}
+                    onChange={setTab}
+                    ariaLabel='备份视图'
+                    dataAttr='backup-view'
+                    sx={{
+                        width: "100%",
+                        flexWrap: "nowrap",
+                        "& > button": { flex: 1, py: 0.75, fontSize: 13 },
+                    }}
+                />
+            </WorkspaceStickyTop>
 
             {/* 正文自己滚：视图切换与导入进度钉在上下两端，中间这块装满剩余高度 */}
             <Box

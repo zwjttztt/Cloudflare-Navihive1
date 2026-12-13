@@ -15,6 +15,7 @@ import type { NavigationClient } from "../API/client";
 import type { MockNavigationClient } from "../API/mock";
 import { Section, SwitchRow } from "./dialogSection";
 import ConfirmDialogGate from "./ConfirmDialogGate";
+import WorkspaceStickyTop, { workspaceTabsSx } from "./settingsWorkspace/WorkspaceStickyTop";
 import {
     Alert,
     Box,
@@ -251,30 +252,19 @@ export function ConfigPanel({
     const content = (
         <>
                 {section === "appearance" && (
-                    <Box
-                        className='config-sticky-tabs'
-                        sx={{
-                            position: "sticky",
-                            top: 0,
-                            zIndex: 3,
-                            flexShrink: 0,
-                            bgcolor: "background.paper",
-                            borderBottom: "1px solid",
-                            borderColor: "divider",
-                        }}
-                    >
+                    <WorkspaceStickyTop className='config-sticky-tabs'>
                         <Tabs
                             value={appearanceTab}
                             onChange={(_, v: number) => setAppearanceTab(v)}
                             variant='fullWidth'
                             aria-label='外观与搜索分区'
-                            sx={{ px: 2, minHeight: 40 }}
+                            sx={workspaceTabsSx}
                         >
                             <Tab label='基础' sx={{ minHeight: 40 }} />
                             <Tab label='视觉' sx={{ minHeight: 40 }} />
                             <Tab label='搜索与 CSS' sx={{ minHeight: 40 }} />
                         </Tabs>
-                    </Box>
+                    </WorkspaceStickyTop>
                 )}
                 <DialogContent
                     sx={{
@@ -760,18 +750,7 @@ export function ConfigPanel({
                     <Stack spacing={2.5}>
                         {/* 这屏把动作、列表、配置混在一起，改用锚点条而不是页签：
                             页签会把「保存」语义藏起来，锚点只做滚动定位。 */}
-                        <Box
-                            className='config-anchor-bar'
-                            sx={{
-                                position: "sticky",
-                                top: 0,
-                                zIndex: 2,
-                                display: "flex",
-                                gap: 1,
-                                py: 0.5,
-                                bgcolor: "background.paper",
-                            }}
-                        >
+                        <WorkspaceStickyTop className='config-anchor-bar' sx={{ gap: 1, px: 1 }}>
                             {[
                                 { label: "维护", id: "cfg-maintenance" },
                                 { label: "回收站", id: "cfg-recycle" },
@@ -781,6 +760,7 @@ export function ConfigPanel({
                                     key={id}
                                     size='small'
                                     variant='text'
+                                    sx={{ flex: 1, minHeight: 32, textTransform: "none" }}
                                     onClick={() =>
                                         document.getElementById(id)?.scrollIntoView({
                                             behavior: "smooth",
@@ -791,7 +771,7 @@ export function ConfigPanel({
                                     {label}
                                 </Button>
                             ))}
-                        </Box>
+                        </WorkspaceStickyTop>
                         <DialogContentText sx={{ fontSize: 13.5 }}>
                             带「即时生效」的开关改完立刻生效；其余（如数据保留）是草稿，需点底部「保存设置」。
                         </DialogContentText>

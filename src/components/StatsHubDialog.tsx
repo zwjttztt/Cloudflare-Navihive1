@@ -30,6 +30,7 @@ import type { NavigationClient } from "../API/client";
 import VisitsPanel from "./VisitsPanel";
 import StatsPanel from "./StatsPanel";
 import { dialogActionsSx, dialogContentSx, dialogTitleSx } from "./dialogShell";
+import WorkspaceStickyTop, { workspaceTabsSx } from "./settingsWorkspace/WorkspaceStickyTop";
 
 /** 面板输入：与弹窗共享，尺寸与外壳由调用方负责 */
 export interface StatsHubPanelProps {
@@ -67,14 +68,17 @@ export function StatsHubPanel({
         <Box sx={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%" }}>
             {/* 只有一个标签页（非 owner）时不渲染标签栏：一个 Tab 的 Tab 栏纯属噪音 */}
             {isSiteOwner && (
-                <Tabs
-                    value={tab}
-                    onChange={(_, v: number) => setTab(v)}
-                    sx={{ flexShrink: 0, minHeight: 40 }}
-                >
-                    <Tab label="访问统计" sx={{ minHeight: 40 }} />
-                    <Tab label="运营看板" sx={{ minHeight: 40 }} />
-                </Tabs>
+                <WorkspaceStickyTop className='stats-sticky-tabs'>
+                    <Tabs
+                        value={tab}
+                        onChange={(_, v: number) => setTab(v)}
+                        variant='fullWidth'
+                        sx={workspaceTabsSx}
+                    >
+                        <Tab label="访问统计" />
+                        <Tab label="运营看板" />
+                    </Tabs>
+                </WorkspaceStickyTop>
             )}
 
             <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", pt: isSiteOwner ? 2 : 1 }}>
