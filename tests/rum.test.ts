@@ -75,8 +75,9 @@ test("installRum：观察器回调与 pagehide 上报都真实走一遍（函数
         const uninstall = installRum();
         assert.equal(observers.length, 3, "LCP / layout-shift / event 三个观察器");
         // 真实 PerformanceObserver 回调收到的是 entry list，不是数组
-        const fire = (ob: { cb: (list: unknown) => void }, entries: unknown[]) =>
-            ob.cb({ getEntries: () => entries });
+        // 运行时回调收到 entry list；类型上假观察器存的是数组签名，这里显式放宽
+        const fire = (ob: (typeof observers)[number], entries: unknown[]) =>
+            (ob.cb as unknown as (list: unknown) => void)({ getEntries: () => entries });
         for (const ob of observers) {
             if (ob.type === "largest-contentful-paint") fire(ob, [{ startTime: 1500 }]);
             if (ob.type === "layout-shift") fire(ob, [{ value: 0.1, hadRecentInput: false }, { value: 0.2, hadRecentInput: true }]);
