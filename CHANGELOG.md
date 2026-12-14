@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-14 · v44.1.1（修复 AI 补全 502：模型下线）
+
+- `修复` 新增站点 AI 补全报 502：线上配置的 `@cf/meta/llama-3.1-8b-instruct-fp8`
+  已于 2026-11-20 被 Cloudflare Workers AI 下线（API 410 `Model has been deprecated`），
+  服务端把上游 410 归一成 502、错误体又被反代换成通用文案，用户只看到「服务器开小差」。
+  已把线上用户配置改成实测可用的 `@cf/meta/llama-3.2-3b-instruct`（230ms，能正确产出 JSON；
+  改前用 VACUUM INTO 备份数据库）。默认模型 `@cf/meta/llama-3.1-8b-instruct`（不带 fp8）
+  实测仍可用，无需改默认值。
+- `工程` 测试 fixture 同步换成当前可用模型 ID，避免继续用已下线型号做桩。
+- 全量 4507 pass + 1 skip；a11y / contrast / strict-idx / budget / smoke 全绿。
+
 ## 2026-12-14 · v44.1.0（修复「检查更新」Failed to fetch）
 
 - `修复` 「检查更新」：2026-12-08 把 CSP 的 `connect-src` 收紧为 `'self'` 后，

@@ -23,7 +23,7 @@ const settings: AiSettings = {
     enabled: true,
     provider: "workers-ai",
     endpoint: "",
-    textModel: "@cf/meta/llama-3.1-8b-instruct-fp8",
+    textModel: "@cf/meta/llama-3.2-3b-instruct", // 2026-11-20 后 fp8 版本已下线（API 410）
     embedModel: "@cf/baai/bge-base-en-v1.5",
     apiKey: "",
     cfToken: "dummy-token",
