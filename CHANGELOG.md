@@ -12,6 +12,18 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-14 · v44.1.0（修复「检查更新」Failed to fetch）
+
+- `修复` 「检查更新」：2026-12-08 把 CSP 的 `connect-src` 收紧为 `'self'` 后，
+  前端仍直连 `raw.githubusercontent.com`，被浏览器静默拦下只显示
+  「检查失败：Failed to fetch」。改为同源 `GET /api/system/latest-version`，
+  Worker 侧用 `safeFetch` 出网（URL 是编译期常量，无用户入参，SSRF 限制不变）。
+- `性能` 版本探测加 5 分钟进程内缓存 + 按 IP 限流（60 秒 8 次），
+  避免反复打扰上游或被人当免费代理。
+- `工程` CSP 注释同步「最后一个外域 fetch 已迁走」；补 5 条 Worker 代理测试
+  （固定 URL / 缓存 / 错误映射 / 限流 / 前端不得直连外域守卫）。
+- 全量 4507 pass + 1 skip；a11y / contrast / strict-idx / budget / smoke 全绿。
+
 ## 2026-12-13 · v44.0.0（设置中心一致性收尾）
 
 - `重构` `账号与安全`：私有吸顶头换成与其他四屏同一枚 `WorkspaceStickyTop`，

@@ -7,6 +7,7 @@ import { MAINTENANCE_ENABLED_KEY } from "../../shared/maintenance";
 import { ApiError, API_ERROR_CODES, errorResponse } from "../lib/apiError";
 import { DEFAULT_TOKEN_TTL, REMEMBER_TOKEN_TTL, type LoginRequest } from "../../src/API/http";
 import { handleCspReport } from "../csp";
+import { allowVersionCheck, fetchUpstreamVersion } from "../upstreamVersion";
 import { reportError } from "../errorReport";
 import { recordRum, sanitizeRumSample } from "../rum";
 import { proxyIcon, proxyIcons } from "../icon";
@@ -276,6 +277,31 @@ export async function handlePublicRoutes(ctx: RouteCtx): Promise<Response | null
     // （这条链路上每个请求要付 1~3 秒固定往返）。同样是公开路由，理由同上。
     if (path === "icons" && method === "GET") {
         return await proxyIcons(request);
+    }
+
+    // 最新版本探测（2026-12-13）：浏览器 CSP 的 connect-src 只放行 'self'，
+    // 前端不能再直连 raw.githubusercontent.com（表现为「检查失败：Failed to fetch」）。
+    // 这里走同源代理：URL 是编译期常量、不接受用户入参，出网统一 safeFetch
+    // （SSRF 黑名单 + 重定向每跳重验 + 超时），按 IP 限流、5 分钟缓存。
+    if (path === "system/latest-version" && method === "GET") {
+        const bucket = `version:${clientBucket(request, trustXFF, trustXRealIp)}`;
+        if (!allowVersionCheck(bucket)) {
+            return Response.json(
+                { ok: false, error: "检查过于频繁，请稍后再试" },
+                { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
+            );
+        }
+        const result = await fetchUpstreamVersion();
+        if (!result.ok) {
+            return Response.json(
+                { ok: false, error: result.message },
+                { status: result.status, headers: { "Cache-Control": "no-store" } }
+            );
+        }
+        return Response.json(
+            { ok: true, version: result.version },
+            { headers: { "Cache-Control": "public, max-age=300" } }
+        );
     }
 
     // CSP 违规上报 —— 浏览器发报告不带 Authorization，必须是公开路由。

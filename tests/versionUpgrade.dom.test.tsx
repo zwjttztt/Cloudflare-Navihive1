@@ -4,7 +4,8 @@
 // 关键约束：
 // - 版本比较只认语义版本三段号：`v3.4.0+abc123` 与 `3.4.0` 相等；
 //   Docker 无 .git 时构建号兜底（`v1234`）解析不出三段 → 不能瞎比，报「无法比较」
-// - 远端取 raw.githubusercontent.com 的 package.json（CORS 友好、不吃 api 配额）
+// - 版本检查走同源代理 /api/system/latest-version（CSP connect-src 只放行 self；
+//   服务端 safeFetch 出网，URL 是常量、无用户入参、不放松 SSRF 限制）
 // - 检查失败（网络不通 / GitHub 5xx / 响应没版本号）要落成可见文案，不能空转
 // - 发现新版本时给一句精简的自动升级提示 + 发版页链接（不再罗列 Docker/Workers 长指引）
 
@@ -105,31 +106,43 @@ test("parseSemver：Docker 构建号兜底与垃圾串返回 null（不许瞎比
 
 // ---------- fetchUpstreamVersion：拉取与校验 ----------
 
-test("fetchUpstreamVersion：正常响应返回 version 字符串并走 raw 域名", async () => {
+test("fetchUpstreamVersion：正常响应返回 version 字符串且只走同源路由", async () => {
     let calledUrl = "";
-    globalThis.fetch = (async (input: unknown) => {
+    let calledInit: RequestInit | undefined;
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
         calledUrl = String(input);
+        calledInit = init;
         return {
             ok: true,
             status: 200,
-            json: async () => ({ name: "navihive", version: "3.5.0" }),
+            json: async () => ({ ok: true, version: "3.5.0" }),
         } as unknown as Response;
     }) as typeof fetch;
     try {
         const v = await fetchUpstreamVersion();
         assert.equal(v, "3.5.0");
-        assert.ok(
-            calledUrl.includes("raw.githubusercontent.com"),
-            "必须走 raw.githubusercontent.com（CORS 友好）",
+        assert.equal(
+            calledUrl,
+            "/api/system/latest-version",
+            "必须走同源代理：CSP connect-src 'self' 会拦掉浏览器直连 GitHub 的请求"
         );
+        assert.equal(calledInit?.credentials, "same-origin", "同源请求要带 cookie 语义");
     } finally {
         globalThis.fetch = realFetch;
     }
 });
 
-test("fetchUpstreamVersion：GitHub 5xx 抛错、响应缺版本号也抛错", async () => {
+test("fetchUpstreamVersion：代理 5xx 展示后端原因，响应缺版本号也抛错", async () => {
     globalThis.fetch = (async () =>
-        ({ ok: false, status: 503, json: async () => ({}) })) as unknown as typeof fetch;
+        ({ ok: false, status: 502, json: async () => ({ error: "上游取版本超时" }) })) as unknown as typeof fetch;
+    try {
+        await assert.rejects(() => fetchUpstreamVersion(), /上游取版本超时/);
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+
+    globalThis.fetch = (async () =>
+        ({ ok: false, status: 503, json: async () => null })) as unknown as typeof fetch;
     try {
         await assert.rejects(() => fetchUpstreamVersion(), /503/);
     } finally {

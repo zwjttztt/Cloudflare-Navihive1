@@ -41,6 +41,9 @@
   # 2026-12-08：connect-src 从 `'self' https:` 收紧为 `'self'`。
   # 前端唯一的 fetch 是 src/API/client.ts 的同源 `${baseUrl}/${endpoint}`；
   # AI / WebDAV / 图标抓取全部在 Worker 侧出网，不占浏览器 connect-src。
+  # 2026-12-13 补齐最后一个漏网之鱼：「检查更新」原来直连 raw.githubusercontent.com
+  # 被这里拦成 Failed to fetch —— 改成同源 GET /api/system/latest-version，
+  # 由 Worker 的 safeFetch 出网（URL 是常量，无用户入参），不放宽本策略。
   # 收紧后即使出现 XSS，也少一条「把数据 fetch 到任意 https」的外带通道。
   # img-src 仍保留 https:：用户自定义图标 / 缩略图是运行时任意域名，必须能显示。
   # frame-src 必须留 blob:：笔记「导出 PDF」用隐藏 iframe 装 blob: URL 再调 print()，

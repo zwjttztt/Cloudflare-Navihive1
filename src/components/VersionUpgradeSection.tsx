@@ -6,10 +6,11 @@
 // package.json 比对版本号。它不碰本站 API —— 版本比对是纯前端行为，
 // 跟设置草稿（tempConfigs）也无关，所以做成自包含组件，不需要任何 props。
 //
-// 为什么取 raw.githubusercontent.com 而不是 api.github.com：
-//   - raw 域名带 Access-Control-Allow-Origin: *，浏览器直连无 CORS 问题；
-//   - api.github.com 匿名额度（60 次/小时/IP）更容易被共享出口 IP 耗尽。
-// 本站 CSP 的 connect-src 是 `'self' https:`，外域 https fetch 放行。
+// 2026-12-13 起「检查更新」走同源代理 `GET /api/system/latest-version`：
+// 本站 CSP 的 connect-src 已收紧为 'self'（2026-12-08），浏览器直连
+// raw.githubusercontent.com 会被静默拦下，界面只报「Failed to fetch」。
+// 服务端用 safeFetch 出网（URL 是常量、无用户入参、SSRF 限制不放松），
+// 5 分钟缓存 + 按 IP 限流；前端这里只认同源响应里的 version 字段。
 import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Typography } from "@mui/material";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
@@ -18,9 +19,8 @@ import { appVersion } from "../utils/appVersion";
 import { localBuildVersion } from "../utils/buildVersion";
 import { reloadWithFreshCache, waitForUpgrade } from "../utils/upgradeWait";
 
-/** 仓库 main 分支的 package.json：version 字段即最新发布版本 */
-const UPSTREAM_PACKAGE_URL =
-    "https://raw.githubusercontent.com/zwjttztt/Cloudflare-Navihive1/main/package.json";
+/** 同源代理路由（Worker 侧 safeFetch 出网；CSP connect-src 'self' 放行） */
+const LATEST_VERSION_URL = "/api/system/latest-version";
 
 /** 发版页：发现新版本时给用户一个直达入口 */
 const RELEASES_URL = "https://github.com/zwjttztt/Cloudflare-Navihive1/releases";
@@ -66,14 +66,18 @@ function compareSemver(
 
 /**
  * 检查更新。独立导出以便单测直接驱动（不经过 MUI 渲染层）。
+ * 走同源代理（`url` 参数仅供单测注入，生产永远用默认值）；
  * 拉不到 / 响应不是合法 JSON / 缺 version 字段，一律抛错由调用方兜住。
  */
 export async function fetchUpstreamVersion(
-    url: string = UPSTREAM_PACKAGE_URL,
+    url: string = LATEST_VERSION_URL,
 ): Promise<string> {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-store", credentials: "same-origin" });
     if (!res.ok) {
-        throw new Error(`GitHub 返回 ${res.status}`);
+        const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        throw new Error(
+            typeof data?.error === "string" && data.error ? data.error : `版本服务返回 ${res.status}`
+        );
     }
     const data = (await res.json()) as { version?: unknown };
     if (typeof data.version !== "string" || !parseSemver(data.version)) {
