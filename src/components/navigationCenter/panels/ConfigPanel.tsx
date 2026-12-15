@@ -9,12 +9,11 @@
 // ConfigPanel），只在 `section` 上分叉。两个 lazy 入口指向**同一个模块**，
 // 打包器只会出**一个** chunk —— 拆成两个文件会把这个大块复制两份进两个 chunk，
 // 首屏预算经不起这种手滑。
-import Box from "@mui/material/Box";
 import { ConfigPanel as ConfigPanelBody, type ConfigPanelProps } from "../../ConfigPanelBody";
 import { useClientErrorAlert } from "../../../hooks/useClientErrorAlert";
 import RecycleBody from "./RecyclePanel";
 import RetentionPolicySection from "../../RetentionPolicySection";
-import { SectionHeading } from "../../dialogSection";
+import { Section } from "../../dialogSection";
 import type { RecycleCenterPanelProps } from "./RecyclePanel";
 /** 中心侧传入的 props：section 由下面两个转发件各自补上，所以这里去掉它 */
 export type ConfigCenterPanelProps = Omit<ConfigPanelProps, "section">;
@@ -36,10 +35,9 @@ export function ConfigDataPanel({ api, isSiteOwner = true, recycle, ...rest }: C
     const alert = useClientErrorAlert(api!, Boolean(api) && isSiteOwner);
     const dataSections = {
         recycle: recycle ? (
-            <Box id='cfg-recycle'>
-                <SectionHeading title='回收站' sx={{ mb: 1.5 }} />
+            <Section id='cfg-recycle' title='回收站'>
                 <RecycleBody {...recycle} />
-            </Box>
+            </Section>
         ) : null,
         retention: (
             <RetentionPolicySection

@@ -50,7 +50,7 @@ export default function RetentionPolicySection({
     isSiteOwner,
 }: RetentionPolicySectionProps) {
     return (
-        <Section id='cfg-retention' title='数据保留'>
+        <Section id='cfg-retention' title='数据保留' badge='保存后生效'>
             {!isSiteOwner ? (
                 <Alert severity='info' sx={{ mb: 1 }}>
                     这几项是全站设置，只有站点所有者可以修改；保存时服务端也会拒绝。
@@ -71,7 +71,7 @@ export default function RetentionPolicySection({
                     disabled={!isSiteOwner}
                     value={tempConfigs["retention.days"] ?? String(RETENTION_DAYS)}
                     onChange={onConfigInputChange}
-                    helperText={`到期自动清除（${RETENTION_DAYS_MIN}-${RETENTION_DAYS_MAX}，默认 ${RETENTION_DAYS}）`}
+                    helperText={`范围 ${RETENTION_DAYS_MIN}-${RETENTION_DAYS_MAX}，默认 ${RETENTION_DAYS}`}
                     slotProps={{
                         htmlInput: { min: RETENTION_DAYS_MIN, max: RETENTION_DAYS_MAX }
                     }}
@@ -89,7 +89,7 @@ export default function RetentionPolicySection({
                     value={tempConfigs["inactive.disableDays"] ?? ""}
                     onChange={onConfigInputChange}
                     placeholder={String(INACTIVE_DISABLE_DAYS_DEFAULT)}
-                    helperText={`停用沉睡账号，数据保留（默认 ${INACTIVE_DISABLE_DAYS_DEFAULT} 天）；所有者不受影响。`}
+                    helperText={`停用沉睡账号并保留数据（默认 ${INACTIVE_DISABLE_DAYS_DEFAULT} 天；所有者除外）`}
                     slotProps={{
                         htmlInput: { min: 30 }
                     }}
@@ -108,7 +108,7 @@ export default function RetentionPolicySection({
                 value={tempConfigs["inactive.deleteGraceDays"] ?? ""}
                 onChange={onConfigInputChange}
                 placeholder={String(INACTIVE_DELETE_GRACE_DAYS_DEFAULT)}
-                helperText={`期间重新登录即可恢复，到期才彻底删除（默认 ${INACTIVE_DELETE_GRACE_DAYS_DEFAULT} 天）。`}
+                helperText={`期间重新登录可恢复（默认 ${INACTIVE_DELETE_GRACE_DAYS_DEFAULT} 天）`}
                 slotProps={{
                     htmlInput: { min: 1 }
                 }}

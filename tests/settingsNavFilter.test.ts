@@ -245,7 +245,7 @@ test("搜索直达页签：命中页签名/别名返回对应页签，未命中�
     const data = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "config-data")!;
     assert.equal(findTabBySearch(data, "保留")?.index, 0, "「保留」→ 清理页签");
     assert.equal(findTabBySearch(data, "重测")?.index, 1, "「重测」→ 检测页签");
-    assert.equal(findTabBySearch(data, "星标")?.index, 2, "「星标」→ 离线与同步页签");
+    assert.equal(findTabBySearch(data, "星标")?.index, 2, "「星标」→ 离线同步页签");
 
     const backup = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "backup")!;
     assert.equal(findTabBySearch(backup, "还原")?.index, 1, "「还原」→ 恢复页签");

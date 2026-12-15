@@ -117,7 +117,7 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 tabs: [
                     { index: 0, label: "清理", keywords: ["回收站", "保留", "沉睡", "天数"] },
                     { index: 1, label: "检测", keywords: ["失效", "死链", "重测", "版本", "升级"] },
-                    { index: 2, label: "离线与同步", keywords: ["离线", "缓存", "同步", "星标", "白名单"] },
+                    { index: 2, label: "离线同步", keywords: ["离线", "缓存", "同步", "星标", "白名单"] },
                 ],
                 icon: StorageIcon,
                 audience: "always",

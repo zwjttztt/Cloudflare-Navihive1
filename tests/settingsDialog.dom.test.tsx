@@ -371,19 +371,19 @@ test("设置：圆角 / 字号切换回调对应档位；再点已选中的档�
     assert.deepEqual(calls.radius, ["sharp"], "点已选中的档位不该再回调一次");
 });
 
-test("数据与维护：清理/检测/离线与同步三页签，全部内容归入页签", () => {
+test("数据与维护：清理/检测/离线同步三页签，全部内容归入页签", () => {
     render({ section: "data", onRunLinkCheck: () => {} });
     const tabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
-    assert.equal(tabs.length, 3, "应有清理 / 检测 / 离线与同步三页签");
+    assert.equal(tabs.length, 3, "应有清理 / 检测 / 离线同步三页签");
     assert.ok(tabs.some(t => t.textContent?.includes("清理")));
     assert.ok(tabs.some(t => t.textContent?.includes("检测")));
-    assert.ok(tabs.some(t => t.textContent?.includes("离线与同步")));
+    assert.ok(tabs.some(t => t.textContent?.includes("离线同步")));
     // 检测动作与离线开关都还挂在 DOM（隐藏而非卸载），页签外不再有常显块
     assert.ok(button("检测失效链接"), "检测动作在「检测」页签内");
     assert.ok(button("保存设置"), "保存按钮仍在 —— 共用同一份草稿");
     assert.ok(
         document.querySelector('input[aria-label="离线增强"]'),
-        "离线增强开关在「离线与同步」页签内"
+        "离线增强开关在「离线同步」页签内"
     );
 });
 
@@ -538,7 +538,7 @@ test("数据与维护：页签在统一吸顶头里，切换不报错", () => {
     const tabs = [...head!.querySelectorAll<HTMLElement>('[role="tab"]')];
     click(tabs.find(t => t.textContent?.includes("清理"))!);
     click(tabs.find(t => t.textContent?.includes("检测"))!);
-    click(tabs.find(t => t.textContent?.includes("离线与同步"))!);
+    click(tabs.find(t => t.textContent?.includes("离线同步"))!);
     // 本用例直接挂业务体，recycle/retention 节点为空；能切过去且检测节仍在即可
     assert.ok(document.getElementById("cfg-maintenance"), "检测节仍在 DOM（隐藏而非卸载）");
 });

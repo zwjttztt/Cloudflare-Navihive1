@@ -1,7 +1,7 @@
 // src/components/configPanel/ConfigDataFields.tsx
 // 「数据与维护」面板的业务体（2026-12-13 从 ConfigPanelBody 拆出，动机见外观组件头注释）。
 //
-// 三页签：清理（回收站 + 数据保留）/ 检测（失效链接检测 + 版本升级）/ 离线与同步。
+// 三页签：清理（回收站 + 数据保留）/ 检测（失效链接检测 + 版本升级）/ 离线同步。
 // 页签选择（dataTab）由 ConfigPanelBody 持有并传入：保存按钮只在该有草稿的
 // 「清理」页签出现，这个显隐判断在外壳做 —— 状态必须住在外壳。
 // 链接检测的运行态（busy / 上次检测时间）只属于本屏，就放在这儿。
@@ -93,7 +93,7 @@ export default function ConfigDataFields({
                         {/* 2026-12-13 方案A（用户定）：全部内容归入三页签，页签外不再挂
                             常显块 —— 「清理」= 回收站 + 数据保留（共用底部保存的草稿）；
                             「检测」= 失效链接检测 + 版本升级（都是点一下跑检查）；
-                            「离线与同步」= 三个即时生效开关。即时生效看开关上的徽标、
+                            「离线同步」= 三个即时生效开关。即时生效看开关上的徽标、
                             草稿语义看保留字段的 helperText，不再另写说明行。 */}
                         <WorkspaceStickyTop className='config-sticky-tabs' sx={{ px: 0 }}>
                             <Tabs
@@ -105,7 +105,7 @@ export default function ConfigDataFields({
                             >
                                 <Tab label='清理' />
                                 <Tab label='检测' />
-                                <Tab label='离线与同步' />
+                                <Tab label='离线同步' />
                             </Tabs>
                         </WorkspaceStickyTop>
 
@@ -136,27 +136,48 @@ export default function ConfigDataFields({
                                     >
                                         {linkChecking ? "检测中…" : "检测失效链接"}
                                     </Button>
-                                    {/* 强制重探：只走 force 分支，白名单仍然豁免（人工纠偏不该被推翻）。
-                                        整站重探可能几分钟，先确认再跑。 */}
-                                    <Button
-                                        size='small'
-                                        variant='text'
-                                        sx={{ ml: 1 }}
-                                        disabled={linkChecking}
-                                        onClick={() => setAskForceCheck(true)}
+                                    {/* 2026-12-15 方案A（用户定）：主操作单独一行，次级动作并排摆在第二行，
+                                        不再三颗挤一行。「全部重新检测」的 7 天范围说明已在确认弹窗里，
+                                        按钮下的小字只留一句最短的用途解释。 */}
+                                    <Box
+                                        sx={{
+                                            display: "flex",
+                                            alignItems: "center",
+                                            flexWrap: "wrap",
+                                            gap: 0.5,
+                                            mt: 0.5,
+                                        }}
                                     >
-                                        全部重新检测
-                                    </Button>
-                                    {onOpenHygiene && (
+                                        {/* 强制重探：只走 force 分支，白名单仍然豁免（人工纠偏不该被推翻）。
+                                            整站重探可能几分钟，先确认再跑。 */}
                                         <Button
                                             size='small'
                                             variant='text'
                                             disabled={linkChecking}
-                                            onClick={() => onOpenHygiene("dead")}
+                                            onClick={() => setAskForceCheck(true)}
                                         >
-                                            站点整理
+                                            全部重新检测
                                         </Button>
-                                    )}
+                                        {onOpenHygiene && (
+                                            <>
+                                                <Typography
+                                                    component='span'
+                                                    aria-hidden='true'
+                                                    sx={{ color: "text.disabled", fontSize: 12 }}
+                                                >
+                                                    ·
+                                                </Typography>
+                                                <Button
+                                                    size='small'
+                                                    variant='text'
+                                                    disabled={linkChecking}
+                                                    onClick={() => onOpenHygiene("dead")}
+                                                >
+                                                    站点整理
+                                                </Button>
+                                            </>
+                                        )}
+                                    </Box>
                                     <Typography
                                         variant='caption'
                                         sx={{
@@ -164,9 +185,7 @@ export default function ConfigDataFields({
                                             display: "block",
                                             mt: 0.5
                                         }}>
-                                        逐个访问已收录的链接，把访问不通的标在卡片上。站点多时要点时间，后台跑完会提示结果。
-                                        「全部重新检测」会连最近 7 天查过的也重探一遍 ——
-                                        链接被误判失效时用它，不用一个个右键重试。
+                                        逐个访问已收录的链接，访问不通的会标在卡片上；完成后会提示结果。
                                     </Typography>
                                     {/* 读屏播报：按钮变文案不一定被念到 */}
                                     <Box component='span' role='status' aria-live='polite' sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
@@ -202,7 +221,7 @@ export default function ConfigDataFields({
                             onClose={() => setAskForceCheck(false)}
                         />
 
-                        {/* 页签3 离线与同步：三个开关都是即时生效，改完立即落库。
+                        {/* 页签3 离线同步：三个开关都是即时生效，改完立即落库。
                             （图标隐私已挪进「图标与缩略图」，它管的是同一件事。） */}
                         <Box sx={{ display: dataTab === 2 ? "block" : "none" }}>
                             <Section title='离线与缓存'>
@@ -212,7 +231,7 @@ export default function ConfigDataFields({
                                     label='离线增强（预下载全部功能）'
                                     ariaLabel='离线增强'
                                     badge='即时生效'
-                                    caption='预下载全部功能代码，断网也能打开；首次多下载约几百 KB。'
+                                    caption='预下载全部功能，断网也能打开（多下载约几百 KB）。'
                                 />
                             </Section>
                             <Section title='数据同步'>
@@ -222,7 +241,7 @@ export default function ConfigDataFields({
                                     label='失效检测结果'
                                     ariaLabel='同步失效检测结果'
                                     badge='即时生效'
-                                    caption='同步失效链接的白名单，换设备不用重测。关着时这些结果只存本机。'
+                                    caption='同步失效链接白名单，换设备不用重测；关着只存本机。'
                                 />
                                 <SwitchRow
                                     checked={syncPrefs}
@@ -230,7 +249,7 @@ export default function ConfigDataFields({
                                     label='星标、标签与访问记录'
                                     ariaLabel='同步星标、标签与访问记录'
                                     badge='即时生效'
-                                    caption='默认只存本机；开启后跨设备同步（星标/标签取并集，访问数取最大值）。'
+                                    caption='开启后跨设备同步（星标/标签取并集，访问数取最大）；关着只存本机。'
                                 />
                             </Section>
                         </Box>

@@ -39,12 +39,15 @@ export function SectionHeading({
     title,
     hint,
     icon,
+    badge,
     sx,
 }: {
     title: string;
     hint?: string;
     /** 标题前的图标（密码健康那三节在用）；不传就不占位 */
     icon?: React.ReactNode;
+    /** 标题旁的状态标记（与 SwitchRow 的 badge 同款）：如「保存后生效」 */
+    badge?: string;
     sx?: React.ComponentProps<typeof Box>["sx"];
 }) {
     return (
@@ -68,6 +71,22 @@ export function SectionHeading({
                     }}>
                     {title}
                 </Typography>
+                {badge ? (
+                    <Box
+                        component='span'
+                        sx={{
+                            fontSize: 10.5,
+                            lineHeight: 1.6,
+                            px: 0.75,
+                            borderRadius: "999px",
+                            color: "text.secondary",
+                            border: "1px solid",
+                            borderColor: "divider",
+                        }}
+                    >
+                        {badge}
+                    </Box>
+                ) : null}
             </Box>
             {hint ? (
                 <Typography
@@ -92,6 +111,7 @@ export function Section({
     title,
     hint,
     icon,
+    badge,
     children,
 }: {
     /** 可选的锚点 id：设置中心用它做页内跳转 */
@@ -99,11 +119,13 @@ export function Section({
     title: string;
     hint?: string;
     icon?: React.ReactNode;
+    /** 标题旁的状态标记（如「保存后生效」），透传给 SectionHeading */
+    badge?: string;
     children?: React.ReactNode;
 }) {
     return (
         <Box id={id}>
-            <SectionHeading title={title} hint={hint} icon={icon} />
+            <SectionHeading title={title} hint={hint} icon={icon} badge={badge} />
             {/* children 可能为空（纯标题小节）：`== null` 判 null/undefined，
                 不能用真值判断 —— 0 与空串都是合法的子节点 */}
             {children == null ? null : (

@@ -156,7 +156,7 @@ export function ConfigPanel({
     section,
 }: ConfigPanelProps) {
     // 外观与搜索拆成「基础 / 视觉 / 搜索与高级」三页签；数据与维护拆成
-    // 「清理 / 检测 / 离线与同步」三页签（2026-12-13 方案A）。
+    // 「清理 / 检测 / 离线同步」三页签（2026-12-13 方案A；2026-12-15 改名）。
     // 页签选择走 usePersistedTab：本次会话内记住停在哪一页签，切面板再回来不归零；
     // 左栏搜索直达页签也是写同一组键（model.ts 的 NAV_TAB_STORAGE_KEY）。
     const [appearanceTab, setAppearanceTab] = usePersistedTab("navihive:tab:config-appearance");
@@ -238,7 +238,7 @@ export function ConfigPanel({
                 {/* 内容末尾放一个右对齐的保存按钮 —— 取消 / 完成由中心统一提供，
                     这里不再渲染独立 DialogActions。
                     数据与维护（2026-12-13 用户定）：只有「清理」页签里有草稿字段，
-                    另两页（检测 / 离线与同步）全是即时生效，保存按钮在那两页是
+                    另两页（检测 / 离线同步）全是即时生效，保存按钮在那两页是
                     摆设 —— 按当前页签显隐，不在没有可保存内容的地方出现。 */}
                 {(section !== "data" || dataTab === 0) && (
                     <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, pt: 2 }}>

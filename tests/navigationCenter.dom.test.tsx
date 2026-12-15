@@ -438,7 +438,7 @@ test("左栏搜索命中页签别名：打开面板直接落到目标页签", as
     );
 });
 
-test("数据与维护段：清理/检测/离线与同步三页签，回收站 + 保留在清理页", async t => {
+test("数据与维护段：清理/检测/离线同步三页签，回收站 + 保留在清理页", async t => {
     t.after(cleanup);
     // 2026-12-13 方案A（用户定）：全部内容归入三页签，页签外不再挂常显块；
     // 回收站与保留策略同屏（保留天数管的就是清理节奏），共用底部保存。
@@ -450,13 +450,14 @@ test("数据与维护段：清理/检测/离线与同步三页签，回收站 + 
         });
     }
     const text = document.body.textContent || "";
-    assert.ok(text.includes("离线增强"), "「离线与同步」页签应含离线增强开关");
+    assert.ok(text.includes("离线增强"), "「离线同步」页签应含离线增强开关");
     assert.ok(text.includes("检查更新"), "「检测」页签应含版本升级");
     assert.ok(text.includes("回收站"), "回收站应在本段（清理页签）");
     const dataTabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
     assert.ok(dataTabs.some(el => (el.textContent || "").includes("清理")), "应有清理页签");
     assert.ok(dataTabs.some(el => (el.textContent || "").includes("检测")), "应有检测页签");
-    assert.ok(dataTabs.some(el => (el.textContent || "").includes("离线与同步")), "应有离线与同步页签");
+    assert.ok(dataTabs.some(el => (el.textContent || "").includes("离线同步")), "应有离线同步页签");
+    assert.ok(text.includes("保存后生效"), "数据保留节要有「保存后生效」徽标（与即时生效对称）");
     assert.ok(document.getElementById("retention-days"), "保留天数仍在 DOM，和保存按钮同屏");
     assert.ok(document.getElementById("cfg-retention"), "保留节要有锚点 id");
 });
