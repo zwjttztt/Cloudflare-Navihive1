@@ -78,6 +78,22 @@ test("aiText：第一次出站超时 → 自动重试一次并成功", async () 
     if (res.ok) assert.equal(res.data, "模型回答");
 });
 
+test("aiText：workers-ai 走 chat messages 格式，解析 choices[0].message.content", async () => {
+    let sentBody: Record<string, unknown> = {};
+    setFetchImpl(async (_input, init) => {
+        sentBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return Response.json({
+            success: true,
+            result: { choices: [{ message: { role: "assistant", content: "OK" } }] },
+        });
+    });
+    const res = await aiText(settings, "只回复 OK", { timeoutMs: 12_000 });
+    assert.equal(res.ok, true);
+    if (res.ok) assert.equal(res.data, "OK");
+    assert.ok(Array.isArray(sentBody.messages), "必须发 messages（旧 prompt 格式会让模型输出多个 JSON）");
+    assert.equal(sentBody.prompt, undefined, "不应再发旧式 prompt 字段");
+});
+
 test("aiText：上游 4xx 不重试，具体原因原样带回", async () => {
     let calls = 0;
     setFetchImpl(async () => {

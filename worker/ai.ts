@@ -126,9 +126,17 @@ export async function aiText(
     const maxTokens = opts?.maxTokens ?? 700;
     const timeoutMs = opts?.timeoutMs ?? TEXT_TIMEOUT_MS;
     const retries = opts?.retries ?? 0;
+    // workers-ai 也走 chat messages 格式（2026-12-15 用户报「AI 补全还是 502」）：
+    // 旧的 `{ prompt }` 是文本续写接口，当前模型（llama-3.2-3b 等）在这条路上会
+    // 不停续写出好几个重复 JSON —— parseSiteMeta 解不出来 → 502。
+    // 实测同一模型用 messages 一次就回干净的单条 JSON（~0.5s）。
     const body =
         settings.provider === "workers-ai"
-            ? { prompt, max_tokens: maxTokens, temperature: 0.2 }
+            ? {
+                  messages: [{ role: "user", content: prompt }],
+                  max_tokens: maxTokens,
+                  temperature: 0.2,
+              }
             : {
                   model: settings.textModel,
                   messages: [{ role: "user", content: prompt }],
@@ -152,11 +160,26 @@ export async function aiText(
         return fail("bad-response", "模型返回的不是 JSON", 502);
     }
 
-    const text =
+    // 两种响应形状都认：
+    //   - 老式 completion：{ result: { response: "…" } }
+    //   - 新式 chat / OpenAI 兼容：{ result: { choices: [{ message: { content } }] } }
+    //     （或 { result: { choices: [{ text }] } }）
+    // 2026-12-15 起的 chat 格式返回的是 choices[0].message.content
+    const r = (payload as {
+        result?: {
+            response?: unknown;
+            choices?: { message?: { content?: unknown }; text?: unknown }[];
+        };
+    })?.result;
+    const firstChoice = r?.choices?.[0];
+    const rawText =
         settings.provider === "workers-ai"
-            ? (payload as { result?: { response?: string } })?.result?.response
-            : (payload as { choices?: { message?: { content?: string } }[] })?.choices?.[0]?.message
-                  ?.content;
+            ? (typeof r?.response === "string" && r.response) ||
+              (typeof firstChoice?.message?.content === "string" && firstChoice.message.content) ||
+              (typeof firstChoice?.text === "string" && firstChoice.text) ||
+              undefined
+            : firstChoice?.message?.content;
+    const text = typeof rawText === "string" ? rawText : undefined;
     if (typeof text !== "string" || !text.trim()) {
         return fail("empty", "模型没给出内容", 502);
     }

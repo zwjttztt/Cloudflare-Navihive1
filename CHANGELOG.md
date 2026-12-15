@@ -12,6 +12,17 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-15 · v44.2.0（修复 AI 补全仍 502：改 chat 格式 + JSON 容错）
+
+- `修复` 新增站点 AI 补全仍报 502：换的 llama-3.2-3b 模型在旧的 `{prompt}` 文本续写
+  格式下会连续吐出多个重复 JSON 对象，`parseSiteMeta` 解析失败被归一成 502。
+  改为统一的 chat `messages` 格式发请求，响应同时兼容 `result.response`（旧）、
+  `choices[0].message.content`（新）与 `choices[0].text` 三种形状。
+- `修复` `parseAnyJson`：模型并排吐多个 JSON / 字段值里带花括号时，整段解析失败
+  就退回「第一个括号配平的完整 JSON 对象」，不再把饶舌回答当「没看懂」。
+- `工程` 新增 3 条回归测试（messages 请求格式 + choices 响应解析、并排多 JSON、
+  字符串内花括号）；全量 4509 pass + 1 skip；a11y / contrast / strict-idx / budget / smoke 全绿。
+
 ## 2026-12-14 · v44.1.1（修复 AI 补全 502：模型下线）
 
 - `修复` 新增站点 AI 补全报 502：线上配置的 `@cf/meta/llama-3.1-8b-instruct-fp8`

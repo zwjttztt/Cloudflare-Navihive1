@@ -46,8 +46,49 @@ export function clampText(value: unknown, max: number): string {
 }
 
 /**
+ * 从 `start`（必须是 { 或 [）开始做括号配对，返回第一个完整 JSON 值的解析结果。
+ * 字符串里的引号 / 转义要跳过，否则字段值里带 `}` 会提前截断。
+ */
+function parseFirstBalancedJson(text: string, start: number): unknown | null {
+    const opener = text[start];
+    const closer = opener === "{" ? "}" : "]";
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+        const ch = text[i];
+        if (inString) {
+            if (escaped) escaped = false;
+            else if (ch === "\\") escaped = true;
+            else if (ch === '"') inString = false;
+            continue;
+        }
+        if (ch === '"') {
+            inString = true;
+        } else if (ch === opener) {
+            depth += 1;
+        } else if (ch === closer) {
+            depth -= 1;
+            if (depth === 0) {
+                try {
+                    return JSON.parse(text.slice(start, i + 1));
+                } catch {
+                    return null;
+                }
+            }
+        }
+    }
+    return null;
+}
+
+/**
  * 从模型的回答里抠出 JSON。
  * 三种写法都见过：直接给 JSON、裹在 ```json 代码块里、前后各说一段话再给 JSON。
+ *
+ * 2026-12-15 补第四种：小模型偶尔会并排吐出好几个 JSON 对象
+ * （`{...}\n{...}\n{...}`）。原来「第一个 { 到最后一个 }」整段送 JSON.parse
+ * 必然失败 → 整次补全被当成「没看懂」报 502。现在整段解析失败时，退回
+ * 「取第一个括号配平的完整对象」——模型饶舌不该让用户白点一次。
  */
 export function parseAnyJson(raw: string): unknown | null {
     if (typeof raw !== "string" || !raw.trim()) return null;
@@ -58,12 +99,14 @@ export function parseAnyJson(raw: string): unknown | null {
     const opener = candidate[firstBrace];
     const closer = opener === "[" ? "]" : "}";
     const end = candidate.lastIndexOf(closer);
-    if (end <= firstBrace) return null;
-    try {
-        return JSON.parse(candidate.slice(firstBrace, end + 1));
-    } catch {
-        return null;
+    if (end > firstBrace) {
+        try {
+            return JSON.parse(candidate.slice(firstBrace, end + 1));
+        } catch {
+            /* 落下去取第一个完整对象 */
+        }
     }
+    return parseFirstBalancedJson(candidate, firstBrace);
 }
 
 /**

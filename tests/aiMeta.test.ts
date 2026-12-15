@@ -34,6 +34,24 @@ test("parseAnyJson：三种写法都能抠出 JSON（裸的 / 代码块 / 前后
     assert.deepEqual(parseAnyJson('我的建议是 {"name":"云设"} 完毕'), { name: "云设" });
 });
 
+test("parseAnyJson：模型并排吐多个 JSON 对象时，取第一个完整对象（2026-12-15 502 回归）", () => {
+    const repeated =
+        '{"name":"ACCK","description":"控制台","group":"域名和节点","tags":["控制台"]}\n' +
+        '{"name":"console","description":"管理控制台","group":"域名和节点","tags":["控制台"]}\n' +
+        '{"name":"ACCK","description":"重复","group":"域名和节点","tags":[]}';
+    assert.deepEqual(parseAnyJson(repeated), {
+        name: "ACCK",
+        description: "控制台",
+        group: "域名和节点",
+        tags: ["控制台"],
+    });
+    // 字符串里带花括号 / 转义引号也不能截断
+    const withBraces = '{"name":"a}b","description":"say \\"hi\\""}\n{"name":"second"}';
+    assert.deepEqual(parseAnyJson(withBraces), { name: "a}b", description: 'say "hi"' });
+    // 截断的（没有闭括号）仍返回 null，不瞎猜
+    assert.equal(parseAnyJson('{"name":"未收尾"'), null);
+});
+
 test("parseAnyJson：不是 JSON 就返回 null，不抛异常", () => {
     assert.equal(parseAnyJson("抱歉，我无法回答这个问题"), null);
     assert.equal(parseAnyJson(""), null);
