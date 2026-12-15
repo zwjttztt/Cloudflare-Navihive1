@@ -38,7 +38,7 @@ import VisibilityOffIcon from "@mui/icons-material/VisibilityOffOutlined";
 import { Section, SwitchRow } from "./dialogSection";
 import { dialogActionsSx, dialogContentSx, dialogPaperSx, dialogTitleSx } from "./dialogShell";
 import type { AiAssistant, AiTestOutcome } from "../hooks/useAiAssistant";
-import { AI_PROVIDERS, aiConfigProblem, aiSettingsFromConfigs, type AiProvider } from "../utils/aiConfig";
+import { AI_PROVIDERS, aiConfigProblem, aiSettingsFromConfigs, keepModelsForProvider, type AiProvider } from "../utils/aiConfig";
 import { SECRET_IGNORE_ATTRS, secretInputSx, secretInputType } from "../utils/secretInput";
 import {
     AI_API_KEY_KEY,
@@ -345,7 +345,19 @@ export function AiPanel({
                                 size='small'
                                 fullWidth
                                 value={provider}
-                                onChange={e => set(AI_PROVIDER_KEY)(e.target.value)}
+                                onChange={e => {
+                                    const next = e.target.value as AiProvider;
+                                    // 切换服务商时把另一家的模型 ID 清空（2026-12-15 P0：
+                                    // 残留的 @cf/... 会被发给 OpenAI 兼容接口 → 模型不存在）
+                                    const kept = keepModelsForProvider(
+                                        next,
+                                        form[AI_TEXT_MODEL_KEY] || "",
+                                        form[AI_EMBED_MODEL_KEY] || ""
+                                    );
+                                    set(AI_PROVIDER_KEY)(next);
+                                    set(AI_TEXT_MODEL_KEY)(kept.textModel);
+                                    set(AI_EMBED_MODEL_KEY)(kept.embedModel);
+                                }}
                                 slotProps={{ input: { "aria-label": "AI 服务商" } }}
                             >
                                 {AI_PROVIDERS.map(item => (

@@ -167,7 +167,7 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 tabs: [
                     { index: 0, label: "基础", keywords: ["标题", "名称", "站点名"] },
                     { index: 1, label: "视觉", keywords: ["壁纸", "毛玻璃", "蒙版", "清爽模式", "圆角", "字号", "主色"] },
-                    { index: 2, label: "搜索与高级", keywords: ["CSS", "拼音", "样式"] },
+                    { index: 2, label: "搜索与高级", keywords: ["CSS", "拼音", "样式", "图标", "缩略图", "iconApi"] },
                 ],
                 icon: PaletteIcon,
                 audience: "always",

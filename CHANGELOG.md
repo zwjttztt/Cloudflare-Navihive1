@@ -12,6 +12,23 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-15 · v44.3.0（设置中心 P0 一致性六项）
+
+- `优化` 审计日志：「操作日志 / 前端错误」从 ToggleButtonGroup 换成与其它设置面板同款的
+  吸顶 Tabs（WorkspaceStickyTop + workspaceTabsSx）；保留天数移到页签下方一行。
+- `重构` 外观与搜索：「图标与缩略图」（图标 API / 缩略图 API / 图标隐私）从「视觉」页签
+  移到「搜索与高级」—— 它是数据源 URL 模板，不是视觉样式；搜索别名同步（图标 → 该页签）。
+- `修复` 死链巡检失败提示归位：cron 失败留痕按任务拆开 —— `backup` 留在备份弹窗，
+  `linkSweep` 挪到「数据与维护 → 检测」页；巡检失败不再混进备份弹窗，备份页只讲自动备份。
+- `新增` 账号与沉睡治理节加「去「数据与维护」调整阈值 →」直达按钮：切到
+  「数据与维护 → 清理」并把「数据保留」锚点滚进视野（阈值与账号清单不再分屏难找）。
+- `修复` AI 设置切换服务商时用 `keepModelsForProvider` 清掉另一家的模型 ID
+  （切到 OpenAI 兼容清 `@cf/...`，切回 Workers AI 清别家模型名），避免拿旧 ID 报「模型不存在」。
+- `优化` 备份与恢复：WebDAV 表单把「备份目录 + 允许内网地址」收进折叠的
+  「高级连接设置（备份目录 / 内网地址）」，默认收起。
+- 补 4 条回归用例（审计 Tabs、巡检提示仅检测页可见、cron 按任务分取、keepModelsForProvider）；
+  全量 4513 pass + 1 skip；typecheck / lint / strict-idx / build / budget / smoke / a11y / contrast 全绿。
+
 ## 2026-12-15 · v44.2.1（数据与维护轻量整理）
 
 - `优化` 「数据与维护」方案A（用户选）：统一小节标题（回收站改用 Section，与其它区块同款），

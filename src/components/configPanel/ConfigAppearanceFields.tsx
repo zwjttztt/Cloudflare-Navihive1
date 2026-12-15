@@ -538,7 +538,21 @@ export default function ConfigAppearanceFields({
                             </Box>
                         </Section>
 
-                        {/* 4. 图标与缩略图：两个 URL 模板，规则相似，并排放 */}
+                        {/* 4. 搜索 */}
+                        </>)}
+                        {appearanceTab === 2 && (<>
+                        <Section title='搜索'>
+                            <SwitchRow
+                                checked={pinyinSearch}
+                                onChange={onPinyinSearchChange}
+                                label='拼音搜索'
+                                ariaLabel='拼音搜索'
+                                caption='可用首字母搜中文站点（如「bd」→「百度」）。'
+                            />
+                        </Section>
+
+                        {/* 5. 图标与缩略图（2026-12-15 从「视觉」迁到本页签：这是一组数据源 URL 模板，
+                            不是视觉样式；留在视觉里会让那一页混进技术配置）。 */}
                         {/* hint 删于 2026-10-31：两个字段的 helperText 已逐字讲了
                             占位符与「留空」语义，段落级再说一遍只是多一段字
                             （见下方 {domain} 与 {url}/{domain}/{origin} 两处） */}
@@ -599,18 +613,6 @@ export default function ConfigAppearanceFields({
                             />
                         </Section>
 
-                        {/* 5. 搜索 */}
-                        </>)}
-                        {appearanceTab === 2 && (<>
-                        <Section title='搜索'>
-                            <SwitchRow
-                                checked={pinyinSearch}
-                                onChange={onPinyinSearchChange}
-                                label='拼音搜索'
-                                ariaLabel='拼音搜索'
-                                caption='可用首字母搜中文站点（如「bd」→「百度」）。'
-                            />
-                        </Section>
 
                         {/* 6. 自定义 CSS（A+B 方案 2026-10-31 自「高级」迁入）：
                             CSS 本质是「高级外观」，跟着外观走名正言顺。

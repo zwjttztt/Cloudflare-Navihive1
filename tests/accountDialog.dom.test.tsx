@@ -69,6 +69,7 @@ type Calls = {
     policies: Array<{ disableDays: number; graceDays: number }>;
     deletes: number;
     closes: number;
+    retentionJumps: number;
 };
 
 type Opts = {
@@ -99,6 +100,7 @@ function emptyCalls(): Calls {
         policies: [],
         deletes: 0,
         closes: 0,
+        retentionJumps: 0,
     };
 }
 
@@ -159,6 +161,7 @@ function Harness(o: Opts) {
                 calls.policies.push(p);
                 return { success: true };
             }}
+            onOpenRetentionPolicy={() => calls.retentionJumps++}
         />
     );
 }
@@ -523,6 +526,11 @@ test("账号：沉睡阈值只展示不在这儿改（编辑入口统一在设�
         pageText().includes("设置 → 数据与维护 → 数据保留"),
         "要说明去哪儿改这两个天数"
     );
+    // 2026-12-15 P0：说明旁加直达按钮，点击交给上层切到「数据与维护→清理→数据保留」
+    const jump = button("去「数据与维护」调整阈值");
+    assert.ok(jump, "治理节应有调整阈值直达入口");
+    click(jump!);
+    assert.equal(calls.retentionJumps, 1, "点直达按钮应回调父级跳转");
 
     // 阈值不再往父组件回写（onSaveInactivePolicy 这一段已经没人调了）
     assert.equal(calls.policies.length, 0, "这一页不该再提交阈值");

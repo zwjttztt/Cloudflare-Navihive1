@@ -11,6 +11,7 @@
 // API，只负责渲染和回调；保存按钮放在内容末尾，取消 / 完成由中心统一提供。
 import type { ChangeEvent } from "react";
 import type { ClientErrorAlertSummary } from "../utils/clientErrorAlert";
+import type { CronError } from "../utils/cronErrorNotice";
 import type { NavigationClient } from "../API/client";
 import type { MockNavigationClient } from "../API/mock";
 import { Box, Button, DialogContent } from "@mui/material";
@@ -116,11 +117,14 @@ export interface ConfigPanelProps extends SettingsDialogProps {
         recycle?: React.ReactNode;
         retention?: React.ReactNode;
     };
+    /** 死链巡检 cron 失败留痕（navCenterDialogProps 挑出来传；显示在「检测」页） */
+    linkSweepError?: CronError | null;
 }
 
 export function ConfigPanel({
     onSave,
     dataSections,
+    linkSweepError,
     tempConfigs,
     setTempConfigs,
     onConfigInputChange,
@@ -231,6 +235,7 @@ export function ConfigPanel({
                     onOpenHygiene={onOpenHygiene}
                     clientErrorAlert={clientErrorAlert}
                     dataSections={dataSections}
+                    linkSweepError={linkSweepError}
                 />
             )}
                 </DialogContent>

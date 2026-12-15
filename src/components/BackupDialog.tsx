@@ -93,7 +93,8 @@ export interface BackupPanelProps {
      */
     onOpenBookmark?: () => void;
     /**
-     * 最近一次定时任务（每周自动备份 / 死链巡检）的失败留痕，没有就传 null。
+     * 最近一次「每周自动备份」定时任务的失败留痕，没有就传 null。
+     * （死链巡检的失败 2026-12-15 起因属于「数据与维护 → 检测」，不再走到这里。）
      *
      * 定时任务跑在 Worker 里，失败了页面上毫无动静 —— 「自动备份其实已经连着失败
      * 好几个月」这种事只能靠这里说一句，否则要等到真要恢复那天才发现。
@@ -655,7 +656,7 @@ export function BackupPanel({
                     <Typography variant='body2' sx={{
                         fontWeight: 600
                     }}>
-                        {cronError.task === "backup" ? "每周自动备份" : "死链巡检"}未成功
+                        每周自动备份未成功
                         {cronError.at
                             ? `（${fmtDateTime(cronError.at)}）`
                             : ""}

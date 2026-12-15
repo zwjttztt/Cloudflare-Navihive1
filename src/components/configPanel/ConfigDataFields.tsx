@@ -16,6 +16,8 @@ import WorkspaceStickyTop, { workspaceTabsSx } from "../settingsWorkspace/Worksp
 import { Section, SwitchRow } from "../dialogSection";
 import VersionUpgradeSection from "../VersionUpgradeSection";
 import type { ClientErrorAlertSummary } from "../../utils/clientErrorAlert";
+import type { CronError } from "../../utils/cronErrorNotice";
+import { fmtDateTime } from "../../utils/format";
 
 export interface ConfigDataFieldsProps {
     /** 页签选择（持久化）：状态在外壳，这里只按值渲染 + 回传改动 */
@@ -33,6 +35,8 @@ export interface ConfigDataFieldsProps {
     onOpenHygiene?: (tab: "dead" | "duplicates" | "suggestions") => void;
     /** 前端错误提醒摘要（owner 才有值） */
     clientErrorAlert?: ClientErrorAlertSummary | null;
+    /** 死链巡检定时任务失败留痕（属于「检测」，不属于备份） */
+    linkSweepError?: CronError | null;
     /** 「清理」页签的内容（回收站 / 保留策略），由中心传入 */
     dataSections?: {
         recycle?: ReactNode;
@@ -53,6 +57,7 @@ export default function ConfigDataFields({
     onOpenHygiene,
     clientErrorAlert,
     dataSections,
+    linkSweepError,
 }: ConfigDataFieldsProps) {
     // 链接检测的运行态：按钮要能立刻变成「检测中…」并禁用，避免连点；
     // 全部重测是不可逆的整站请求，先确认再跑。
@@ -191,6 +196,13 @@ export default function ConfigDataFields({
                                     <Box component='span' role='status' aria-live='polite' sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
                                         {linkChecking ? "正在检测链接，请稍候" : ""}
                                     </Box>
+                                    {linkSweepError ? (
+                                        <Alert severity='warning' sx={{ mt: 1 }}>
+                                            死链巡检未成功
+                                            {linkSweepError.at ? `（${fmtDateTime(linkSweepError.at)}）` : ""}
+                                            ：{linkSweepError.message}
+                                        </Alert>
+                                    ) : null}
                                     {clientErrorAlert?.shouldAlert && (
                                         <Alert severity='warning' sx={{ mt: 1 }}>
                                             最近 24 小时同一类前端错误最多重复了{" "}

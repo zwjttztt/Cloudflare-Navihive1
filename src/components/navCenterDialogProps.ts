@@ -16,7 +16,9 @@ import type { NavCenterPanelId } from "./navigationCenter/model";
 import type { AiAssistant } from "../hooks/useAiAssistant";
 import {
     RETENTION_DAYS_KEY,
+    CRON_LAST_ERROR_KEY,
 } from "../API/configKeys";
+import { pickCronError } from "../utils/cronErrorNotice";
 import {
     BACKUP_CREDENTIALS_CONFIG,
 } from "../API/http";
@@ -344,6 +346,8 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             syncPrefs: prefSync,
             onSyncPrefsChange: backup.handleTogglePrefSync,
             onRunLinkCheck: (force?: boolean) => void runLinkCheck(force),
+            // 死链巡检（linkSweep）的 cron 失败留痕：显示在「检测」页，不混进备份弹窗
+            linkSweepError: pickCronError(configs, CRON_LAST_ERROR_KEY, ["linkSweep"]),
             isSiteOwner: !currentUser || currentUser.role === "owner",
             // 面板自己拉「前端错误提醒」（见 panels/ConfigPanel.tsx）——放在这里等于焊进首屏
             api: args.api,

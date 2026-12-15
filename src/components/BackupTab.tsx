@@ -21,6 +21,7 @@ import {
     Box,
     Button,
     CircularProgress,
+    Collapse,
     Divider,
     FormControlLabel,
     IconButton,
@@ -125,6 +126,9 @@ export default function BackupTab({
     // 下载是本地组装 + 触发浏览器下载，没有服务端回包可等；但仍需要 busy 态
     // 防连点与「点了没反应」的错觉（M1）。真正的错误由 onDownloadLocal 自己报。
     const [downloading, setDownloading] = useState(false);
+    // 「高级连接设置」（备份目录 / 允许内网地址）默认收起（2026-12-15 P0 降噪）：
+    // 多数人不用改目录、也不连内网 NAS。展开状态只是本屏 UI 状态，不落库。
+    const [showConnAdvanced, setShowConnAdvanced] = useState(false);
 
     // ---- 「上次备份」那几行的原料 ----
     //
@@ -468,15 +472,6 @@ export default function BackupTab({
                             }}
                         />
                     </Stack>
-                    <TextField
-                        label='备份目录'
-                        placeholder='navihive-backup'
-                        value={config.path}
-                        onChange={handleConfigChange("path")}
-                        size='small'
-                        fullWidth
-                    />
-
                     {/* 备份口令：独立的加密密钥，不用服务端的 AUTH_SECRET ——
                         轮换 AUTH_SECRET 不该让此前所有备份变成解不开的废文件 */}
                     <TextField
@@ -553,30 +548,57 @@ export default function BackupTab({
                     </Typography>
 
                     <Box>
-                        <FormControlLabel
-                            sx={{ ml: 0 }}
-                            control={
-                                <Switch
-                                    id='webdav-allow-private'
+                        {/* 2026-12-15 P0：备份目录 + 允许内网地址收进「高级连接设置」，
+                            默认收起 —— 这两项多数人不动，摊在 WebDAV 表单里只是噪音。 */}
+                        <Button
+                            size='small'
+                            variant='text'
+                            onClick={() => setShowConnAdvanced(prev => !prev)}
+                            aria-expanded={showConnAdvanced ? "true" : undefined}
+                            sx={{ px: 0, minWidth: "auto", textTransform: "none" }}
+                        >
+                            {showConnAdvanced
+                                ? "收起高级连接设置"
+                                : "高级连接设置（备份目录 / 内网地址）"}
+                        </Button>
+                        <Collapse in={showConnAdvanced}>
+                            <Stack spacing={0.75} sx={{ mt: 0.5 }}>
+                                <TextField
+                                    label='备份目录'
+                                    placeholder='navihive-backup'
+                                    value={config.path}
+                                    onChange={handleConfigChange("path")}
                                     size='small'
-                                    checked={!!config.allowPrivateNetwork}
-                                    onChange={e =>
-                                        setConfig(c => ({ ...c, allowPrivateNetwork: e.target.checked }))
-                                    }
-                                    slotProps={{ input: { "aria-label": "允许内网地址" } }}
+                                    fullWidth
                                 />
-                            }
-                            label='允许内网地址'
-                        />
-                        {/* 一行放得下（sm 宽度），别折行 */}
-                        <Typography
-                            variant='caption'
-                            sx={{
-                                color: 'text.secondary',
-                                display: 'block'
-                            }}>
-                            默认关闭；备份到内网地址（家庭 NAS 192.168.x.x、xxx.local）时才需要打开。
-                        </Typography>
+                                <Box>
+                                    <FormControlLabel
+                                        sx={{ ml: 0 }}
+                                        control={
+                                            <Switch
+                                                id='webdav-allow-private'
+                                                size='small'
+                                                checked={!!config.allowPrivateNetwork}
+                                                onChange={e =>
+                                                    setConfig(c => ({ ...c, allowPrivateNetwork: e.target.checked }))
+                                                }
+                                                slotProps={{ input: { "aria-label": "允许内网地址" } }}
+                                            />
+                                        }
+                                        label='允许内网地址'
+                                    />
+                                    {/* 一行放得下（sm 宽度），别折行 */}
+                                    <Typography
+                                        variant='caption'
+                                        sx={{
+                                            color: 'text.secondary',
+                                            display: 'block'
+                                        }}>
+                                        默认关闭；备份到内网地址（家庭 NAS 192.168.x.x、xxx.local）时才需要打开。
+                                    </Typography>
+                                </Box>
+                            </Stack>
+                        </Collapse>
                     </Box>
 
                     <Box>

@@ -21,6 +21,7 @@ import {
     OPENAI_TEXT_MODEL,
     WORKERS_EMBED_MODEL,
     WORKERS_TEXT_MODEL,
+    keepModelsForProvider,
     type AiSettings,
 } from "../src/utils/aiConfig";
 
@@ -198,4 +199,31 @@ test("前后端共用同一份判定：返回 null 就是「可以发请求」�
     // 少任何一项都不行
     assert.ok(aiConfigProblem({ ...workersComplete, cfToken: "" }));
     assert.ok(aiConfigProblem({ ...openaiComplete, apiKey: "" }));
+});
+
+test("keepModelsForProvider：切到 OpenAI 兼容清掉 @cf/ 模型，切回 Workers AI 清掉别家模型名", () => {
+    assert.deepEqual(
+        keepModelsForProvider(
+            "openai-compatible",
+            "@cf/meta/llama-3.2-3b-instruct",
+            "@cf/baai/bge-base-en-v1.5"
+        ),
+        { textModel: "", embedModel: "" },
+        "Workers AI 的模型 ID 发给 OpenAI 兼容接口必然报模型不存在，必须清空回落默认"
+    );
+    assert.deepEqual(
+        keepModelsForProvider("openai-compatible", "deepseek-chat", "text-embedding-3-small"),
+        { textModel: "deepseek-chat", embedModel: "text-embedding-3-small" },
+        "本来就是 OpenAI 兼容的模型名不动"
+    );
+    assert.deepEqual(
+        keepModelsForProvider("workers-ai", "deepseek-chat", "@cf/baai/bge-base-en-v1.5"),
+        { textModel: "", embedModel: "@cf/baai/bge-base-en-v1.5" },
+        "切回 Workers AI 时只清非 @cf/ 的文本模型，嵌入模型保留"
+    );
+    assert.deepEqual(
+        keepModelsForProvider("workers-ai", "", ""),
+        { textModel: "", embedModel: "" },
+        "空值保持空（交给默认值）"
+    );
 });

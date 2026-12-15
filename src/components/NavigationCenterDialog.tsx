@@ -283,6 +283,27 @@ export default function NavigationCenterDialog({
         setActiveId(id as NavCenterPanelId);
     };
 
+    // 账号与安全 →「账号与沉睡治理」里的「调整阈值 →」：阈值在「数据与维护 → 清理 → 数据保留」。
+    // 先把清理页签（index 0）写进持久化键（面板挂载时读它），再切面板；等挂载后把锚点滚进视野。
+    const openDataRetention = () => {
+        const key = NAV_TAB_STORAGE_KEY["config-data"];
+        if (key) {
+            try {
+                sessionStorage.setItem(key, "0");
+            } catch {
+                /* 隐私模式：落默认页签（本来就是清理） */
+            }
+        }
+        setActiveId("config-data");
+        setTimeout(() => {
+            if (typeof document === "undefined") return;
+            const el = document.getElementById("cfg-retention");
+            if (el && typeof el.scrollIntoView === "function") {
+                el.scrollIntoView({ block: "start", behavior: "smooth" });
+            }
+        }, 120);
+    };
+
     /** 右栏正文：九屏全部是真实面板（T01~T04 迁完，不再有占位） */
     const renderPanel = (): ReactNode => {
         if (active === "stats") return <StatsPanel {...stats} />;
@@ -293,7 +314,7 @@ export default function NavigationCenterDialog({
         // 全站设置两段（B1）：同一份 props（同一份草稿），业务体内部按 section 分叉
         if (active === "config-appearance") return <ConfigAppearancePanel {...config} />;
         if (active === "config-data") return <ConfigDataPanel {...config} recycle={recycle} />;
-        if (active === "account") return <AccountPanel {...account} />;
+        if (active === "account") return <AccountPanel {...account} onOpenRetentionPolicy={openDataRetention} />;
         if (active === "shortcuts") return <ShortcutsPanel {...shortcuts} />;
         if (active === "vault") return <VaultPanel {...vault} />;
         if (active === "ai") return <AiPanel {...ai} />;

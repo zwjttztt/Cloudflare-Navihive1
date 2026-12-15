@@ -404,15 +404,15 @@ test("摊平后的面板：点哪条渲染哪段，中心内不再有二级 Tab"
         await click(t!);
     };
     await clickTab("视觉");
-    assert.ok(
+    assert.equal(
         (document.body.textContent || "").includes("获取图标API URL"),
-        "视觉页应看到图标 API 设置"
+        false,
+        "图标与缩略图是数据源 URL 模板，2026-12-15 起已迁出「视觉」页签"
     );
     await clickTab("搜索与高级");
-    assert.ok(
-        (document.body.textContent || "").includes("自定义CSS"),
-        "第三页应看到自定义 CSS"
-    );
+    const third = document.body.textContent || "";
+    assert.ok(third.includes("获取图标API URL"), "「搜索与高级」页应看到图标 API 设置");
+    assert.ok(third.includes("自定义CSS"), "第三页应看到自定义 CSS");
 });
 
 test("左栏搜索命中页签别名：打开面板直接落到目标页签", async t => {

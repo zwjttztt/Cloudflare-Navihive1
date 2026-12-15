@@ -282,3 +282,23 @@ test("按操作者筛选：只有点「筛选」（或回车）才重新拉，�
     assert.equal(calls.lastActor, "alice", "筛选条件要真的传下去");
     cleanup();
 });
+
+test("视图切换用与其它面板同款的吸顶 Tabs（不再是 ToggleButton）", async () => {
+    const { client } = makeClient({ rows: [ROW] });
+    mount(client);
+    await waitFor("日志渲染出来", () => (document.body.textContent ?? "").includes("登录成功"));
+    const top = document.querySelector<HTMLElement>(".audit-sticky-tabs");
+    assert.ok(top, "缺少统一吸顶头 audit-sticky-tabs");
+    const tabs = [...top!.querySelectorAll<HTMLElement>('[role="tab"]')];
+    assert.deepEqual(
+        tabs.map(t => (t.textContent ?? "").trim()),
+        ["操作日志", "前端错误"],
+        "审计的两枚视图应为 MUI Tabs"
+    );
+    assert.equal(
+        document.body.textContent?.includes("仅保留 30 天") ?? false,
+        false,
+        "默认 retentionDays 未传时用默认值 7 天"
+    );
+    cleanup();
+});

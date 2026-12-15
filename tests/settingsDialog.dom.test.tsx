@@ -55,6 +55,8 @@ function baseConfigs(over: Record<string, string> = {}): Record<string, string> 
 
 type Opts = {
     isSiteOwner?: boolean;
+    /** 死链巡检 cron 失败留痕（应显示在「检测」页签） */
+    linkSweepError?: { task: string; message: string; at?: string } | null;
     saving?: boolean;
     onRunLinkCheck?: (force?: boolean) => void;
     glassEffects?: boolean;
@@ -150,6 +152,7 @@ function Harness(o: Opts) {
             onSyncPrefsChange={setSyncPrefs}
             onRunLinkCheck={o.onRunLinkCheck ? (force?: boolean) => { calls.linkChecks += 1; o.onRunLinkCheck?.(force); } : undefined}
             isSiteOwner={o.isSiteOwner ?? true}
+            linkSweepError={o.linkSweepError ?? null}
         />
     );
 }
@@ -541,4 +544,44 @@ test("数据与维护：页签在统一吸顶头里，切换不报错", () => {
     click(tabs.find(t => t.textContent?.includes("离线同步"))!);
     // 本用例直接挂业务体，recycle/retention 节点为空；能切过去且检测节仍在即可
     assert.ok(document.getElementById("cfg-maintenance"), "检测节仍在 DOM（隐藏而非卸载）");
+});
+
+test("死链巡检失败提示只在「检测」页：清理页隐藏，切到检测页才可见", async () => {
+    cleanup();
+    render({
+        section: "data",
+        onRunLinkCheck: () => {},
+        linkSweepError: {
+            task: "linkSweep",
+            message: "巡检超时",
+            at: "2026-12-15T02:00:00.000Z",
+        },
+    });
+    // 数据与维护用 display:none 切页签（内容都在 DOM 里）：按计算样式判可见性
+    const sweepAlert = () =>
+        [...document.querySelectorAll(".MuiAlert-root")].find(el =>
+            (el.textContent || "").includes("死链巡检未成功")
+        );
+    const isHidden = (el: Element) => {
+        let cur: Element | null = el;
+        while (cur && cur !== document.body) {
+            if (getComputedStyle(cur).display === "none") return true;
+            cur = cur.parentElement;
+        }
+        return false;
+    };
+    const alertEl = sweepAlert();
+    assert.ok(alertEl, "组件应渲染死链巡检失败 Alert（数据保留在 DOM 里）");
+    assert.equal(isHidden(alertEl!), true, "清理页签不该显示死链巡检失败提示");
+    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el =>
+        (el.textContent || "").includes("检测")
+    );
+    assert.ok(tab, "缺少检测页签");
+    await act(async () => {
+        tab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        await new Promise(r => setTimeout(r, 30));
+    });
+    assert.equal(isHidden(sweepAlert()!), false, "切到检测页后应显示死链巡检失败");
+    const text = document.body.textContent || "";
+    assert.ok(text.includes("巡检超时"), "失败原因要原样显示");
 });

@@ -35,6 +35,31 @@ export const WORKERS_EMBED_MODEL = "@cf/baai/bge-base-en-v1.5";
 export const OPENAI_TEXT_MODEL = "deepseek-chat";
 export const OPENAI_EMBED_MODEL = "text-embedding-3-small";
 
+/**
+ * 切换「用哪家模型」时，把不属于新服务商的模型名清掉（返回空串 = 用该家默认值）。
+ *
+ * 2026-12-15（P0）：原实现只改 provider，文本框里还留着上一家的模型 ID ——
+ * 从 Workers AI 切到 OpenAI 兼容时会把 `@cf/meta/...` 当作 `model` 发给对方，
+ * 必然报「模型不存在」；界面看着却像配好了。规则：
+ *   - workers-ai：只认 @cf/ 前缀
+ *   - openai-compatible：@cf/ 是 Cloudflare 专属 ID，对方不认
+ * 空值保持空（交给 aiSettingsFromConfigs 回落该家默认值）。
+ */
+export function keepModelsForProvider(
+    provider: AiProvider,
+    textModel: string,
+    embedModel: string
+): { textModel: string; embedModel: string } {
+    const keep = (value: string) => {
+        const v = value.trim();
+        if (!v) return "";
+        return provider === "workers-ai"
+            ? (v.startsWith("@cf/") ? v : "")
+            : (v.startsWith("@cf/") ? "" : v);
+    };
+    return { textModel: keep(textModel), embedModel: keep(embedModel) };
+}
+
 export const AI_PROVIDERS: { value: AiProvider; label: string; hint: string }[] = [
     {
         value: "workers-ai",

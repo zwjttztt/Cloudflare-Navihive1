@@ -118,10 +118,15 @@ export function useBackupController(deps: BackupControllerDeps) {
         onOpenBackupPanel(tab);
     };
 
-    // 最近一次定时任务（每周自动备份 / 死链巡检）的失败留痕，没有就是 null。
+    // 最近一次「每周自动备份」定时任务的失败留痕，没有就是 null。
+    // 2026-12-15：死链巡检（linkSweep）的失败不再混进备份弹窗 —— 它属于
+    // 「数据与维护 → 检测」，由 navCenterDialogProps 单独挑出来传给那边。
     // 定时任务跑在 Worker 里，失败了页面上毫无动静，只能靠启动时提示一句 +
     // 备份弹窗里常驻一条 —— 否则「自动备份其实早就不工作了」要等到真要恢复那天才发现。
-    const cronError = useMemo(() => pickCronError(configs, CRON_LAST_ERROR_KEY), [configs]);
+    const cronError = useMemo(
+        () => pickCronError(configs, CRON_LAST_ERROR_KEY, ["backup"]),
+        [configs]
+    );
 
     // ⚠️ 启动时的 cron 失败提示已挪到首屏的 useCronErrorNotice（见该文件注释）。
     // 这里的 cronError 只供备份面板常驻展示，不再负责弹全局提示。

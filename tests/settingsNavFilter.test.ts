@@ -239,6 +239,7 @@ test("搜索直达页签：命中页签名/别名返回对应页签，未命中�
     assert.equal(findTabBySearch(appearance, "壁纸")?.index, 1, "「壁纸」→ 视觉页签");
     assert.equal(findTabBySearch(appearance, "css")?.index, 2, "大小写不敏感（CSS）");
     assert.equal(findTabBySearch(appearance, "拼音")?.index, 2, "「拼音」→ 搜索与高级");
+    assert.equal(findTabBySearch(appearance, "图标")?.index, 2, "「图标」→ 搜索与高级（2026-12-15 迁入）");
     assert.equal(findTabBySearch(appearance, ""), null, "空关键词不命中");
     assert.equal(findTabBySearch(appearance, "不存在的词"), null, "未命中返回 null");
 

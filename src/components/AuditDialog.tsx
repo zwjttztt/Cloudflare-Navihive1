@@ -21,8 +21,8 @@ import {
     List,
     Chip,
     CircularProgress,
-    ToggleButton,
-    ToggleButtonGroup,
+    Tab,
+    Tabs,
 } from "@mui/material";
 import HistoryIcon from "@mui/icons-material/History";
 import BugReportIcon from "@mui/icons-material/BugReport";
@@ -30,6 +30,7 @@ import { NavigationClient } from "../API/client";
 import DialogCloseButton from "./DialogCloseButton";
 import { DialogEmptyState, DialogListRow } from "./DialogListRow";
 import { dialogActionsSx, dialogContentSx, dialogTitleSx } from "./dialogShell";
+import WorkspaceStickyTop, { workspaceTabsSx } from "./settingsWorkspace/WorkspaceStickyTop";
 
 // 2026-10-29：业务抽成命名导出的 `AuditPanel`。弹窗关闭时 MUI 本来就不渲染子树，
 // 所以面板里的 `open` 判断等价于「挂载了」，抽出去后直接用挂载时机即可 ——
@@ -184,39 +185,29 @@ export function AuditPanel({ client, retentionDays }: AuditPanelProps) {
 
     return (
         <Box sx={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%" }}>
-            {/* 视图切换与「保留 N 天」钉在顶部：列表自己滚，切视图不用先往回滚。
-                保留天数原来挂在弹窗标题右侧 —— 中心的标题由共享外壳给，
-                这里挪进正文第一行，两处都只出现一次。 */}
-            <Box
-                sx={{
-                    flexShrink: 0,
-                    pb: 1.5,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1.5,
-                    flexWrap: "wrap",
-                }}
-            >
-                <ToggleButtonGroup
-                    size='small'
-                    exclusive
+            {/* 2026-12-15（P0 一致性）：视图切换从 ToggleButtonGroup 换成与其它
+                设置面板同款的吸顶 Tabs（WorkspaceStickyTop + workspaceTabsSx）——
+                设置中心里不再混着两种页签样式。列表自己滚，切视图不用先往回滚。
+                保留天数跟在页签下方一行（挪自弹窗标题右侧，只出现一次）。 */}
+            <WorkspaceStickyTop className='audit-sticky-tabs'>
+                <Tabs
                     value={tab}
-                    onChange={(_, next: AuditTab | null) => {
-                        if (next) setTab(next);
-                    }}
+                    onChange={(_, next: AuditTab) => setTab(next)}
+                    variant='fullWidth'
                     aria-label='审计日志视图'
+                    sx={workspaceTabsSx}
                 >
-                    <ToggleButton value='log' aria-label='操作日志'>
-                        操作日志
-                    </ToggleButton>
-                    <ToggleButton value='errors' aria-label='前端错误'>
-                        前端错误
-                    </ToggleButton>
-                </ToggleButtonGroup>
-                <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }}>
-                    仅保留 {retentionDays ?? DEFAULT_RETENTION_DAYS} 天
-                </Typography>
-            </Box>
+                    <Tab value='log' label='操作日志' aria-label='操作日志' />
+                    <Tab value='errors' label='前端错误' aria-label='前端错误' />
+                </Tabs>
+            </WorkspaceStickyTop>
+            <Typography
+                component='span'
+                variant='caption'
+                sx={{ color: 'text.secondary', flexShrink: 0, pt: 1, pb: 1.5 }}
+            >
+                仅保留 {retentionDays ?? DEFAULT_RETENTION_DAYS} 天
+            </Typography>
 
             {tab === "log" && (
                 <Box sx={{ flexShrink: 0, pb: 1.5, display: "flex", gap: 1, alignItems: "center" }}>

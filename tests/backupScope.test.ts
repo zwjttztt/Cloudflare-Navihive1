@@ -304,6 +304,16 @@ test("cron 留痕：取到第一条有 message 的失败", () => {
     assert.equal(out?.message, "网盘写不进去");
 });
 
+test("cron 留痕按任务分开取：备份与巡检各看各的（2026-12-15 拆分）", () => {
+    const cfg = {
+        "cron.lastError.backup": JSON.stringify({ task: "backup", message: "网盘写不进去" }),
+        "cron.lastError.linkSweep": JSON.stringify({ task: "linkSweep", message: "巡检超时" }),
+    };
+    assert.equal(pickCronError(cfg, "cron.lastError", ["backup"])?.message, "网盘写不进去");
+    assert.equal(pickCronError(cfg, "cron.lastError", ["linkSweep"])?.task, "linkSweep");
+    assert.equal(pickCronError(cfg, "cron.lastError", ["linkSweep"])?.message, "巡检超时");
+});
+
 test("cron 留痕：备份没失败时继续看巡检", () => {
     const out = pickCronError(
         { "cron.lastError.linkSweep": JSON.stringify({ message: "巡检超时" }) },

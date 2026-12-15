@@ -171,6 +171,11 @@ interface AccountDialogProps {
         graceDays: number;
     }) => Promise<{ success: boolean; message?: string }>;
     /**
+     * 去「数据与维护 → 清理 → 数据保留」改沉睡阈值（2026-12-15 P0）：
+     * 阈值和账号清单原来被拆在两屏、只能靠一句注释指路；传了就在治理节里给直达按钮。
+     */
+    onOpenRetentionPolicy?: () => void;
+    /**
      * 手动跑一次沉睡扫描：等不及每周 cron 时用（刚调完阈值、或想立刻看清谁会被清）。
      * 父组件负责调接口，这里只做反馈；回传的停用/清除条数直接显示出来。
      */
@@ -233,6 +238,7 @@ export function AccountPanel({
     inactivePolicy,
     onSaveInactivePolicy,
     onSweepInactive,
+    onOpenRetentionPolicy,
 }: AccountPanelProps) {
     // 恢复密钥的生成结果提示（成功/失败都就地反馈，私钥由浏览器直接下载）
     const [recoveryBusy, setRecoveryBusy] = useState(false);
@@ -789,6 +795,16 @@ export function AccountPanel({
                                         }}>
                                         要改这两个天数，去「设置 → 数据与维护 → 数据保留」；这里显示的是同一份配置，只是不在这里改。
                                     </Typography>
+                                    {onOpenRetentionPolicy ? (
+                                        <Button
+                                            size='small'
+                                            variant='text'
+                                            onClick={onOpenRetentionPolicy}
+                                            sx={{ px: 0, mt: 0.25, minWidth: "auto" }}
+                                        >
+                                            去「数据与维护」调整阈值 →
+                                        </Button>
+                                    ) : null}
                                     <Stack
                                         direction='row'
                                         spacing={1.25}
