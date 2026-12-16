@@ -46,7 +46,8 @@ import type { BackupCenterPanelProps } from "./navigationCenter/panels/BackupPan
 import type { RecycleCenterPanelProps } from "./navigationCenter/panels/RecyclePanel";
 import type { AuditCenterPanelProps } from "./navigationCenter/panels/AuditPanel";
 import type { ShortcutsCenterPanelProps } from "./navigationCenter/panels/ShortcutsPanel";
-import type { VaultCenterPanelProps } from "./navigationCenter/panels/VaultPanel";
+import type { HygieneCenterPanelProps } from "./navigationCenter/panels/HygienePanel";
+import type { HygieneTab } from "./SiteHygieneDialog";
 import type { AiCenterPanelProps } from "./navigationCenter/panels/AiPanel";
 import type { ConfigCenterPanelProps } from "./navigationCenter/panels/ConfigPanel";
 import type { AccountCenterPanelProps } from "./navigationCenter/panels/AccountPanel";
@@ -77,7 +78,7 @@ const ConfigDataPanel = lazy(() =>
     loadConfigChunk().then(m => ({ default: m.ConfigDataPanel }))
 );
 const AiPanel = lazy(() => import("./navigationCenter/panels/AiPanel"));
-const VaultPanel = lazy(() => import("./navigationCenter/panels/VaultPanel"));
+const HygienePanel = lazy(() => import("./navigationCenter/panels/HygienePanel"));
 const AccountPanel = lazy(() => import("./navigationCenter/panels/AccountPanel"));
 const ShortcutsPanel = lazy(() => import("./navigationCenter/panels/ShortcutsPanel"));
 
@@ -126,8 +127,8 @@ export interface NavigationCenterDialogProps {
     config: NavigationCenterConfigProps;
     /** 「AI 设置」面板的输入（App 组装；中心不认识 ai / api） */
     ai: AiCenterPanelProps;
-    /** 「密码保险库」面板的输入（App 组装；中心不认识 api / client） */
-    vault: VaultCenterPanelProps;
+    /** 「站点整理」面板的输入（App 组装；中心不认识 groups / deadLinks 等） */
+    hygiene: HygieneCenterPanelProps;
     /** 「账号与安全」面板的输入（App 组装；中心不认识那堆账号状态） */
     account: AccountCenterPanelProps;
     /** 「快捷键与操作帮助」面板的输入（App 组装；中心不认识安装事件） */
@@ -153,7 +154,7 @@ export default function NavigationCenterDialog({
     recycle,
     audit,
     config,
-        vault,
+        hygiene,
         ai,
         account,
         shortcuts,
@@ -166,6 +167,9 @@ export default function NavigationCenterDialog({
         resolveNavActiveId(initialPanel ?? "stats", { isAuthenticated, isSiteOwner })
     );
     const [logoutConfirm, setLogoutConfirm] = useState(false);
+    // 站点整理面板的初始页签：「检测」页的「站点整理」按钮进来带 dead；
+    // 从左栏直接点则沿用上一次的（初值 dead）。
+    const [hygieneTab, setHygieneTab] = useState<HygieneTab>("dead");
 
     // 中心一挂载就把九个目标弹窗的块并行取掉（照原 MoreMenu 的做法）：
     // 用户读左栏那几秒足够下完，点哪个都不用再现场等一个 RTT。
@@ -186,10 +190,9 @@ export default function NavigationCenterDialog({
         prefetchChunk("auditPanel", () => import("./navigationCenter/panels/AuditPanel"));
         prefetchChunk("configPanel", () => import("./navigationCenter/panels/ConfigPanel"));
         prefetchChunk("aiPanel", () => import("./navigationCenter/panels/AiPanel"));
-        prefetchChunk("vaultPanel", () => import("./navigationCenter/panels/VaultPanel"));
         prefetchChunk("accountPanel", () => import("./navigationCenter/panels/AccountPanel"));
         prefetchChunk("shortcutsPanel", () => import("./navigationCenter/panels/ShortcutsPanel"));
-        prefetchChunk("vaultDialog", () => import("./VaultDialog"));
+        prefetchChunk("hygienePanel", () => import("./navigationCenter/panels/HygienePanel"));
     }, []);
 
     // 每次打开都回到「这次要去的那一屏」，并把选中项校正成真的可见的那一个。
@@ -313,10 +316,32 @@ export default function NavigationCenterDialog({
         if (active === "audit") return <AuditPanel {...audit} />;
         // 全站设置两段（B1）：同一份 props（同一份草稿），业务体内部按 section 分叉
         if (active === "config-appearance") return <ConfigAppearancePanel {...config} />;
-        if (active === "config-data") return <ConfigDataPanel {...config} recycle={recycle} />;
+        if (active === "config-data")
+            return (
+                <ConfigDataPanel
+                    {...config}
+                    // 2026-12-16 P2：「站点整理」不再弹第二层弹窗 → 切到中心内「站点整理」面板
+                    onOpenHygiene={(tab: HygieneTab) => {
+                        setHygieneTab(tab);
+                        setActiveId("hygiene");
+                    }}
+                    recycle={recycle}
+                />
+            );
+        if (active === "hygiene")
+            return (
+                <HygienePanel
+                    {...hygiene}
+                    initialTab={hygieneTab}
+                    // 点「打开」：先关中心再打开站点（中心不负责站点跳转）
+                    onOpenSite={site => {
+                        onClose();
+                        hygiene.onOpenSite(site);
+                    }}
+                />
+            );
         if (active === "account") return <AccountPanel {...account} onOpenRetentionPolicy={openDataRetention} />;
         if (active === "shortcuts") return <ShortcutsPanel {...shortcuts} />;
-        if (active === "vault") return <VaultPanel {...vault} />;
         if (active === "ai") return <AiPanel {...ai} />;
         return null;
     };

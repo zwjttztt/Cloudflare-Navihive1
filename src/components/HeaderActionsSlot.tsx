@@ -23,6 +23,8 @@ export interface HeaderActionsSlotProps {
     onOpenAddGroup: () => void;
     /** 打开记事本面板 */
     onOpenNotes: () => void;
+    /** 打开「密码保险库」独立弹窗（2026-12-16 P2：移出设置中心，顶栏锁形按钮） */
+    onOpenVault: () => void;
     /** 笔记条数（0 时按钮不显示角标） */
     notesCount: number;
     /** 打开「设置」中心 */
@@ -40,6 +42,7 @@ export default function HeaderActionsSlot({
     addTargetName,
     onOpenAddGroup,
     onOpenNotes,
+    onOpenVault,
     notesCount,
     onMenuOpen,
     menuOpen,
@@ -54,6 +57,7 @@ export default function HeaderActionsSlot({
             addTargetName={addTargetName}
             onOpenAddGroup={onOpenAddGroup}
             onOpenNotes={onOpenNotes}
+            onOpenVault={onOpenVault}
             notesCount={notesCount}
             onMenuOpen={onMenuOpen}
             menuOpen={menuOpen}

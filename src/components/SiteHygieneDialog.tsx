@@ -22,26 +22,9 @@ import { markLink, markLinkAlive, normalizeKey, probeLink } from "../utils/linkH
 import { urlKey } from "../utils/duplicate";
 import DialogCloseButton from "./DialogCloseButton";
 import { dialogContentSx, dialogPaperSx, dialogTitleSx } from "./dialogShell";
+import WorkspaceStickyTop, { workspaceTabsSx } from "./settingsWorkspace/WorkspaceStickyTop";
 
 export type HygieneTab = "dead" | "duplicates" | "suggestions";
-
-interface SiteHygieneDialogProps {
-    open: boolean;
-    initialTab?: HygieneTab;
-    groups: GroupWithSites[];
-    deadLinks: Record<string, number>;
-    tags: Record<string, string[]>;
-    starred: number[];
-    visits: Record<string, { count: number; last: number }>;
-    onClose: () => void;
-    onOpenSite: (site: Site) => void;
-    onSetDeadLinks: (next: Record<string, number>) => void;
-    onDeleteSites: (ids: number[]) => Promise<void> | void;
-    onStarSite: (id: number) => void;
-    onTagSite: (id: number, tags: string[]) => void;
-    onForgetSites: (ids: number[]) => void;
-    onNotify: (text: string, level?: "success" | "error" | "info", ms?: number) => void;
-}
 
 interface SiteWithGroup {
     site: Site;
@@ -110,15 +93,40 @@ function DeadRow({
     );
 }
 
-export default function SiteHygieneDialog({
-    open,
+export interface SiteHygienePanelProps {
+    /** 初始页签：中心从「数据与维护 → 检测」的「站点整理」进时带 dead */
+    initialTab?: HygieneTab;
+    groups: GroupWithSites[];
+    deadLinks: Record<string, number>;
+    tags: Record<string, string[]>;
+    starred: number[];
+    visits: Record<string, { count: number; last: number }>;
+    onOpenSite: (site: Site) => void;
+    onSetDeadLinks: (next: Record<string, number>) => void;
+    onDeleteSites: (ids: number[]) => Promise<void> | void;
+    onStarSite: (id: number) => void;
+    onTagSite: (id: number, tags: string[]) => void;
+    onForgetSites: (ids: number[]) => void;
+    onNotify: (text: string, level?: "success" | "error" | "info", ms?: number) => void;
+}
+
+interface SiteHygieneDialogProps extends SiteHygienePanelProps {
+    open: boolean;
+    onClose: () => void;
+}
+
+/**
+ * 站点整理面板本体（2026-12-16 P2）：从 Dialog 里拆出来，作为设置中心的内嵌面板
+ * （「站点整理」左栏项 / 「数据与维护 → 检测」里的入口），不再在中心之上再套弹窗。
+ * 页签用与其它中心面板同款的吸顶 Tabs。
+ */
+export function SiteHygienePanel({
     initialTab = "dead",
     groups,
     deadLinks,
     tags,
     starred,
     visits,
-    onClose,
     onOpenSite,
     onSetDeadLinks,
     onDeleteSites,
@@ -126,7 +134,7 @@ export default function SiteHygieneDialog({
     onTagSite,
     onForgetSites,
     onNotify,
-}: SiteHygieneDialogProps) {
+}: SiteHygienePanelProps) {
     const [tab, setTab] = useState<HygieneTab>(initialTab);
     const [pendingMerge, setPendingMerge] = useState<string | null>(null);
 
@@ -177,40 +185,25 @@ export default function SiteHygieneDialog({
             onNotify("结果未知：可能是 403/429 或网络不可达，未判失效", "info");
         }
     };
-
     return (
-        <Dialog
-            open={open}
-            onClose={onClose}
-            fullWidth
-            maxWidth='md'
-            slotProps={{ paper: { sx: dialogPaperSx } }}
-        >
-            <DialogTitle sx={dialogTitleSx}>
-                站点整理
-                <DialogCloseButton onClose={onClose} label='关闭站点整理' />
-            </DialogTitle>
-            <DialogContent sx={dialogContentSx}>
+        <Box>
+            <WorkspaceStickyTop className='hygiene-sticky-tabs' sx={{ px: 0 }}>
                 <Tabs
                     value={tab}
                     onChange={(_, next: HygieneTab) => {
                         setTab(next);
                         setPendingMerge(null);
                     }}
-                    sx={{ mb: 1.5, minHeight: 36 }}
+                    variant='fullWidth'
+                    aria-label='站点整理分区'
+                    sx={workspaceTabsSx}
                 >
-                    <Tab value='dead' label={`失效链接（${dead.length}）`} sx={{ minHeight: 36 }} />
-                    <Tab
-                        value='duplicates'
-                        label={`重复站点（${duplicateGroups.length}）`}
-                        sx={{ minHeight: 36 }}
-                    />
-                    <Tab
-                        value='suggestions'
-                        label={`整理建议（${suggestions.length}）`}
-                        sx={{ minHeight: 36 }}
-                    />
+                    <Tab value='dead' label={`失效链接（${dead.length}）`} />
+                    <Tab value='duplicates' label={`重复站点（${duplicateGroups.length}）`} />
+                    <Tab value='suggestions' label={`整理建议（${suggestions.length}）`} />
                 </Tabs>
+            </WorkspaceStickyTop>
+            <Box sx={{ pt: 1.5 }}>
 
                 {tab === "dead" && (
                     <>
@@ -345,6 +338,31 @@ export default function SiteHygieneDialog({
                         )}
                     </>
                 )}
+            </Box>
+        </Box>
+    );
+}
+
+/** 独立的「站点整理」弹窗（保留兼容；设置中心内使用的是上面的 SiteHygienePanel） */
+export default function SiteHygieneDialog({
+    open,
+    onClose,
+    ...panel
+}: SiteHygieneDialogProps) {
+    return (
+        <Dialog
+            open={open}
+            onClose={onClose}
+            fullWidth
+            maxWidth='md'
+            slotProps={{ paper: { sx: dialogPaperSx } }}
+        >
+            <DialogTitle sx={dialogTitleSx}>
+                站点整理
+                <DialogCloseButton onClose={onClose} label='关闭站点整理' />
+            </DialogTitle>
+            <DialogContent sx={dialogContentSx}>
+                <SiteHygienePanel {...panel} />
             </DialogContent>
         </Dialog>
     );

@@ -254,6 +254,10 @@ export function AccountPanel({
     // 顶部分页：0 = 账号信息（账号管理各项）；1 = 密码健康（方案 A 面板）。
     // 拆成两页后，「密码健康」不再和账号管理信息堆在同一个长页里（参考「数据备份与恢复」的备份/恢复分页）。
     const [tab, setTab] = usePersistedTab("navihive:tab:account");
+    // 2026-12-16 P2：「邀请码 + 账号与沉睡治理」收进所有者专属的「管理」页签
+    // （第三枚 Tab）；非所有者若带着上次 owner 登录时存的 tab=2，回落到账号信息。
+    const isOwner = currentUser?.role === "owner";
+    const effTab = tab === 2 && !isOwner ? 0 : tab;
 
     // 生成私钥要单独弹窗输入当前密码：不复用「账号与密码」那组输入框。
     // 否则只是想下载私钥的人被迫先填「当前密码」，再点保存会被判成「没填新密码」。
@@ -383,13 +387,14 @@ export function AccountPanel({
             <WorkspaceStickyTop className='account-sticky-head' sx={{ pt: 1, alignItems: "stretch" }}>
                 <Box sx={{ px: 1, pb: 0.5, width: "100%" }}>{accountSummary}</Box>
                 <Tabs
-                    value={tab}
+                    value={effTab}
                     onChange={(_, value: number) => setTab(value)}
                     variant='fullWidth'
                     sx={workspaceTabsSx}
                 >
                     <Tab label='账号信息' />
                     <Tab label='密码健康' />
+                    {isOwner ? <Tab label='管理' /> : null}
                 </Tabs>
             </WorkspaceStickyTop>
             <DialogContent
@@ -411,7 +416,7 @@ export function AccountPanel({
             >
 
 
-                {tab === 0 ? (
+                {effTab === 0 ? (
                 // 小节之间用留白分隔（20px），不画线：一条线 + 一点留白会让
                 // 一屏里出现七八条横线，看着像表格而不是表单（2026-10-31）
                 <Stack spacing={2.5}>
@@ -619,6 +624,42 @@ export function AccountPanel({
                         </Section>
                     ) : null}
 
+                    {/* 4. 注销：破坏性操作沉底。只给普通账号 —— 站点所有者不传
+                        onDeleteAccount（后端同样拒绝 owner），站点不能没有管理者。 */}
+                    {onDeleteAccount ? (
+                        <Section
+                            title='注销账号'
+                            hint='删除当前账号及其全部分组、卡片与备份配置，无法恢复。'
+                        >
+                            <Button
+                                variant='outlined'
+                                color='error'
+                                size='small'
+                                startIcon={<PersonRemoveIcon fontSize='small' />}
+                                onClick={onDeleteAccount}
+                                sx={{ alignSelf: "flex-start" }}
+                            >
+                                注销当前账号
+                            </Button>
+                        </Section>
+                    ) : null}
+                </Stack>
+                ) : effTab === 1 ? (
+                    <Stack spacing={2.5}>
+                        {/* 密码健康：把各站点已存的登录凭据过一遍（重复/弱/久未改）—— 方案 A。
+                            2026-10-25 从「设置」独立弹窗挪进「账号与安全」；
+                            同日按用户要求拆成独立分页（参考「数据备份与恢复」的备份/恢复 Tab），
+                            不再和账号管理信息堆在同一长页里。 */}
+                        <Section
+                            title='密码健康'
+                            hint='对已存的站点登录凭据做客户端分析：重复、弱口令、久未改。不改任何数据。'
+                        >
+                            <PasswordHealthPanel sites={sites} />
+                        </Section>
+                    </Stack>
+                ) : (
+                    // 2026-12-16 P2：所有者专属「管理」页签（非所有者不渲染这枚页签）
+                    <Stack spacing={2.5}>
                     {/* 3. 邀请码：给新用户注册用，30 分钟有效、只能用一次 */}
                     <Section
                         title='邀请码'
@@ -850,38 +891,6 @@ export function AccountPanel({
                         </Section>
                     ) : null}
 
-                    {/* 4. 注销：破坏性操作沉底。只给普通账号 —— 站点所有者不传
-                        onDeleteAccount（后端同样拒绝 owner），站点不能没有管理者。 */}
-                    {onDeleteAccount ? (
-                        <Section
-                            title='注销账号'
-                            hint='删除当前账号及其全部分组、卡片与备份配置，无法恢复。'
-                        >
-                            <Button
-                                variant='outlined'
-                                color='error'
-                                size='small'
-                                startIcon={<PersonRemoveIcon fontSize='small' />}
-                                onClick={onDeleteAccount}
-                                sx={{ alignSelf: "flex-start" }}
-                            >
-                                注销当前账号
-                            </Button>
-                        </Section>
-                    ) : null}
-                </Stack>
-                ) : (
-                    <Stack spacing={2.5}>
-                        {/* 密码健康：把各站点已存的登录凭据过一遍（重复/弱/久未改）—— 方案 A。
-                            2026-10-25 从「设置」独立弹窗挪进「账号与安全」；
-                            同日按用户要求拆成独立分页（参考「数据备份与恢复」的备份/恢复 Tab），
-                            不再和账号管理信息堆在同一长页里。 */}
-                        <Section
-                            title='密码健康'
-                            hint='对已存的站点登录凭据做客户端分析：重复、弱口令、久未改。不改任何数据。'
-                        >
-                            <PasswordHealthPanel sites={sites} />
-                        </Section>
                     </Stack>
                 )}
             </DialogContent>

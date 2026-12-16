@@ -164,7 +164,6 @@ import SiteListErrorState from "./components/SiteListErrorState";
 const TagBar = lazy(() => import("./components/TagBar"));
 // 超宽屏右侧辅助栏：只在 ≥1920 挂载，懒块避免首屏预算被它吃掉。
 const NavAuxRail = lazy(() => import("./components/NavAuxRail"));
-const SiteHygieneDialog = lazy(() => import("./components/SiteHygieneDialog"));
 // 加载态直接用 components/Spinner（自带样式，首屏已有），不再单独 lazy 一个骨架屏组件：
 // 那张「假卡片骨架」2026-11-06 按用户反馈退场了，见下面 loading 分支的注释。
 // 断网提示 / 维护横幅 / 提示条 / 限流条的懒加载与常驻决定，都跟着挂载点搬到了
@@ -514,10 +513,8 @@ function App() {
     // 新增状态管理
 
 
-    // 密码保险库（T03 迁进中心之前仍是一级弹窗）
+    // 密码保险库（2026-12-16 P2：移出设置中心，顶栏锁形按钮打开独立弹窗）
     const [vaultOpen, setVaultOpen] = useState(false);
-    const [hygieneOpen, setHygieneOpen] = useState(false);
-    const [hygieneTab, setHygieneTab] = useState<"dead" | "duplicates" | "suggestions">("dead");
     /**
      * 「设置」中心的**打开意图**：`null` = 普通打开（点顶栏 / 底栏入口），
      * 有值 = 命令面板指名直达那一屏（R09）。
@@ -1823,11 +1820,6 @@ function App() {
     //    它现在是每次渲染新建的对象，引用恒变。加上记忆化会改变 NavCenterDialogBundle
     //    的渲染时机（内部若有 React.memo，或依赖引用相等的 effect，就是行为变更）。
     // 普通函数，不用 useCallback：它位于登录页早返回之后，加 Hook 会改变 Hook 顺序。
-    const openHygiene = (tab: "dead" | "duplicates" | "suggestions") => {
-        setHygieneTab(tab);
-        setHygieneOpen(true);
-    };
-
     const navCenterArgs: NavCenterDialogArgsForBundle = {
         api,
         groups,
@@ -1863,7 +1855,16 @@ function App() {
         setIconPrivacy,
         auxRailEnabled,
         setAuxRailEnabled,
-        onOpenHygiene: openHygiene,
+        deadLinks,
+        setDeadLinks,
+        starred,
+        setStarredMany,
+        tags,
+        addTagsToMany,
+        forgetSites,
+        visits,
+        doSitesDelete,
+        openRecentSite,
         liteMode,
         setLiteMode,
         savingConfig,
@@ -2106,6 +2107,7 @@ function App() {
                                 )}
                                 <HeaderActionsSlot
                                     sortMode={sortMode}
+                                    onOpenVault={() => setVaultOpen(true)}
                                     onSaveGroupOrder={handleSaveGroupOrder}
                                     onSaveSiteSort={handleSaveSiteSort}
                                     onCancelSort={cancelSort}
@@ -2272,30 +2274,6 @@ function App() {
                             mode='create'
                             onClose={handleCloseAddGroup}
                             onSave={group => handleCreateGroup(group.name)}
-                        />
-                    </ChunkBoundary>
-
-                    <ChunkBoundary when={hygieneOpen}>
-                        <SiteHygieneDialog
-                            key={`${hygieneTab}-${hygieneOpen}`}
-                            open={hygieneOpen}
-                            initialTab={hygieneTab}
-                            groups={groups}
-                            deadLinks={deadLinks}
-                            tags={tags}
-                            starred={starred}
-                            visits={visits}
-                            onClose={() => setHygieneOpen(false)}
-                            onOpenSite={site => {
-                                setHygieneOpen(false);
-                                openRecentSite(site);
-                            }}
-                            onSetDeadLinks={setDeadLinks}
-                            onDeleteSites={doSitesDelete}
-                            onStarSite={id => setStarredMany([id], true)}
-                            onTagSite={(id, next) => addTagsToMany([id], next)}
-                            onForgetSites={forgetSites}
-                            onNotify={notify}
                         />
                     </ChunkBoundary>
 

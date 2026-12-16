@@ -18,6 +18,7 @@ import CancelIcon from "@mui/icons-material/Cancel";
 import AddIcon from "@mui/icons-material/Add";
 import MenuIcon from "@mui/icons-material/Menu";
 import StickyNote2Icon from "@mui/icons-material/StickyNote2";
+import LockIcon from "@mui/icons-material/Lock";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import LanguageIcon from "@mui/icons-material/Language";
 import CreateNewFolderIcon from "@mui/icons-material/CreateNewFolder";
@@ -56,6 +57,8 @@ export interface HeaderActionsProps {
     onMenuOpen: () => void;
     /** 打开记事本面板 */
     onOpenNotes: () => void;
+    /** 打开「密码保险库」独立弹窗（2026-12-16 P2：从设置中心移出到顶栏） */
+    onOpenVault: () => void;
     /** 笔记条数：在按钮上显示一个角标（0 条时不显示） */
     notesCount: number;
     menuOpen: boolean;
@@ -77,6 +80,7 @@ export default function HeaderActions({
     addTargetName,
     onMenuOpen,
     onOpenNotes,
+    onOpenVault,
     notesCount,
     menuOpen,
     menu,
@@ -289,6 +293,31 @@ export default function HeaderActions({
                                     </Box>
                                 )}
                             </Box>
+                        </IconButton>
+                    </Tooltip>
+
+                    <Tooltip title='密码保险库'>
+                        <IconButton
+                            color='primary'
+                            onClick={onOpenVault}
+                            onPointerEnter={() =>
+                                prefetchChunk("vaultDialog", dialogChunks.vaultDialog)
+                            }
+                            onFocus={() =>
+                                prefetchChunk("vaultDialog", dialogChunks.vaultDialog)
+                            }
+                            aria-label='打开密码保险库'
+                            size="small"
+                            sx={{
+                                ...headerControlSx,
+                                width: { xs: 44, sm: HEADER_CONTROL_H },
+                                minWidth: { xs: 44, sm: HEADER_CONTROL_H },
+                                border: "1px solid",
+                                borderColor: "primary.main",
+                                flexShrink: 0,
+                            }}
+                        >
+                            <LockIcon fontSize='small' />
                         </IconButton>
                     </Tooltip>
 

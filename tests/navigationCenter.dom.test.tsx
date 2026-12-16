@@ -110,7 +110,20 @@ function makeProps(
                 onSyncPrefsChange: () => {},
                 isSiteOwner: true,
             },
-            vault: { client: {} as never, onNotify: () => {} },
+            hygiene: {
+                groups: [],
+                deadLinks: {},
+                tags: {},
+                starred: [],
+                visits: {},
+                onOpenSite: () => {},
+                onSetDeadLinks: () => {},
+                onDeleteSites: () => {},
+                onStarSite: () => {},
+                onTagSite: () => {},
+                onForgetSites: () => {},
+                onNotify: () => {},
+            },
             ai: { api: {} as never, ai: {} as never },
             account: {
                 open: true,
@@ -207,10 +220,10 @@ test("owner 登录态：九个导航项 + 底部退出登录，顺序照注册�
         [
             "stats",
             "config-data",
+            "hygiene",
             "backup",
             "audit",
             "config-appearance",
-            "vault",
             "ai",
             "account",
             "shortcuts",
@@ -218,6 +231,58 @@ test("owner 登录态：九个导航项 + 底部退出登录，顺序照注册�
         ],
         "条目顺序应与 model.ts 的注册表一致（A+B 后 11 条收敛到 9 条：备份+回收站合成「数据安全」，高级拆散；改名 / 增删先改这里）"
     );
+});
+
+test("站点整理（2026-12-16 P2）：左栏进入时是中心内面板，不再套第二层弹窗", async t => {
+    t.after(cleanup);
+    const { props } = makeProps({ initialPanel: "hygiene" });
+    await mount(props);
+    for (let i = 0; i < 5; i++) {
+        await act(async () => {
+            await new Promise(r => setTimeout(r, 0));
+        });
+    }
+    const title = document.querySelector<HTMLElement>("[data-workspace-panel-title]");
+    assert.equal(title?.textContent?.trim(), "站点整理", "标题应是站点整理面板");
+    const text = document.body.textContent || "";
+    assert.ok(text.includes("失效链接（0）"), "整理台页签渲染出来");
+    assert.equal(
+        document.querySelectorAll('[role="dialog"]').length,
+        1,
+        "中心本身是唯一一层 dialog，整理台不再弹嵌套弹窗"
+    );
+});
+
+test("数据与维护 → 检测 →「站点整理」：切到中心内站点整理面板", async t => {
+    t.after(cleanup);
+    const { props } = makeProps({ initialPanel: "config-data" });
+    await mount(props);
+    for (let i = 0; i < 5; i++) {
+        await act(async () => {
+            await new Promise(r => setTimeout(r, 0));
+        });
+    }
+    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el =>
+        (el.textContent || "").includes("检测")
+    );
+    assert.ok(tab, "应有检测页签");
+    await click(tab!);
+    const btn = [...document.querySelectorAll<HTMLElement>("button")].find(b =>
+        (b.textContent || "").includes("站点整理")
+    );
+    assert.ok(btn, "检测页应有「站点整理」按钮");
+    await click(btn!);
+    for (let i = 0; i < 5; i++) {
+        await act(async () => {
+            await new Promise(r => setTimeout(r, 0));
+        });
+    }
+    const title = document.querySelector<HTMLElement>("[data-workspace-panel-title]");
+    assert.equal(title?.textContent?.trim(), "站点整理", "应切到中心内的站点整理面板");
+    const current = document.querySelector<HTMLElement>(
+        "[data-workspace-nav][aria-current='true']"
+    );
+    assert.equal(current?.dataset.workspaceNav, "hygiene", "左栏选中态跟着切到站点整理");
 });
 
 test("审计日志：非站点所有者时整个入口不出现（后端也会 403，别让人白点一次）", async t => {

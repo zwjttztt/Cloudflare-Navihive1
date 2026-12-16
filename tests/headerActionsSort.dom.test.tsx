@@ -35,6 +35,7 @@ function makeProps(overrides: Partial<HeaderActionsProps> = {}): {
             onOpenAddGroup: () => void log.push("onOpenAddGroup"),
             onMenuOpen: () => void log.push("onMenuOpen"),
             onOpenNotes: () => void log.push("onOpenNotes"),
+            onOpenVault: () => void log.push("onOpenVault"),
             notesCount: 0,
             menuOpen: false,
             menu: null,
@@ -117,5 +118,17 @@ test("排序工具条：两颗按钮都在工具条里（不让任何一颗漂�
     assert.ok(bar);
     assert.ok(bar!.contains(buttonByText("保存")), "保存按钮必须住在工具条里");
     assert.ok(bar!.contains(buttonByText("取消编辑")), "取消编辑按钮必须住在工具条里");
+    cleanup();
+});
+
+test("顶栏「密码保险库」按钮：点击触发 onOpenVault（2026-12-16 P2 移出设置中心）", () => {
+    const { props, log } = makeProps();
+    mount(props);
+    const btn = document.querySelector<HTMLButtonElement>('button[aria-label="打开密码保险库"]');
+    assert.ok(btn, "顶栏应有保险库锁形按钮");
+    act(() => {
+        btn!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    assert.deepEqual(log, ["onOpenVault"], "点击应回调 onOpenVault");
     cleanup();
 });

@@ -109,7 +109,17 @@ export interface NavCenterDialogArgs {
     setIconPrivacy: UiPrefs["setIconPrivacy"];
     auxRailEnabled: UiPrefs["auxRailEnabled"];
     setAuxRailEnabled: UiPrefs["setAuxRailEnabled"];
-    onOpenHygiene: (tab: "dead" | "duplicates" | "suggestions") => void;
+    // 站点整理（中心内面板）的数据与回调（2026-12-16 P2）
+    deadLinks: UiPrefs["deadLinks"];
+    setDeadLinks: UiPrefs["setDeadLinks"];
+    starred: UiPrefs["starred"];
+    setStarredMany: UiPrefs["setStarredMany"];
+    tags: UiPrefs["tags"];
+    addTagsToMany: UiPrefs["addTagsToMany"];
+    forgetSites: UiPrefs["forgetSites"];
+    visits: UiPrefs["visits"];
+    doSitesDelete: import("./navigationCenter/panels/HygienePanel").HygieneCenterPanelProps["onDeleteSites"];
+    openRecentSite: import("./navigationCenter/panels/HygienePanel").HygieneCenterPanelProps["onOpenSite"];
     liteMode: UiPrefs["liteMode"];
     setLiteMode: UiPrefs["setLiteMode"];
     savingConfig: ConfigController["savingConfig"];
@@ -202,7 +212,16 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
         setIconPrivacy,
         auxRailEnabled,
         setAuxRailEnabled,
-        onOpenHygiene,
+        deadLinks,
+        setDeadLinks,
+        starred,
+        setStarredMany,
+        tags,
+        addTagsToMany,
+        forgetSites,
+        visits,
+        doSitesDelete,
+        openRecentSite,
         liteMode,
         setLiteMode,
         savingConfig,
@@ -335,7 +354,6 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             onIconPrivacyChange: setIconPrivacy,
             auxRailEnabled,
             onAuxRailEnabledChange: setAuxRailEnabled,
-            onOpenHygiene,
             liteMode,
             onLiteModeChange: setLiteMode,
             saving: savingConfig,
@@ -358,9 +376,19 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             onSaved: () => void ai.refresh(),
             statusText: aiStatusText,
         },
-        vault: {
-            client: api as unknown as import("../utils/vaultSession").VaultTransport,
-            onNotify: (m, s) => notify(m, s || "info"),
+        hygiene: {
+            groups,
+            deadLinks,
+            tags,
+            starred,
+            visits,
+            onOpenSite: openRecentSite,
+            onSetDeadLinks: setDeadLinks,
+            onDeleteSites: doSitesDelete,
+            onStarSite: (id: number) => setStarredMany([id], true),
+            onTagSite: (id: number, next: string[]) => addTagsToMany([id], next),
+            onForgetSites: forgetSites,
+            onNotify: notify,
         },
         account: {
             open: true,

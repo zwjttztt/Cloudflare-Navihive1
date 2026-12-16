@@ -12,6 +12,22 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-16 · v44.5.0（设置中心 P2 结构整理）
+
+- `重构` 密码保险库移出设置中心：注册表删「密码保险库」项、中心移除 vault 面板与预取（删除
+  `panels/VaultPanel.tsx`）；顶栏新增锁形按钮「打开密码保险库」（Tooltip 密码保险库，悬停/聚焦预取
+  `dialogChunks.vaultDialog`），点击打开独立 VaultDialog 弹窗（复用 App 既有 `vaultOpen` 状态）。
+- `重构` 站点整理台改为中心内视图：`SiteHygieneDialog` 拆出 `SiteHygienePanel`（吸顶同款 Tabs +
+  列表，不再套第二层弹窗）；注册表新增「站点整理」面板（数据与活动组，位于数据与维护之后）；
+  「数据与维护 → 检测 → 站点整理」按钮改为切到该面板（带 dead 页签）；App 删除全局
+  SiteHygieneDialog 状态与渲染，数据经 navCenterDialogProps 传入中心。
+- `重构` 账号与安全新增 owner 专属「管理」页签：把「邀请码」与「账号与沉睡治理」从账号信息页
+  迁入；非 owner 只看到「账号信息 / 密码健康」两枚页签（若残留 tab=2 自动回落 0）；
+  model.ts 账号 tabs 元数据补「管理」（搜 邀请码 / 沉睡 直达）。
+- 测试更新：导航顺序（hygiene 替 vault）、整理台两例（左栏进入 / 检测页按钮切换）、顶栏保险库按钮、
+  账号管理页签断言、懒加载/预取守卫清单（vault → hygiene）；全量 4518 pass + 1 skip；
+  typecheck / lint / strict-idx / build / budget / smoke / a11y / contrast 全绿。
+
 ## 2026-12-16 · v44.4.0（设置中心 P1 信息架构整理）
 
 - `重构` 备份与恢复 · 备份页分层：WebDAV 连接配置收成「已配置摘要 + 修改」折叠块

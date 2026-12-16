@@ -9,9 +9,11 @@
 //     边界也干净 —— 注册表本身永远进不了面板块。
 //
 // 信息架构（2026-10-31 A+B 方案用户确认）：
-//   数据与活动（统计 / 数据与维护 / 备份与恢复 / 审计日志）
-//   外观与工具（外观与搜索 / 密码保险库 / AI 设置）
+//   数据与活动（统计 / 数据与维护 / 站点整理 / 备份与恢复 / 审计日志）
+//   外观与工具（外观与搜索 / AI 设置）
 //   个人与支持（账号与安全 / 快捷键与操作帮助）
+// 2026-12-16 P2：密码保险库是「工具」不是设置，移出中心回到顶栏入口；
+// 站点整理台从「中心里再套弹窗」改为中心内面板「站点整理」（数据与活动）。
 //   底部危险区（退出登录 —— 不做导航项，固定在左栏底部、隔分隔线、error 色）
 // 原「数据安全」在 2026-12-13 按用户定案拆开：本项只留备份与恢复，
 // 回收站/保留迁入「数据与维护」，「高级」此前已拆散（CSS→外观，
@@ -24,7 +26,7 @@ import HistoryIcon from "@mui/icons-material/History";
 import PaletteIcon from "@mui/icons-material/Palette";
 import StorageIcon from "@mui/icons-material/Storage";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import LockIcon from "@mui/icons-material/Lock";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import KeyboardIcon from "@mui/icons-material/Keyboard";
 import LogoutIcon from "@mui/icons-material/Logout";
@@ -40,14 +42,14 @@ export type NavCenterId =
     | "config-appearance"
     | "config-data"
     | "ai"
-    | "vault"
+    | "hygiene"
     | "account"
     | "shortcuts"
     | "logout";
 
 /**
  * 谁能看到这一项。
- *   always —— 跟登录无关（统计对所有人可见；全站设置 / AI 设置 / 保险库也一直是这个入口）
+ *   always —— 跟登录无关（统计对所有人可见；全站设置 / AI 设置 / 站点整理也一直是这个入口）
  *   authed —— 仅登录态（账号与安全、退出登录）
  *   owner  —— 仅站点所有者（审计日志；后端同样会挡，这里只是别让人白点一次）
  */
@@ -122,6 +124,16 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 icon: StorageIcon,
                 audience: "always",
             },
+            {
+                // 2026-12-16 P2：站点整理台从「中心里再套弹窗」搬进中心成为独立面板
+                // （从「数据与维护 → 检测」的「站点整理」按钮或左栏直接进）。
+                id: "hygiene",
+                label: "站点整理",
+                description: "失效链接、重复站点与整理建议，集中处理。",
+                keywords: ["死链", "重复", "整理建议", "清理"],
+                icon: AutoFixHighIcon,
+                audience: "always",
+            },
             // 2026-12-13 用户定案：本项更名「备份与恢复」，只讲怎么不丢；
             // 回收站与保留策略已迁「数据与维护」（清理一侧，且那里有保存按钮）。
             {
@@ -173,15 +185,6 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 audience: "always",
             },
             {
-                id: "vault",
-                label: "密码保险库",
-                description: "端到端加密保存站点密码，主密码独立、可用恢复码找回。",
-                // 加密 / 主密码 / 恢复码 说明里已有，补「密码本」这类日常叫法
-                keywords: ["密码本", "钥匙", "自动填充"],
-                icon: LockIcon,
-                audience: "always",
-            },
-            {
                 id: "ai",
                 label: "AI 设置",
                 description: "模型服务与凭据配置，配好才能用智能补全与语义搜索。",
@@ -202,8 +205,9 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 // 「登录 / 设备 / 注销」说明里已有；补会话与改密码
                 keywords: ["会话", "修改密码"],
                 tabs: [
-                    { index: 0, label: "账号信息", keywords: ["密码", "邀请", "注册", "会话"] },
+                    { index: 0, label: "账号信息", keywords: ["密码", "注册", "会话"] },
                     { index: 1, label: "密码健康", keywords: ["强度", "弱密码", "重复", "体检"] },
+                    { index: 2, label: "管理", keywords: ["邀请码", "邀请", "沉睡", "治理", "账号清单", "扫描"] },
                 ],
                 icon: ManageAccountsIcon,
                 audience: "authed",

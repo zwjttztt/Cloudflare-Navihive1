@@ -104,7 +104,7 @@ const PANEL_MODULES = [
     "AuditPanel",
     "ConfigPanel",
     "AiPanel",
-    "VaultPanel",
+    "HygienePanel",
     "AccountPanel",
     "ShortcutsPanel",
 ];

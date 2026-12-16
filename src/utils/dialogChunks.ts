@@ -29,6 +29,8 @@ export const dialogChunks = {
     recycle: () => import("../components/RecycleBinDialog"),
     audit: () => import("../components/AuditDialog"),
     aiAssistant: () => import("../components/AiAssistantDialog"),
+    // 2026-12-16 P2：密码保险库移出设置中心，回到顶栏锁形按钮（悬停预取）
+    vaultDialog: () => import("../components/VaultDialog"),
     account: () => import("../components/AccountDialog"),
     shortcuts: () => import("../components/ShortcutsDialog"),
     // 新增 / 分组（顶栏主按钮与菜单里的「新增分组」）

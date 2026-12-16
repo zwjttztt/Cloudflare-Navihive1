@@ -215,6 +215,15 @@ function click(el: Element) {
     });
 }
 
+/** 切到账号页的某个页签（账号信息 / 密码健康 / 管理[owner]） */
+function switchAccountTab(label: string) {
+    const t = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el =>
+        (el.textContent || "").includes(label)
+    );
+    assert.ok(t, `找不到页签「${label}」`);
+    click(t!);
+}
+
 /**
  * 等异步 handler（生成私钥 / 邀请码都是 async）落定。
  *
@@ -261,6 +270,7 @@ test("治理清单：owner 行不显示「约 N 天后停用」（历史残留 w
             makeAccount({ id: 2, username: "alice", willDisableAt: now() + 20 * DAY }),
         ],
     });
+    switchAccountTab("管理");
     const t = pageText();
     const bossPart = t.slice(t.indexOf("boss"), t.indexOf("alice"));
     assert.ok(bossPart.includes("最近活跃"), "owner 行仍显示最近活跃");
@@ -364,12 +374,14 @@ test("账号：验密失败时弹窗留着并给出原因，成功才关闭", as
 test("账号：邀请码生成成功后显示码本身，失败只显示原因", async () => {
     render();
     assert.equal(pageText().includes("A2BC3DEF"), false, "还没生成时不该有码");
+    switchAccountTab("管理");
     click(button("生成邀请码")!);
     await flush();
     assert.ok(pageText().includes("A2BC3DEF"), "生成成功后要把码显示出来");
 
     cleanup();
     render({ inviteResult: { success: false, message: "邀请码功能未启用" } });
+    switchAccountTab("管理");
     click(button("生成邀请码")!);
     await flush();
     assert.ok(pageText().includes("邀请码功能未启用"));
@@ -478,6 +490,11 @@ test("账号：非所有者看不到账号清单与沉睡治理", () => {
     });
     assert.equal(pageText().includes("账号与沉睡治理"), false, "账号清单只有所有者能看");
     assert.equal(button("重新启用"), undefined);
+    assert.equal(
+        document.querySelectorAll('[role="tab"]').length,
+        2,
+        "非所有者只有「账号信息 / 密码健康」两枚页签，没有 owner 专属的「管理」"
+    );
 });
 
 test("账号：所有者的清单里只给已停用的账号「重新启用」", () => {
@@ -494,6 +511,7 @@ test("账号：所有者的清单里只给已停用的账号「重新启用」",
             }),
         ],
     });
+    switchAccountTab("管理");
     assert.ok(pageText().includes("账号与沉睡治理"), "所有者应该看得到这一节");
     assert.ok(pageText().includes("bob"));
     assert.ok(pageText().includes("已停用"), "停用账号要标出状态与倒计时");
@@ -509,6 +527,7 @@ test("账号：所有者的清单里只给已停用的账号「重新启用」",
 test("账号：沉睡阈值只展示不在这儿改（编辑入口统一在设置 → 数据与维护）", () => {
     // 整块只在「所有者 + 有账号清单」时才渲染，所以这里必须带上 accounts
     render({ accounts: [makeAccount()] });
+    switchAccountTab("管理");
 
     // 阈值显示的是父组件（服务端）读回来的值
     const disableInput = inputByLabel("多久没登录就停用（天）");
@@ -543,6 +562,7 @@ test("账号：摘要与页签在同一个吸顶头里，滚动时不分离", ()
     const text = head!.textContent || "";
     assert.ok(text.includes("当前账号"), "吸顶头里要有账号摘要");
     assert.ok(text.includes("账号信息") && text.includes("密码健康"), "页签也要在吸顶头里");
+    assert.ok(text.includes("管理"), "站点所有者还要有「管理」页签（邀请码 / 沉睡治理）");
     assert.equal(
         getComputedStyle(head!).position,
         "sticky",

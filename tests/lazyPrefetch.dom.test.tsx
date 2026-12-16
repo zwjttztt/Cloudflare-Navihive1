@@ -110,10 +110,9 @@ const NEW_CENTER_KEYS: Array<[string, string]> = [
     ["auditPanel", "navigationCenter/panels/AuditPanel"],
     ["configPanel", "navigationCenter/panels/ConfigPanel"],
     ["aiPanel", "navigationCenter/panels/AiPanel"],
-    ["vaultPanel", "navigationCenter/panels/VaultPanel"],
+    ["hygienePanel", "navigationCenter/panels/HygienePanel"],
     ["accountPanel", "navigationCenter/panels/AccountPanel"],
     ["shortcutsPanel", "navigationCenter/panels/ShortcutsPanel"],
-    ["vaultDialog", "VaultDialog"],
 ];
 
 test("设置中心二级转发块：在懒块里用动态 import 预取，不许登记进首屏 dialogChunks", () => {

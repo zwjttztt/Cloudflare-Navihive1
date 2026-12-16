@@ -251,8 +251,20 @@ test("搜索直达页签：命中页签名/别名返回对应页签，未命中�
     const backup = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "backup")!;
     assert.equal(findTabBySearch(backup, "还原")?.index, 1, "「还原」→ 恢复页签");
 
-    const vault = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "vault")!;
-    assert.equal(findTabBySearch(vault, "主密码"), null, "没有页签的面板返回 null");
+    const ai = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "ai")!;
+    assert.equal(findTabBySearch(ai, "模型"), null, "没有页签的面板返回 null");
+    const account = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "account")!;
+    assert.equal(findTabBySearch(account, "邀请码")?.index, 2, "「邀请码」→ 账号的「管理」页签");
+    assert.equal(findTabBySearch(account, "沉睡")?.index, 2, "「沉睡」→ 账号的「管理」页签");
+    assert.equal(
+        NAV_CENTER_GROUPS.flatMap(g => g.items).some(i => i.id === ("vault" as string)),
+        false,
+        "密码保险库 2026-12-16 P2 已移出设置中心"
+    );
+    assert.ok(
+        NAV_CENTER_GROUPS.flatMap(g => g.items).some(i => i.id === "hygiene"),
+        "站点整理已作为中心内面板注册"
+    );
 });
 
 test("页签持久化键与面板 id 对齐：有页签的面板都有键", () => {
