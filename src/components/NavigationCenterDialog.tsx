@@ -143,6 +143,16 @@ export interface NavigationCenterDialogProps {
     onAccountActivate?: () => void;
 }
 
+/** 读「站点整理」上次停留的页签（sessionStorage，键登记在 model.ts 的 NAV_TAB_STORAGE_KEY） */
+function storedHygieneTab(): HygieneTab {
+    try {
+        const raw = sessionStorage.getItem(NAV_TAB_STORAGE_KEY.hygiene ?? "");
+        return raw === "1" ? "duplicates" : raw === "2" ? "suggestions" : "dead";
+    } catch {
+        return "dead";
+    }
+}
+
 export default function NavigationCenterDialog({
     open,
     onClose,
@@ -167,9 +177,6 @@ export default function NavigationCenterDialog({
         resolveNavActiveId(initialPanel ?? "stats", { isAuthenticated, isSiteOwner })
     );
     const [logoutConfirm, setLogoutConfirm] = useState(false);
-    // 站点整理面板的初始页签：「检测」页的「站点整理」按钮进来带 dead；
-    // 从左栏直接点则沿用上一次的（初值 dead）。
-    const [hygieneTab, setHygieneTab] = useState<HygieneTab>("dead");
 
     // 中心一挂载就把九个目标弹窗的块并行取掉（照原 MoreMenu 的做法）：
     // 用户读左栏那几秒足够下完，点哪个都不用再现场等一个 RTT。
@@ -316,23 +323,12 @@ export default function NavigationCenterDialog({
         if (active === "audit") return <AuditPanel {...audit} />;
         // 全站设置两段（B1）：同一份 props（同一份草稿），业务体内部按 section 分叉
         if (active === "config-appearance") return <ConfigAppearancePanel {...config} />;
-        if (active === "config-data")
-            return (
-                <ConfigDataPanel
-                    {...config}
-                    // 2026-12-16 P2：「站点整理」不再弹第二层弹窗 → 切到中心内「站点整理」面板
-                    onOpenHygiene={(tab: HygieneTab) => {
-                        setHygieneTab(tab);
-                        setActiveId("hygiene");
-                    }}
-                    recycle={recycle}
-                />
-            );
+        if (active === "config-data") return <ConfigDataPanel {...config} recycle={recycle} />;
         if (active === "hygiene")
             return (
                 <HygienePanel
                     {...hygiene}
-                    initialTab={hygieneTab}
+                    initialTab={storedHygieneTab()}
                     // 点「打开」：先关中心再打开站点（中心不负责站点跳转）
                     onOpenSite={site => {
                         onClose();

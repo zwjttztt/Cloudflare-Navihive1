@@ -11,11 +11,9 @@
 // API，只负责渲染和回调；保存按钮放在内容末尾，取消 / 完成由中心统一提供。
 import type { ChangeEvent } from "react";
 import type { ClientErrorAlertSummary } from "../utils/clientErrorAlert";
-import type { CronError } from "../utils/cronErrorNotice";
 import type { NavigationClient } from "../API/client";
 import type { MockNavigationClient } from "../API/mock";
-import { Box, Button, DialogContent, Typography } from "@mui/material";
-import { dialogContentSx } from "./dialogShell";
+import { Box, Button } from "@mui/material";
 import { usePersistedTab } from "../hooks/usePersistedTab";
 import ConfigAppearanceFields from "./configPanel/ConfigAppearanceFields";
 import ConfigDataFields from "./configPanel/ConfigDataFields";
@@ -51,8 +49,6 @@ interface SettingsDialogProps {
     /** 宽屏右侧辅助栏开关（本机偏好） */
     auxRailEnabled?: boolean;
     onAuxRailEnabledChange?: (enabled: boolean) => void;
-    /** 打开站点整理台（失效 / 重复 / 建议）；不传就不显示入口 */
-    onOpenHygiene?: (tab: "dead" | "duplicates" | "suggestions") => void;
     /** 正在保存：按钮禁用 + 文案变化，避免连点重复提交 */
     saving?: boolean;
     /** 拼音搜索（本机偏好，打开即生效，不需要点保存） */
@@ -68,16 +64,6 @@ interface SettingsDialogProps {
      */
     syncPrefs: boolean;
     onSyncPrefsChange: (enabled: boolean) => void;
-    /**
-     * 立刻跑一遍失效链接检测。
-     *
-     * 原先是「设置」里的一个菜单项，但它要跟上面那个「失效检测结果」开关一起看才说得通
-     * （开关管的是结果要不要同步，这个按钮管的是结果从哪来），所以挪到同一节里。
-     * 不传就不显示这一行。
-     *
-     * 参数 force = 忽略「7 天内检测过」的新鲜窗口，全部重探（假失效纠偏用）。
-     */
-    onRunLinkCheck?: (force?: boolean) => Promise<void> | void;
     /**
      * 前端错误提醒摘要（owner 才有值）。
      * 最近 24 小时里同一指纹反复出现时，在「维护」节挂一行警告 —— 这条通道是为
@@ -117,14 +103,11 @@ export interface ConfigPanelProps extends SettingsDialogProps {
         recycle?: React.ReactNode;
         retention?: React.ReactNode;
     };
-    /** 死链巡检 cron 失败留痕（navCenterDialogProps 挑出来传；显示在「检测」页） */
-    linkSweepError?: CronError | null;
 }
 
 export function ConfigPanel({
     onSave,
     dataSections,
-    linkSweepError,
     tempConfigs,
     setTempConfigs,
     onConfigInputChange,
@@ -144,7 +127,6 @@ export function ConfigPanel({
     onIconPrivacyChange,
     auxRailEnabled = true,
     onAuxRailEnabledChange,
-    onOpenHygiene,
     liteMode,
     onLiteModeChange,
     saving = false,
@@ -154,7 +136,6 @@ export function ConfigPanel({
     onSyncHealthChange,
     syncPrefs,
     onSyncPrefsChange,
-    onRunLinkCheck,
     clientErrorAlert,
     isSiteOwner = true,
     section,
@@ -171,14 +152,17 @@ export function ConfigPanel({
     // DialogContent 作为独立 MUI 组件，不依赖 Dialog 父级也能正常渲染。
     const content = (
         <>
-                <DialogContent
+                {/* 2026-12-16 修复：这里原来用 MUI DialogContent —— 它自带
+                    `overflow-y:auto`，在中心里就成了一个「高度随内容长、永不滚动」的
+                    内层滚动容器，把 WorkspaceStickyTop 的 sticky 参照夺走，导致
+                    「外观与搜索 / 数据与维护」的吸顶页签跟着内容一起滚走。
+                    独立弹窗早已退场，换成普通 Box，让滚动交还给中心的
+                    [data-workspace-panel-body]，吸顶页签才真正钉得住。 */}
+                <Box
                     sx={{
-                        ...dialogContentSx,
                         px: 3,
                         pt: 1,
                         pb: 2,
-                        flex: 1,
-                        minHeight: 0,
                         // 说明文字统一收紧：默认 helperText 的行高和上间距太占地方
                         // （断词那两行从外壳继承，长 URL / 长 token 不会撑破框）
                         "& .MuiFormHelperText-root": {
@@ -231,44 +215,29 @@ export function ConfigPanel({
                     onSyncHealthChange={onSyncHealthChange}
                     syncPrefs={syncPrefs}
                     onSyncPrefsChange={onSyncPrefsChange}
-                    onRunLinkCheck={onRunLinkCheck}
-                    onOpenHygiene={onOpenHygiene}
                     clientErrorAlert={clientErrorAlert}
                     dataSections={dataSections}
-                    linkSweepError={linkSweepError}
                 />
             )}
-                </DialogContent>
+                </Box>
 
                 {/* 内容末尾放一个右对齐的保存按钮 —— 取消 / 完成由中心统一提供，
                     这里不再渲染独立 DialogActions。
-                    2026-12-16 P1：保存条常驻（不随页签显隐）——切页签时底部高度不跳。
-                    数据与维护的「检测 / 离线同步」两页全是即时生效，没有草稿可存：
-                    按钮保留位置但禁用，并在左侧说明原因，不再整条消失。 */}
-                <Box
-                    sx={{
-                        display: "flex",
-                        justifyContent: "flex-end",
-                        alignItems: "center",
-                        gap: 1,
-                        pt: 2,
-                        minHeight: 40,
-                    }}
-                >
-                    {section === "data" && dataTab !== 0 ? (
-                        <Typography variant='caption' sx={{ color: "text.secondary", mr: "auto" }}>
-                            本页设置即时生效，无需保存
-                        </Typography>
-                    ) : null}
-                    <Button
-                        onClick={onSave}
-                        variant='contained'
-                        color='primary'
-                        disabled={saving || (section === "data" && dataTab !== 0)}
-                    >
-                        {saving ? "保存中…" : "保存设置"}
-                    </Button>
-                </Box>
+                    2026-12-16（用户定）：数据与维护的「升级 / 离线同步」两页全是即时生效、
+                    没有草稿可存 —— 不显示保存按钮（也不写「本页设置即时生效，无需保存」
+                    之类的提示语）；只有「清理」页签有草稿字段才出现。 */}
+                {(section !== "data" || dataTab === 0) && (
+                    <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, pt: 2 }}>
+                        <Button
+                            onClick={onSave}
+                            variant='contained'
+                            color='primary'
+                            disabled={saving}
+                        >
+                            {saving ? "保存中…" : "保存设置"}
+                        </Button>
+                    </Box>
+                )}
         </>
     );
 

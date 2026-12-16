@@ -123,6 +123,8 @@ function makeProps(
                 onTagSite: () => {},
                 onForgetSites: () => {},
                 onNotify: () => {},
+                onRunLinkCheck: () => {},
+                linkSweepError: null,
             },
             ai: { api: {} as never, ai: {} as never },
             account: {
@@ -251,38 +253,6 @@ test("站点整理（2026-12-16 P2）：左栏进入时是中心内面板，不�
         1,
         "中心本身是唯一一层 dialog，整理台不再弹嵌套弹窗"
     );
-});
-
-test("数据与维护 → 检测 →「站点整理」：切到中心内站点整理面板", async t => {
-    t.after(cleanup);
-    const { props } = makeProps({ initialPanel: "config-data" });
-    await mount(props);
-    for (let i = 0; i < 5; i++) {
-        await act(async () => {
-            await new Promise(r => setTimeout(r, 0));
-        });
-    }
-    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el =>
-        (el.textContent || "").includes("检测")
-    );
-    assert.ok(tab, "应有检测页签");
-    await click(tab!);
-    const btn = [...document.querySelectorAll<HTMLElement>("button")].find(b =>
-        (b.textContent || "").includes("站点整理")
-    );
-    assert.ok(btn, "检测页应有「站点整理」按钮");
-    await click(btn!);
-    for (let i = 0; i < 5; i++) {
-        await act(async () => {
-            await new Promise(r => setTimeout(r, 0));
-        });
-    }
-    const title = document.querySelector<HTMLElement>("[data-workspace-panel-title]");
-    assert.equal(title?.textContent?.trim(), "站点整理", "应切到中心内的站点整理面板");
-    const current = document.querySelector<HTMLElement>(
-        "[data-workspace-nav][aria-current='true']"
-    );
-    assert.equal(current?.dataset.workspaceNav, "hygiene", "左栏选中态跟着切到站点整理");
 });
 
 test("审计日志：非站点所有者时整个入口不出现（后端也会 403，别让人白点一次）", async t => {
@@ -503,7 +473,7 @@ test("左栏搜索命中页签别名：打开面板直接落到目标页签", as
     );
 });
 
-test("数据与维护段：清理/检测/离线同步三页签，回收站 + 保留在清理页", async t => {
+test("数据与维护段：清理/升级/离线同步三页签，回收站 + 保留在清理页", async t => {
     t.after(cleanup);
     // 2026-12-13 方案A（用户定）：全部内容归入三页签，页签外不再挂常显块；
     // 回收站与保留策略同屏（保留天数管的就是清理节奏），共用底部保存。
@@ -516,11 +486,11 @@ test("数据与维护段：清理/检测/离线同步三页签，回收站 + 保
     }
     const text = document.body.textContent || "";
     assert.ok(text.includes("离线增强"), "「离线同步」页签应含离线增强开关");
-    assert.ok(text.includes("检查更新"), "「检测」页签应含版本升级");
+    assert.ok(text.includes("检查更新"), "「升级」页签应含版本升级");
     assert.ok(text.includes("回收站"), "回收站应在本段（清理页签）");
     const dataTabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
     assert.ok(dataTabs.some(el => (el.textContent || "").includes("清理")), "应有清理页签");
-    assert.ok(dataTabs.some(el => (el.textContent || "").includes("检测")), "应有检测页签");
+    assert.ok(dataTabs.some(el => (el.textContent || "").includes("升级")), "应有升级页签（2026-12-16 检测改名升级）");
     assert.ok(dataTabs.some(el => (el.textContent || "").includes("离线同步")), "应有离线同步页签");
     assert.ok(text.includes("保存后生效"), "数据保留节要有「保存后生效」徽标（与即时生效对称）");
     assert.ok(document.getElementById("retention-days"), "保留天数仍在 DOM，和保存按钮同屏");

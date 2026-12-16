@@ -6,6 +6,7 @@
 // 删除复用 doSitesDelete（进回收站），合并只合并标签/星标，副卡进回收站。
 import { useMemo, useState } from "react";
 import {
+    Alert,
     Box,
     Button,
     Chip,
@@ -16,13 +17,18 @@ import {
     Tabs,
     Typography,
 } from "@mui/material";
+import LinkOffIcon from "@mui/icons-material/LinkOff";
 import type { Site } from "../API/types";
 import type { GroupWithSites } from "../types";
 import { markLink, markLinkAlive, normalizeKey, probeLink } from "../utils/linkHealth";
 import { urlKey } from "../utils/duplicate";
 import DialogCloseButton from "./DialogCloseButton";
 import { dialogContentSx, dialogPaperSx, dialogTitleSx } from "./dialogShell";
+import ConfirmDialogGate from "./ConfirmDialogGate";
 import WorkspaceStickyTop, { workspaceTabsSx } from "./settingsWorkspace/WorkspaceStickyTop";
+import { usePersistedTab } from "../hooks/usePersistedTab";
+import { fmtDateTime } from "../utils/format";
+import type { CronError } from "../utils/cronErrorNotice";
 
 export type HygieneTab = "dead" | "duplicates" | "suggestions";
 
@@ -108,6 +114,10 @@ export interface SiteHygienePanelProps {
     onTagSite: (id: number, tags: string[]) => void;
     onForgetSites: (ids: number[]) => void;
     onNotify: (text: string, level?: "success" | "error" | "info", ms?: number) => void;
+    /** 立刻跑一遍失效链接检测（2026-12-16 自「数据与维护 → 检测」迁来）；force 忽略 7 天新鲜窗口 */
+    onRunLinkCheck?: (force?: boolean) => Promise<void> | void;
+    /** 死链巡检定时任务失败留痕 */
+    linkSweepError?: CronError | null;
 }
 
 interface SiteHygieneDialogProps extends SiteHygienePanelProps {
@@ -134,9 +144,55 @@ export function SiteHygienePanel({
     onTagSite,
     onForgetSites,
     onNotify,
+    onRunLinkCheck,
+    linkSweepError,
 }: SiteHygienePanelProps) {
-    const [tab, setTab] = useState<HygieneTab>(initialTab);
+    // 页签记忆（2026-12-16）：与其它中心面板同一套 sessionStorage 键
+    // （键名登记在 model.ts 的 NAV_TAB_STORAGE_KEY.hygiene）。
+    const TAB_OF_INDEX: HygieneTab[] = ["dead", "duplicates", "suggestions"];
+    const [tabIndex, setTabIndex] = usePersistedTab(
+        "navihive:tab:hygiene",
+        Math.max(0, TAB_OF_INDEX.indexOf(initialTab))
+    );
+    const tab: HygieneTab = TAB_OF_INDEX[tabIndex] ?? "dead";
+    const selectTab = (next: HygieneTab) => {
+        setTabIndex(TAB_OF_INDEX.indexOf(next));
+        setPendingMerge(null);
+    };
     const [pendingMerge, setPendingMerge] = useState<string | null>(null);
+
+    // 失效链接检测运行态（自「数据与维护 → 检测」迁来）：按钮立刻变「检测中…」并禁用，
+    // 防连点；「全部重新检测」是不可逆的整站请求，先确认再跑。
+    const [linkChecking, setLinkChecking] = useState(false);
+    const [askForceCheck, setAskForceCheck] = useState(false);
+    const [lastCheckAt, setLastCheckAt] = useState(() => {
+        try {
+            return localStorage.getItem("navihive:lastLinkCheckAt") || "";
+        } catch {
+            return "";
+        }
+    });
+    const runLinkCheckNow = async (force: boolean) => {
+        if (!onRunLinkCheck || linkChecking) return;
+        setLinkChecking(true);
+        try {
+            await onRunLinkCheck(force);
+            const stamp = new Date().toLocaleString("zh-CN", {
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+            });
+            setLastCheckAt(stamp);
+            try {
+                localStorage.setItem("navihive:lastLinkCheckAt", stamp);
+            } catch {
+                /* 隐私模式：只在本次会话显示 */
+            }
+        } finally {
+            setLinkChecking(false);
+        }
+    };
 
     const all = useMemo(() => flatten(groups), [groups]);
     const dead = useMemo(
@@ -190,10 +246,7 @@ export function SiteHygienePanel({
             <WorkspaceStickyTop className='hygiene-sticky-tabs' sx={{ px: 0 }}>
                 <Tabs
                     value={tab}
-                    onChange={(_, next: HygieneTab) => {
-                        setTab(next);
-                        setPendingMerge(null);
-                    }}
+                    onChange={(_, next: HygieneTab) => selectTab(next)}
                     variant='fullWidth'
                     aria-label='站点整理分区'
                     sx={workspaceTabsSx}
@@ -207,6 +260,73 @@ export function SiteHygienePanel({
 
                 {tab === "dead" && (
                     <>
+                        {/* 2026-12-16：失效链接检测从「数据与维护 → 检测」迁到本页签 ——
+                            扫描动作与失效清单同屏，点完就能在下面看到结果。 */}
+                        {onRunLinkCheck ? (
+                            <Box sx={{ mb: 1.5 }}>
+                                <Box
+                                    sx={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: 1,
+                                        flexWrap: "wrap",
+                                    }}
+                                >
+                                    <Button
+                                        size='small'
+                                        variant='outlined'
+                                        startIcon={<LinkOffIcon fontSize='small' />}
+                                        disabled={linkChecking}
+                                        onClick={() => void runLinkCheckNow(false)}
+                                    >
+                                        {linkChecking ? "检测中…" : "检测失效链接"}
+                                    </Button>
+                                    <Button
+                                        size='small'
+                                        variant='text'
+                                        disabled={linkChecking}
+                                        onClick={() => setAskForceCheck(true)}
+                                    >
+                                        全部重新检测
+                                    </Button>
+                                    {lastCheckAt ? (
+                                        <Typography variant='caption' color='text.secondary'>
+                                            上次检测：{lastCheckAt}
+                                        </Typography>
+                                    ) : null}
+                                </Box>
+                                <Typography
+                                    variant='caption'
+                                    sx={{ color: "text.secondary", display: "block", mt: 0.5 }}
+                                >
+                                    逐个访问已收录的链接，访问不通的会标在卡片上；完成后会提示结果。
+                                </Typography>
+                                {/* 读屏播报：按钮变文案不一定被念到 */}
+                                <Box
+                                    component='span'
+                                    role='status'
+                                    aria-live='polite'
+                                    sx={{
+                                        position: "absolute",
+                                        width: 1,
+                                        height: 1,
+                                        overflow: "hidden",
+                                        clip: "rect(0 0 0 0)",
+                                    }}
+                                >
+                                    {linkChecking ? "正在检测链接，请稍候" : ""}
+                                </Box>
+                                {linkSweepError ? (
+                                    <Alert severity='warning' sx={{ mt: 1 }}>
+                                        死链巡检未成功
+                                        {linkSweepError.at
+                                            ? `（${fmtDateTime(linkSweepError.at)}）`
+                                            : ""}
+                                        ：{linkSweepError.message}
+                                    </Alert>
+                                ) : null}
+                            </Box>
+                        ) : null}
                         <Typography variant='caption' color='text.secondary' sx={{ display: "block", mb: 1 }}>
                             只有明确 404/410 一类才会出现在这里；403/429/网络未知不会判失效。
                         </Typography>
@@ -339,6 +459,19 @@ export function SiteHygienePanel({
                     </>
                 )}
             </Box>
+            <ConfirmDialogGate
+                open={askForceCheck}
+                title='全部重新检测？'
+                description='会重新探测所有链接，包括最近 7 天已经查过的。站点多时可能需要几分钟，期间可以继续用其他页面。'
+                impact={{ object: "全部链接", undoable: true }}
+                confirmText='开始重测'
+                busyText='检测中…'
+                onConfirm={async () => {
+                    setAskForceCheck(false);
+                    await runLinkCheckNow(true);
+                }}
+                onClose={() => setAskForceCheck(false)}
+            />
         </Box>
     );
 }

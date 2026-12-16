@@ -33,7 +33,6 @@ type Calls = {
     offlineFull: boolean[];
     iconPrivacy: boolean[];
     saves: number;
-    linkChecks: number;
 };
 
 function baseConfigs(over: Record<string, string> = {}): Record<string, string> {
@@ -55,10 +54,7 @@ function baseConfigs(over: Record<string, string> = {}): Record<string, string> 
 
 type Opts = {
     isSiteOwner?: boolean;
-    /** 死链巡检 cron 失败留痕（应显示在「检测」页签） */
-    linkSweepError?: { task: string; message: string; at?: string } | null;
     saving?: boolean;
-    onRunLinkCheck?: (force?: boolean) => void;
     glassEffects?: boolean;
     radius?: RadiusStyle;
     fontScale?: FontScale;
@@ -83,7 +79,6 @@ function emptyCalls(): Calls {
         offlineFull: [],
         iconPrivacy: [],
         saves: 0,
-        linkChecks: 0,
     };
 }
 
@@ -150,9 +145,7 @@ function Harness(o: Opts) {
             onSyncHealthChange={setSyncHealth}
             syncPrefs={syncPrefs}
             onSyncPrefsChange={setSyncPrefs}
-            onRunLinkCheck={o.onRunLinkCheck ? (force?: boolean) => { calls.linkChecks += 1; o.onRunLinkCheck?.(force); } : undefined}
             isSiteOwner={o.isSiteOwner ?? true}
-            linkSweepError={o.linkSweepError ?? null}
         />
     );
 }
@@ -347,18 +340,11 @@ test("设置：保存中按钮禁用且文案变「保存中…」，防连点�
     assert.equal(btn.disabled, true, "保存中必须禁用，否则能连点出多次提交");
 });
 
-test("设置：数据段——不传 onRunLinkCheck 就不显示失效检测按钮", () => {
-    // 失效检测在「数据与维护」段的「维护」区。独立弹窗已退场，不再有「取消」按钮
-    //（关闭由中心统一提供），所以这条只盯这个按钮的显隐。
+test("设置：数据段不再有失效链接检测（已迁「站点整理」），版本与升级仍在", () => {
     render({ section: "data" });
-    assert.equal(button("检测失效链接"), undefined, "没传回调时不该出现这个按钮");
-
-    cleanup();
-    render({ section: "data", onRunLinkCheck: () => {} });
-    const check = button("检测失效链接")!;
-    assert.ok(check, "传了回调就该显示");
-    click(check);
-    assert.equal(calls.linkChecks, 1);
+    assert.equal(button("检测失效链接"), undefined, "失效检测已迁到站点整理面板");
+    assert.equal(button("全部重新检测"), undefined, "重测按钮也随检测迁走");
+    assert.ok((document.body.textContent || "").includes("版本与升级"), "升级页保留版本与升级");
 });
 
 test("设置：圆角 / 字号切换回调对应档位；再点已选中的档位不会回传 null", () => {
@@ -374,15 +360,17 @@ test("设置：圆角 / 字号切换回调对应档位；再点已选中的档�
     assert.deepEqual(calls.radius, ["sharp"], "点已选中的档位不该再回调一次");
 });
 
-test("数据与维护：清理/检测/离线同步三页签，全部内容归入页签", () => {
-    render({ section: "data", onRunLinkCheck: () => {} });
+test("数据与维护：清理/升级/离线同步三页签，全部内容归入页签", () => {
+    render({ section: "data" });
     const tabs = [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
-    assert.equal(tabs.length, 3, "应有清理 / 检测 / 离线同步三页签");
+    assert.equal(tabs.length, 3, "应有清理 / 升级 / 离线同步三页签");
     assert.ok(tabs.some(t => t.textContent?.includes("清理")));
-    assert.ok(tabs.some(t => t.textContent?.includes("检测")));
+    assert.ok(tabs.some(t => t.textContent?.includes("升级")));
     assert.ok(tabs.some(t => t.textContent?.includes("离线同步")));
-    // 检测动作与离线开关都还挂在 DOM（隐藏而非卸载），页签外不再有常显块
-    assert.ok(button("检测失效链接"), "检测动作在「检测」页签内");
+    assert.ok(
+        (document.body.textContent || "").includes("版本与升级"),
+        "版本与升级在「升级」页签内"
+    );
     assert.ok(button("保存设置"), "保存按钮仍在 —— 共用同一份草稿");
     assert.ok(
         document.querySelector('input[aria-label="离线增强"]'),
@@ -461,43 +449,11 @@ test("摊平模式（B1+A+B）：section=appearance 含说明、表单与自定�
     assert.ok(inputById("site-custom-css"), "自定义 CSS 在第三页签");
 });
 
-test("数据与维护：即时生效标记齐全，全部重测必须先确认", async () => {
-    cleanup();
-    const calls = { linkChecks: 0, force: 0 };
-    render({
-        section: "data",
-        onRunLinkCheck: (force?: boolean) => {
-            calls.linkChecks += 1;
-            if (force) calls.force += 1;
-        },
-    });
-    const text = () => document.body.textContent || "";
-    assert.equal(
-        (text().match(/即时生效/g) || []).length >= 3,
-        true,
-        "离线/同步开关都要有即时生效标记"
-    );
-
-    const forceBtn = [...document.querySelectorAll<HTMLElement>("button")].find(b =>
-        (b.textContent || "").includes("全部重新检测")
-    );
-    assert.ok(forceBtn, "缺少全部重新检测按钮");
-    await act(async () => {
-        forceBtn!.click();
-        await new Promise(r => setTimeout(r, 40));
-    });
-    assert.ok(text().includes("全部重新检测？"), "打开确认弹窗");
-    assert.equal(calls.linkChecks, 0, "确认前不许直接跑");
-
-    const confirm = [...document.querySelectorAll<HTMLElement>("button")].find(b =>
-        (b.textContent || "").includes("开始重测")
-    );
-    assert.ok(confirm, "确认按钮缺失");
-    await act(async () => {
-        confirm!.click();
-        await new Promise(r => setTimeout(r, 80));
-    });
-    assert.equal(calls.force, 1, "确认后应以 force 跑一次");
+test("数据与维护：节标题带即时生效徽标", () => {
+    render({ section: "data" });
+    const text = document.body.textContent || "";
+    // 升级（版本与升级）+ 离线与缓存 + 数据同步：三个节标题的「即时生效」徽标
+    assert.ok((text.match(/即时生效/g) || []).length >= 3, "各即时生效节应有徽标");
 });
 
 test("外观段：页签在独立吸顶头里，不随内容滚动", () => {
@@ -506,11 +462,18 @@ test("外观段：页签在独立吸顶头里，不随内容滚动", () => {
     assert.ok(head, "缺少 config-sticky-tabs");
     assert.equal(getComputedStyle(head!).position, "sticky");
     assert.equal(head!.querySelectorAll('[role="tab"]').length, 3);
+    // 2026-12-16：吸顶页签不能被自带 overflow:auto 的 MUI DialogContent 包住
+    // （那个内层滚动容器不真滚，会把 sticky 的参照抢走 → 页签随内容滚走）
+    assert.equal(
+        document.querySelector(".MuiDialogContent-root"),
+        null,
+        "设置面板内不应再出现 MuiDialogContent-root 这一层滚动容器"
+    );
 });
 
-test("数据与维护跨页签交互：检测动作在「检测」页可用，保存条常驻只在「清理」页可用", async () => {
+test("数据与维护跨页签交互：非清理页不显示保存按钮（也不写无需保存的提示语）", async () => {
     cleanup();
-    render({ section: "data", onRunLinkCheck: () => {} });
+    render({ section: "data" });
     const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
     const pick = async (label: string) => {
         const t = tabs().find(el => (el.textContent || "").includes(label));
@@ -520,18 +483,17 @@ test("数据与维护跨页签交互：检测动作在「检测」页可用，�
             await new Promise(r => setTimeout(r, 30));
         });
     };
-    // 「检测」页（2026-12-16 P1）：保存条保留位置但禁用（不跳动），左侧说明本页即时生效
-    await pick("检测");
-    const saveOnDetect = button("保存设置") as HTMLButtonElement | undefined;
-    assert.ok(saveOnDetect, "检测页保存按钮位置保留（切页签底部不跳）");
-    assert.equal(saveOnDetect!.disabled, true, "检测页没有草稿，保存按钮应为禁用态");
-    assert.ok((document.body.textContent || "").includes("本页设置即时生效，无需保存"), "要说明为什么保存按钮不可点");
-    await act(async () => {
-        button("检测失效链接")!.click();
-        await new Promise(r => setTimeout(r, 30));
-    });
-    assert.equal(calls.linkChecks, 1, "切页签后检测动作仍可用");
-    // 「清理」页：草稿字段（回收站/保留）在这里，保存按钮恢复可用
+    // 「升级」与「离线同步」两页全是即时生效：保存按钮不显示，也不出现「本页设置即时生效」文案
+    await pick("升级");
+    assert.equal(button("保存设置"), undefined, "升级页不显示保存按钮");
+    assert.equal(
+        (document.body.textContent || "").includes("本页设置即时生效"),
+        false,
+        "不写「本页设置即时生效，无需保存」这类提示语"
+    );
+    await pick("离线同步");
+    assert.equal(button("保存设置"), undefined, "离线同步页不显示保存按钮");
+    // 「清理」页：草稿字段（回收站/保留）在这里，保存按钮要出现且可用
     await pick("清理");
     const saveOnClean = button("保存设置") as HTMLButtonElement | undefined;
     assert.ok(saveOnClean, "清理页有草稿字段，保存按钮要在");
@@ -539,54 +501,17 @@ test("数据与维护跨页签交互：检测动作在「检测」页可用，�
 });
 
 test("数据与维护：页签在统一吸顶头里，切换不报错", () => {
-    render({ section: "data", onRunLinkCheck: () => {} });
+    render({ section: "data" });
     const head = document.querySelector<HTMLElement>(".config-sticky-tabs");
     assert.ok(head, "缺少统一吸顶头");
     assert.equal(head!.querySelectorAll('[role="tab"]').length, 3);
     const tabs = [...head!.querySelectorAll<HTMLElement>('[role="tab"]')];
     click(tabs.find(t => t.textContent?.includes("清理"))!);
-    click(tabs.find(t => t.textContent?.includes("检测"))!);
+    click(tabs.find(t => t.textContent?.includes("升级"))!);
     click(tabs.find(t => t.textContent?.includes("离线同步"))!);
-    // 本用例直接挂业务体，recycle/retention 节点为空；能切过去且检测节仍在即可
-    assert.ok(document.getElementById("cfg-maintenance"), "检测节仍在 DOM（隐藏而非卸载）");
-});
-
-test("死链巡检失败提示只在「检测」页：清理页隐藏，切到检测页才可见", async () => {
-    cleanup();
-    render({
-        section: "data",
-        onRunLinkCheck: () => {},
-        linkSweepError: {
-            task: "linkSweep",
-            message: "巡检超时",
-            at: "2026-12-15T02:00:00.000Z",
-        },
-    });
-    // 数据与维护用 display:none 切页签（内容都在 DOM 里）：按计算样式判可见性
-    const sweepAlert = () =>
-        [...document.querySelectorAll(".MuiAlert-root")].find(el =>
-            (el.textContent || "").includes("死链巡检未成功")
-        );
-    const isHidden = (el: Element) => {
-        let cur: Element | null = el;
-        while (cur && cur !== document.body) {
-            if (getComputedStyle(cur).display === "none") return true;
-            cur = cur.parentElement;
-        }
-        return false;
-    };
-    const alertEl = sweepAlert();
-    assert.ok(alertEl, "组件应渲染死链巡检失败 Alert（数据保留在 DOM 里）");
-    assert.equal(isHidden(alertEl!), true, "清理页签不该显示死链巡检失败提示");
-    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el =>
-        (el.textContent || "").includes("检测")
+    // 本用例直接挂业务体，recycle/retention 节点为空；能切过去且版本与升级仍在即可
+    assert.ok(
+        (document.body.textContent || "").includes("版本与升级"),
+        "升级页内容仍在 DOM（隐藏而非卸载）"
     );
-    assert.ok(tab, "缺少检测页签");
-    await act(async () => {
-        tab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-        await new Promise(r => setTimeout(r, 30));
-    });
-    assert.equal(isHidden(sweepAlert()!), false, "切到检测页后应显示死链巡检失败");
-    const text = document.body.textContent || "";
-    assert.ok(text.includes("巡检超时"), "失败原因要原样显示");
 });

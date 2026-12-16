@@ -245,8 +245,15 @@ test("搜索直达页签：命中页签名/别名返回对应页签，未命中�
 
     const data = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "config-data")!;
     assert.equal(findTabBySearch(data, "保留")?.index, 0, "「保留」→ 清理页签");
-    assert.equal(findTabBySearch(data, "重测")?.index, 1, "「重测」→ 检测页签");
+    assert.equal(findTabBySearch(data, "版本")?.index, 1, "「版本」→ 升级页签");
     assert.equal(findTabBySearch(data, "星标")?.index, 2, "「星标」→ 离线同步页签");
+    assert.equal(findTabBySearch(data, "重测"), null, "重测/失效检测已迁到「站点整理」");
+
+    const hygiene = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "hygiene")!;
+    assert.equal(findTabBySearch(hygiene, "重测")?.index, 0, "「重测」→ 站点整理的失效链接页签");
+    assert.equal(findTabBySearch(hygiene, "检测")?.index, 0, "「检测」→ 站点整理的失效链接页签");
+    assert.equal(findTabBySearch(hygiene, "合并")?.index, 1, "「合并」→ 重复站点页签");
+    assert.equal(findTabBySearch(hygiene, "建议")?.index, 2, "「建议」→ 整理建议页签");
 
     const backup = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === "backup")!;
     assert.equal(findTabBySearch(backup, "还原")?.index, 1, "「还原」→ 恢复页签");
@@ -268,7 +275,7 @@ test("搜索直达页签：命中页签名/别名返回对应页签，未命中�
 });
 
 test("页签持久化键与面板 id 对齐：有页签的面板都有键", () => {
-    const panelIds = ["stats", "config-appearance", "config-data", "backup", "account"] as const;
+    const panelIds = ["stats", "config-appearance", "config-data", "hygiene", "backup", "account"] as const;
     for (const id of panelIds) {
         const item = NAV_CENTER_GROUPS.flatMap(g => g.items).find(i => i.id === id)!;
         assert.ok(item.tabs?.length, id + " 应有页签元数据");

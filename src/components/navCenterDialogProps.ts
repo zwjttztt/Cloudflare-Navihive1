@@ -363,9 +363,6 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             onSyncHealthChange: backup.handleToggleLinkHealthSync,
             syncPrefs: prefSync,
             onSyncPrefsChange: backup.handleTogglePrefSync,
-            onRunLinkCheck: (force?: boolean) => void runLinkCheck(force),
-            // 死链巡检（linkSweep）的 cron 失败留痕：显示在「检测」页，不混进备份弹窗
-            linkSweepError: pickCronError(configs, CRON_LAST_ERROR_KEY, ["linkSweep"]),
             isSiteOwner: !currentUser || currentUser.role === "owner",
             // 面板自己拉「前端错误提醒」（见 panels/ConfigPanel.tsx）——放在这里等于焊进首屏
             api: args.api,
@@ -389,6 +386,9 @@ export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./
             onTagSite: (id: number, next: string[]) => addTagsToMany([id], next),
             onForgetSites: forgetSites,
             onNotify: notify,
+            // 2026-12-16：失效链接检测与死链巡检失败提示随检测动作迁到「站点整理」
+            onRunLinkCheck: (force?: boolean) => runLinkCheck(force),
+            linkSweepError: pickCronError(configs, CRON_LAST_ERROR_KEY, ["linkSweep"]),
         },
         account: {
             open: true,

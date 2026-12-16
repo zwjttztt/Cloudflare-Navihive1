@@ -555,14 +555,15 @@ test("账号：沉睡阈值只展示不在这儿改（编辑入口统一在设�
     assert.equal(calls.policies.length, 0, "这一页不该再提交阈值");
 });
 
-test("账号：摘要与页签在同一个吸顶头里，滚动时不分离", () => {
+test("账号与安全顶部页签与其它面板同款：吸顶头只有 Tabs，账号摘要移入正文", () => {
     render({});
-    const head = document.querySelector<HTMLElement>(".account-sticky-head");
-    assert.ok(head, "缺少 account-sticky-head");
+    const head = document.querySelector<HTMLElement>(".account-sticky-tabs");
+    assert.ok(head, "缺少统一吸顶头 account-sticky-tabs");
     const text = head!.textContent || "";
-    assert.ok(text.includes("当前账号"), "吸顶头里要有账号摘要");
-    assert.ok(text.includes("账号信息") && text.includes("密码健康"), "页签也要在吸顶头里");
+    assert.ok(text.includes("账号信息") && text.includes("密码健康"), "页签在吸顶头里");
     assert.ok(text.includes("管理"), "站点所有者还要有「管理」页签（邀请码 / 沉睡治理）");
+    assert.equal(text.includes("当前账号"), false, "摘要不再塞进页签条（否则比其它面板高半截）");
+    assert.ok(pageText().includes("当前账号："), "账号摘要移到正文里仍然可见");
     assert.equal(
         getComputedStyle(head!).position,
         "sticky",

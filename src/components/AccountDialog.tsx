@@ -378,18 +378,18 @@ export function AccountPanel({
         </DialogContentText>
     );
 
-    // 内部内容只写一次：吸顶头（摘要 + 分页）+ 表单（DialogContent）。
+    // 内部内容只写一次：吸顶页签条 + 正文（摘要 + 表单）。
     const body = (
         <>
-            {/* 2026-12-13：私有吸顶头换成与其他四屏同一枚 WorkspaceStickyTop ——
-                sticky / 不透明底 / 下描边 / 40px 只维护一份。摘要行加回来时
-                用 alignItems: stretch 让两块子内容各占整行。 */}
-            <WorkspaceStickyTop className='account-sticky-head' sx={{ pt: 1, alignItems: "stretch" }}>
-                <Box sx={{ px: 1, pb: 0.5, width: "100%" }}>{accountSummary}</Box>
+            {/* 2026-12-16：吸顶头统一成与其它面板（外观/数据/备份/审计/整理台）同款的
+                纯页签条 —— WorkspaceStickyTop + 整宽 Tabs（40px、不裁高度、无额外摘要行）。
+                账号摘要挪到正文最上面，不再撑高页签条、也不再让这一屏的页签比别处高半截。 */}
+            <WorkspaceStickyTop className='account-sticky-tabs'>
                 <Tabs
                     value={effTab}
                     onChange={(_, value: number) => setTab(value)}
                     variant='fullWidth'
+                    aria-label='账号与安全分区'
                     sx={workspaceTabsSx}
                 >
                     <Tab label='账号信息' />
@@ -414,7 +414,7 @@ export function AccountPanel({
                     },
                 }}
             >
-
+                <Box sx={{ mb: 1.5 }}>{accountSummary}</Box>
 
                 {effTab === 0 ? (
                 // 小节之间用留白分隔（20px），不画线：一条线 + 一点留白会让

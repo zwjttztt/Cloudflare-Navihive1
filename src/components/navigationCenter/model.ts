@@ -113,12 +113,12 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
             {
                 id: "config-data",
                 label: "数据与维护",
-                description: "离线缓存、跨设备同步、失效链接检测与版本升级。",
-                // 缓存 / 同步 / 升级 / 离线 说明里已有；补「死链」（失效链接的俗称）等
-                keywords: ["死链", "更新", "存储"],
+                description: "回收站与数据保留、版本升级、离线缓存与跨设备同步。",
+                // 失效链接检测 2026-12-16 迁到「站点整理」，这里只留数据维护相关词
+                keywords: ["更新", "存储", "清理"],
                 tabs: [
                     { index: 0, label: "清理", keywords: ["回收站", "保留", "沉睡", "天数"] },
-                    { index: 1, label: "检测", keywords: ["失效", "死链", "重测", "版本", "升级"] },
+                    { index: 1, label: "升级", keywords: ["版本", "升级", "更新"] },
                     { index: 2, label: "离线同步", keywords: ["离线", "缓存", "同步", "星标", "白名单"] },
                 ],
                 icon: StorageIcon,
@@ -130,7 +130,13 @@ export const NAV_CENTER_GROUPS: NavCenterGroup[] = [
                 id: "hygiene",
                 label: "站点整理",
                 description: "失效链接、重复站点与整理建议，集中处理。",
-                keywords: ["死链", "重复", "整理建议", "清理"],
+                keywords: ["死链", "失效", "检测", "重测", "重复", "整理建议", "清理"],
+                // 2026-12-16：失效链接检测迁到这里（结果在失效页签），页签可搜直达
+                tabs: [
+                    { index: 0, label: "失效链接", keywords: ["死链", "失效", "检测", "重测", "404"] },
+                    { index: 1, label: "重复站点", keywords: ["重复", "合并"] },
+                    { index: 2, label: "整理建议", keywords: ["建议", "缺描述", "缺图标"] },
+                ],
                 icon: AutoFixHighIcon,
                 audience: "always",
             },
@@ -268,6 +274,7 @@ export const NAV_TAB_STORAGE_KEY: Partial<Record<NavCenterPanelId, string>> = {
     stats: "navihive:tab:stats",
     "config-appearance": "navihive:tab:config-appearance",
     "config-data": "navihive:tab:config-data",
+    hygiene: "navihive:tab:hygiene",
     backup: "navihive:tab:backup",
     account: "navihive:tab:account",
 };

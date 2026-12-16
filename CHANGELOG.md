@@ -12,6 +12,26 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-16 · v44.6.0（设置中心体验修复：吸顶页签 / 失效检测归位 / 账号页签统一）
+
+- `修复` 外观与搜索（及数据与维护）顶部页签不吸顶：`ConfigPanelBody` 在中心里仍用 MUI
+  `DialogContent`（自带 `overflow-y:auto`），成了「高度随内容长、永不滚动」的内层滚动容器，
+  把 `WorkspaceStickyTop` 的 sticky 参照夺走。换成普通 Box，滚动交还中心
+  `[data-workspace-panel-body]`，吸顶页签真正钉住。
+- `重构` 检查失效链接从「数据与维护 → 检测」迁到「站点整理 → 失效链接」：检测按钮
+  （检测失效链接 / 全部重新检测 + 确认弹窗）、上次检测时间、死链巡检失败提示都在失效页签内，
+  扫描动作与失效清单同屏；数据与维护的「检测」页签只剩版本升级，改名「升级」；
+  前端错误提醒留在升级页；整理台页签写入 sessionStorage（navihive:tab:hygiene）并支持
+  搜索直达（失效/重测/合并/建议）。
+- `优化` 数据与维护切到「升级 / 离线同步」时不再显示保存按钮，也删掉「本页设置即时生效，
+  无需保存」提示语（按用户要求；只有「清理」页签有草稿才出保存按钮）。
+- `优化` 账号与安全顶部页签与其他面板统一：吸顶头只保留同款整宽 Tabs
+  （`account-sticky-tabs` + `aria-label="账号与安全分区"`），账号摘要移到正文顶部，
+  页签条不再被摘要撑高。
+- 新增 `tests/hygienePanel.dom.test.tsx`（4 例：扫描入口/重测确认/巡检失败提示/页签记忆）；
+  测试同步更新；全量 4520 pass + 1 skip；typecheck / lint / strict-idx / build / budget / smoke /
+  a11y / contrast 全绿。
+
 ## 2026-12-16 · v44.5.0（设置中心 P2 结构整理）
 
 - `重构` 密码保险库移出设置中心：注册表删「密码保险库」项、中心移除 vault 面板与预取（删除
