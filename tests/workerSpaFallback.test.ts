@@ -78,7 +78,7 @@ test("带扩展名的未命中静态路径转发 ASSETS、由资产层回 404（
     let called = false;
     const env = envWithAssets(async () => {
         called = true;
-        // 模拟资产层按 _headers 的 /assets/* 给 404 套上的 immutable 长缓存
+        // 模拟资产层按 _headers 的 /assets 规则给 404 套上的 immutable 长缓存
         return immutableResponse("not found", {
             status: 404,
             headers: {
@@ -95,6 +95,40 @@ test("带扩展名的未命中静态路径转发 ASSETS、由资产层回 404（
     assert.equal(res.status, 404);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
     assert.equal(res.headers.get("Cache-Control"), "no-store", "404 必须改成 no-store，不能继承 immutable");
+});
+
+test("CF ASSETS 对缺失 .js 回 200 HTML（SPA 回退）时，Worker 必须改判 404 纯文本 + no-store", async () => {
+    const env = envWithAssets(async () =>
+        immutableResponse("<!doctype html><html><body>app</body></html>", {
+            status: 200,
+            headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "Cache-Control": "public, max-age=31536000, immutable",
+            },
+        })
+    );
+    const res = await worker.fetch(
+        new Request("https://nav.example.com/assets/missing-DOESNOTEXIST.js"),
+        env
+    );
+    assert.equal(res.status, 404, "缺块不能回 200 HTML（浏览器会因 MIME 拒绝执行 → 白屏）");
+    assert.match(res.headers.get("Content-Type") ?? "", /text\/plain/);
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    const body = await res.text();
+    assert.equal(body, "Not Found");
+    assert.ok(!body.includes("<!doctype html>"));
+});
+
+test("真实的 .html 资产（about.html）仍然原样放行", async () => {
+    const env = envWithAssets(async () =>
+        immutableResponse("<!doctype html><html><body>about</body></html>", {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+        })
+    );
+    const res = await worker.fetch(new Request("https://nav.example.com/about.html"), env);
+    assert.equal(res.status, 200);
+    assert.ok((await res.text()).includes("about"));
 });
 
 test("无扩展名但不在前端路由表里的未知路径回 404，不吐整页 HTML（P2-8）", async () => {

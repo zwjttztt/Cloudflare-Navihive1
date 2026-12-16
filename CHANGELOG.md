@@ -28,10 +28,14 @@
   启动脚本 `boot-theme.js` / `boot-guard.js` 的 URL 加 `?v=__ICON_V__` 发布版本号；
   前端 Service Worker 注册 URL 带构建号（`/sw.js?v=<build>`，开发/测试仍为 `/sw.js`）；
   `public/_headers` 补说明（彻底对齐可选改 Zone 为 Respect Existing Headers 或加 Cache Rule）。
+- `修复` CF 的 ASSETS 对缺失的 `/assets` 下 `.js` 会按 SPA 回退返回 **200 + index.html**（实测 myhp，
+  与自托管 Node 404 分叉）—— Worker 在资产路径上发现 `text/html` 回退（非真实 `.html` 资产）一律
+  改判 404 纯文本 + `no-store`，避免旧 chunk 被 HTML 顶替造成 MIME 拒绝白屏；真实 `about.html`
+  等 `.html` 资产照常放行。
 - `测试` 新增/更新：`plainHttpRedirectLocation` 纯函数测试、Worker 308 不落业务且不发 Cookie、
-  RUM 限流窗口、Worker/Node 两侧 404 `no-store`、启动脚本与 SW URL 版本化守卫；
-  `prod-smoke` 新增「明文 HTTP 跳 HTTPS」「缺失静态资源 404 no-store」两项线上检查。
-  全量 4525 pass + 1 skip；typecheck / lint / strict-idx / build / budget / smoke / a11y / contrast 全绿。
+  RUM 限流窗口、Worker/Node 两侧 404 `no-store`、CF ASSETS 200 HTML 回退改判 404、启动脚本与
+  SW URL 版本化守卫；`prod-smoke` 新增「明文 HTTP 跳 HTTPS」「缺失静态资源 404 no-store」两项线上检查。
+  全量 4527 pass + 1 skip；typecheck / lint / strict-idx / build / budget / smoke / a11y / contrast 全绿。
 
 ## 2026-12-16 · v44.6.0（设置中心体验修复：吸顶页签 / 失效检测归位 / 账号页签统一）
 

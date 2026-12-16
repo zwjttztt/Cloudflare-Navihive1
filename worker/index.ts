@@ -260,21 +260,30 @@ async function handleRequest(request: Request, env: Env, rid: string): Promise<R
             if (looksLikeAsset(url.pathname)) {
                 try {
                     const assetRes = await assets.fetch(request);
-                    if (assetRes.status === 404) {
-                        // 2026-12-16 P1：_headers 的 /assets 前缀规则（immutable）会套到 404 上；
-                        // 发版窗口里旧 chunk 取不到时，这个 404 会被浏览器/CDN 长期缓存。
-                        // 统一重建响应并改成 no-store（ASSETS 的 headers 可能是 immutable）。
-                        const headers = new Headers(assetRes.headers);
-                        headers.set("Cache-Control", "no-store");
-                        return new Response(assetRes.body, {
+                    // 2026-12-16 P1：CF 的 ASSETS（not_found_handling=single-page-application）
+                    // 对缺失的 /assets 下 .js 文件会回 200 + index.html（实测 myhp），而不是 404：
+                    // 拿 HTML 顶替脚本 = MIME 拒绝 = 白屏（与自托管 Node 静态层行为分叉）。
+                    // 非 .html 资产却拿到 text/html 一律当缺失处理。
+                    const contentType = (assetRes.headers.get("content-type") || "").toLowerCase();
+                    const spaFallback =
+                        assetRes.status === 200 &&
+                        contentType.includes("text/html") &&
+                        !/\.html?$/i.test(url.pathname);
+                    if (assetRes.status === 404 || spaFallback) {
+                        // 同时：_headers 的 /assets 前缀规则（immutable）会套到 404 上，
+                        // 长缓存会让发版窗口的瞬时缺块变成长期白屏 —— 统一成纯文本 404 + no-store。
+                        return new Response(request.method === "HEAD" ? null : "Not Found", {
                             status: 404,
-                            statusText: assetRes.statusText,
-                            headers,
+                            statusText: "Not Found",
+                            headers: TEXT_HEADERS(),
                         });
                     }
                     return assetRes;
                 } catch {
-                    return new Response("Not Found", { status: 404, headers: TEXT_HEADERS() });
+                    return new Response(request.method === "HEAD" ? null : "Not Found", {
+                        status: 404,
+                        headers: TEXT_HEADERS(),
+                    });
                 }
             }
             // 命中前端路由表 → 显式取 /index.html（不能转发原始路径，会触发 1101）
