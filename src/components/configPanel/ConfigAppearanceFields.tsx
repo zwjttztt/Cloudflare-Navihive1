@@ -28,7 +28,7 @@ import {
 } from "@mui/material";
 import ConfirmDialogGate from "../ConfirmDialogGate";
 import WorkspaceStickyTop, { workspaceTabsSx } from "../settingsWorkspace/WorkspaceStickyTop";
-import { Section, SwitchRow } from "../dialogSection";
+import { Section, StatusBadge, SwitchRow } from "../dialogSection";
 import { DEFAULT_THUMB_API, SUGGESTED_ICON_API } from "../../utils/iconApi";
 import type { FontScale, RadiusStyle } from "../../context/uiPrefsStore";
 
@@ -203,7 +203,7 @@ export default function ConfigAppearanceFields({
                     <Stack spacing={2.5}>
                         {/* 1. 基本信息：最常改，放最上面 */}
                         {appearanceTab === 0 && (<>
-                        <Section title='基本信息'>
+                        <Section title='基本信息' badge='保存后生效'>
                             <TwoCol>
                                 <TextField
                                     margin='dense'
@@ -382,7 +382,8 @@ export default function ConfigAppearanceFields({
                                 onChange={onAuxRailEnabledChange}
                                 label='显示右侧辅助栏（宽屏）'
                                 ariaLabel='显示右侧辅助栏'
-                                caption='1480px 以上显示概览、标签与最近访问；关掉后中间卡片区更宽。'
+                                badge='即时生效'
+                                caption='1480px 以上显示；关掉后卡片区更宽。'
                             />
                         )}
 
@@ -467,6 +468,7 @@ export default function ConfigAppearanceFields({
                             <Box>
                                 <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                                     <Typography variant='body2'>毛玻璃特效</Typography>
+                                    <StatusBadge>即时生效</StatusBadge>
                                     <Box sx={{ flex: 1 }} />
                                     <FormControlLabel
                                         control={
@@ -511,6 +513,7 @@ export default function ConfigAppearanceFields({
                             <Box>
                                 <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                                     <Typography variant='body2'>清爽模式</Typography>
+                                    <StatusBadge>即时生效</StatusBadge>
                                     <Box sx={{ flex: 1 }} />
                                     <FormControlLabel
                                         control={
@@ -541,7 +544,7 @@ export default function ConfigAppearanceFields({
                         {/* 4. 搜索 */}
                         </>)}
                         {appearanceTab === 2 && (<>
-                        <Section title='搜索'>
+                        <Section title='搜索' badge='即时生效'>
                             <SwitchRow
                                 checked={pinyinSearch}
                                 onChange={onPinyinSearchChange}
@@ -609,7 +612,8 @@ export default function ConfigAppearanceFields({
                                 onChange={onIconPrivacyChange}
                                 label='图标隐私模式（不为取图标访问外站）'
                                 ariaLabel='图标隐私模式'
-                                caption='打开后改用首字母块，不再为取图标访问外站；已缓存的图标仍可用。'
+                                badge='即时生效'
+                                caption='改用首字母块，不为取图标访问外站；已缓存仍可用。'
                             />
                         </Section>
 
@@ -618,7 +622,7 @@ export default function ConfigAppearanceFields({
                             CSS 本质是「高级外观」，跟着外观走名正言顺。
                             hint 删于 2026-10-31：那句「直接注入页面，写错可能影响显示」
                             属于**删了会误操作**的信息，所以没删 —— 降成字段 helperText */}
-                        <Section title='自定义 CSS'>
+                        <Section title='自定义 CSS' badge='保存后生效'>
                             <TextField
                                 margin='dense'
                                 size='small'

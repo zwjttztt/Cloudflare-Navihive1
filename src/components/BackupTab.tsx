@@ -129,6 +129,8 @@ export default function BackupTab({
     // 「高级连接设置」（备份目录 / 允许内网地址）默认收起（2026-12-15 P0 降噪）：
     // 多数人不用改目录、也不连内网 NAS。展开状态只是本屏 UI 状态，不落库。
     const [showConnAdvanced, setShowConnAdvanced] = useState(false);
+    // WebDAV 连接折叠块：已配置（有地址）时默认收起只显示摘要，未配置时保持展开。
+    const [connOpen, setConnOpen] = useState(() => !config.url);
 
     // ---- 「上次备份」那几行的原料 ----
     //
@@ -177,235 +179,38 @@ export default function BackupTab({
     const autoStale = autoBackup && autoDays !== null && autoDays > AUTO_BACKUP_STALE_DAYS;
 
     return (
-        <Stack spacing={0.75} sx={{ mt: 0.5, flex: 1, minHeight: 0 }}>
+        <Stack spacing={1.25} sx={{ mt: 0.5, flex: 1, minHeight: 0 }}>
+            {/* ============ WebDAV 连接（2026-12-16 P1 分层）：已配置时折叠成
+                「已配置摘要 + 修改」，未配置时直接摊开表单让用户填。
+                连接配置属于「设置」，与下面的备份动作区分开。 ============ */}
             <Box>
-                {/* 顺序是「先选怎么导，再导出」：下载按钮排在配置项之后。
-                    原来按钮压在标题右边，用户常常先点了下载，才发现下面的
-                    凭据开关和加密还没设，白下一份不带密码 / 不带加密的文件。 */}
-                <Typography variant='subtitle2' sx={{
-                    fontWeight: '600'
-                }}>
-                    备份到本地
-                </Typography>
-                <Typography
-                    variant='caption'
-                    sx={{
-                        color: 'text.secondary',
-                        display: "block",
-                        mt: 0.25,
-                        mb: 0.5
-                    }}>
-                    导出分组、站点、网站设置，以及本机的星标与标签。
-                </Typography>
-                {/* 2026-10-24 用户问「AI 设置 / 全站设置会不会跟着导入导出」——
-                    界面上原来一个字都没写，换台机器恢复完发现 AI 还得重配，只能靠猜。
-                    当天用户进一步要求 AI 设置整组也进备份，于是它从「不会跟着走」
-                    挪到了「会跟着走」；密钥会写进备份文件，这句提醒就是它的代价说明。 */}
-                <Typography
-                    variant='caption'
-                    sx={{
-                        color: 'text.secondary',
-                        display: "block",
-                        mb: 1,
-                        lineHeight: 1.7
-                    }}>
-                    会跟着走：站点 / 分组、全站外观与常规设置（标题、主题、背景、搜索、离线缓存等）、
-                    <b>AI 设置整组</b>（模型服务、端点、API 密钥 —— 按账号各存一份）。
-                    <br />
-                    不会跟着走：各类凭据（本站账号密码、WebDAV、备份口令），以及记事本（笔记有自己独立的备份）。
-                    <br />
-                    ⚠️ AI 密钥会写进备份文件：建议在下面设一个备份口令（不设则导出的是明文 JSON），
-                    文件本身也要妥善保管 —— 谁拿到它谁就拿到你的 AI 密钥。
-                </Typography>
-
-                {/* 凭据开关：三处导出（本地下载 / WebDAV 上传 / 每周定时备份）共用同一个设置 */}
-                <Box
-                    sx={{
-                        mb: 1,
-                        px: 1,
-                        py: 0.5,
-                        borderRadius: 2,
-                        border: 1,
-                        // 带凭据是「有风险」的状态，边框用警告色提示一下
-                        borderColor: includeCredentials ? "warning.main" : "divider",
-                    }}
-                >
-                    <FormControlLabel
-                        sx={{ display: "flex", mr: 0, ml: 0 }}
-                        control={
-                            <Switch
-                                checked={includeCredentials}
-                                size='small'
-                                onChange={e => onIncludeCredentialsChange(e.target.checked)}
-                                slotProps={{ input: { "aria-label": "备份包含网站登录凭据" } }}
-                            />
-                        }
-                        label={
-                            <Typography variant='body2'>
-                                备份包含网站登录凭据（账号 / 密码）
-                            </Typography>
-                        }
-                    />
-                    {/* 两态文案长短不同。以前在这里 minHeight 占位防高度跳，
-                        现在弹窗外框高度已写死（见下方 Dialog / DialogContent），
-                        开关两态只会影响内部排布，不会再带得弹窗跳 */}
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <Typography variant='subtitle2' sx={{ fontWeight: '600' }}>
+                        WebDAV 连接
+                    </Typography>
+                    <Box sx={{ flex: 1 }} />
+                    {config.url ? (
+                        <Button
+                            size='small'
+                            variant='text'
+                            onClick={() => setConnOpen(prev => !prev)}
+                            aria-expanded={connOpen ? "true" : "false"}
+                            sx={{ px: 0, minWidth: "auto", textTransform: "none" }}
+                        >
+                            {connOpen ? "收起" : "修改"}
+                        </Button>
+                    ) : null}
+                </Box>
+                {!connOpen && config.url ? (
                     <Typography
                         variant='caption'
-                        color={includeCredentials ? "warning.dark" : "text.secondary"}
-                        sx={{ display: "block", ml: 5.5 }}
+                        sx={{ color: 'text.secondary', display: "block", mt: 0.25, wordBreak: "break-all" }}
                     >
-                        {includeCredentials
-                            ? "本地下载为明文 JSON，上传与定时备份会再加密一层。"
-                            : "导出、上传、定时备份都不带网站的账号密码，恢复后需手动补填。"}
+                        已配置：{config.url}{config.username ? ` · 账号 ${config.username}` : ""}
                     </Typography>
-                </Box>
-
-                {/* 本地备份加密：明文 JSON 落盘那一刻就带着站点密码，进网盘同步目录
-                    或被随手发出去就等于泄密。默认关闭，所以不套边框容器 ——
-                    它是进阶选项，视觉层级比上面的凭据开关低一档，也省下纵向空间。 */}
-                <Stack
-                    direction='row'
-                    spacing={0.5}
-                    sx={{
-                        alignItems: 'center',
-                        mt: 0.75
-                    }}>
-                    <Switch
-                        checked={encryptLocal}
-                        size='small'
-                        onChange={e => {
-                            setEncryptLocal(e.target.checked);
-                            // 关掉就清空口令，别让密码留在内存里等着被误用
-                            if (!e.target.checked) {
-                                setBackupPassword("");
-                                setBackupPasswordConfirm("");
-                            }
-                        }}
-                        slotProps={{ input: { "aria-label": "用密码加密备份文件" } }}
-                    />
-                    <Typography variant='body2'>用密码加密备份文件（.navihive）</Typography>
-                </Stack>
-                {encryptLocal && (
-                    <>
-                        <Typography
-                            variant='caption'
-                            sx={{
-                                color: 'success.dark',
-                                display: "block",
-                                ml: 5.5,
-                                mb: 0.5
-                            }}>
-                            恢复时要输入这个密码；密码无法找回，请务必牢记。
-                        </Typography>
-                        <Stack
-                            direction={{ xs: "column", sm: "row" }}
-                            spacing={1}
-                            sx={{ ml: 5.5 }}
-                        >
-                            <TextField
-                                id='backup-encrypt-password'
-                                label='备份密码'
-                                name='backup-passphrase-new'
-                                type={secretInputType(showBackupPassword)}
-                                size='small'
-                                fullWidth
-                                value={backupPassword}
-                                onChange={e => setBackupPassword(e.target.value)}
-                                autoComplete='off'
-                                sx={secretInputSx(showBackupPassword)}
-                                slotProps={{ input: { ...SECRET_IGNORE_ATTRS } }}
-                            />
-                            <TextField
-                                id='backup-encrypt-password-confirm'
-                                label='确认备份密码'
-                                name='backup-passphrase-confirm'
-                                type={secretInputType(showBackupPassword)}
-                                size='small'
-                                fullWidth
-                                value={backupPasswordConfirm}
-                                onChange={e => setBackupPasswordConfirm(e.target.value)}
-                                autoComplete='off'
-                                sx={secretInputSx(showBackupPassword)}
-                                slotProps={{
-                                    input: {
-                                        ...SECRET_IGNORE_ATTRS,
-                                        endAdornment: (
-                                            <InputAdornment position='end'>
-                                                <IconButton
-                                                    id='backup-toggle-password'
-                                                    size='small'
-                                                    onClick={() =>
-                                                        setShowBackupPassword(prev => !prev)
-                                                    }
-                                                    aria-label='显示备份密码'
-                                                >
-                                                    {showBackupPassword ? (
-                                                        <VisibilityOffIcon fontSize='small' />
-                                                    ) : (
-                                                        <VisibilityIcon fontSize='small' />
-                                                    )}
-                                                </IconButton>
-                                            </InputAdornment>
-                                        ),
-                                    },
-                                }}
-                            />
-                        </Stack>
-                    </>
-                )}
-
-                {/* 下载动作收在这一块的最后：把上面两项定完再点 */}
-                <Stack
-                    direction='row'
-                    sx={{
-                        justifyContent: 'flex-end',
-                        mt: 1.5
-                    }}>
-                    <Button
-                        size='small'
-                        variant='contained'
-                        disabled={downloading}
-                        startIcon={downloading ? <CircularProgress size={18} /> : <DownloadIcon />}
-                        onClick={async () => {
-                            // 本机校验只留「填了没」和「两次一致」：口令长度由用户自己定，
-                            // 唯一要挡的是「勾了加密却没给口令」——那会生成一个解不开的文件
-                            if (encryptLocal) {
-                                if (backupPassword.length === 0) {
-                                    onNotify("请输入备份密码，或关掉加密开关", "error");
-                                    return;
-                                }
-                                if (backupPassword !== backupPasswordConfirm) {
-                                    onNotify("两次输入的备份密码不一致", "error");
-                                    return;
-                                }
-                            }
-                            setDownloading(true);
-                            try {
-                                await onDownloadLocal(encryptLocal ? backupPassword : undefined);
-                                onNotify(
-                                    encryptLocal
-                                        ? "加密备份已开始下载，请牢记备份密码"
-                                        : "备份文件已开始下载",
-                                    "success"
-                                );
-                            } finally {
-                                setDownloading(false);
-                            }
-                        }}
-                    >
-                        下载备份文件
-                    </Button>
-                </Stack>
-            </Box>
-
-            <Divider />
-
-            <Box>
-                <Typography variant='subtitle2' gutterBottom sx={{
-                    fontWeight: '600'
-                }}>
-                    备份到 WebDAV
-                </Typography>
+                ) : null}
+                <Collapse in={connOpen || !config.url}>
+                    <Box sx={{ mt: 0.75 }}>
                 <Typography
                     variant='caption'
                     sx={{
@@ -413,7 +218,7 @@ export default function BackupTab({
                         display: "block",
                         mb: 0.75
                     }}>
-                    配置存在服务器，由服务端代理上传；目录不存在会自动创建，自动备份只保留最新一份，手动备份全部保留。
+                    配置存在服务器，由服务端代理上传；目录不存在会自动创建。
                 </Typography>
 
                 <Stack spacing={0.75}>
@@ -601,6 +406,306 @@ export default function BackupTab({
                         </Collapse>
                     </Box>
 
+                    <Stack
+                        ref={webdavActionsRef}
+                        direction={{ xs: "column", sm: "row" }}
+                        spacing={2}
+                    >
+                        <Button
+                            variant='outlined'
+                            onClick={handleTest}
+                            disabled={testing || !config.url}
+                            startIcon={testing ? <CircularProgress size={18} /> : <RefreshIcon />}
+                        >
+                            测试连接并保存
+                        </Button>
+
+                    </Stack>
+                    {/* 测试结果放在按钮下方：点完按钮反馈就在手指底下，不用往回找 */}
+                    {testResult && (
+                        <Alert severity={testResult.success ? "success" : "error"} icon={testResult.success ? <CheckCircleIcon fontSize='inherit' /> : undefined}>
+                            {testResult.message}
+                        </Alert>
+                    )}
+
+                </Stack>
+                    </Box>
+                </Collapse>
+            </Box>
+
+            <Divider />
+
+            {/* ============ 备份内容：本地 / 网盘 / 自动三处共用的开关与说明 ============ */}
+            <Box>
+                <Typography variant='subtitle2' sx={{ fontWeight: '600' }}>
+                    备份内容
+                </Typography>
+                {/* 2026-10-24 用户问「AI 设置 / 全站设置会不会跟着导入导出」——
+                    界面上原来一个字都没写，换台机器恢复完发现 AI 还得重配，只能靠猜。
+                    当天用户进一步要求 AI 设置整组也进备份，于是它从「不会跟着走」
+                    挪到了「会跟着走」；密钥会写进备份文件，这句提醒就是它的代价说明。 */}
+                <Typography
+                    variant='caption'
+                    sx={{
+                        color: 'text.secondary',
+                        display: "block",
+                        mb: 1,
+                        lineHeight: 1.7
+                    }}>
+                    会跟着走：站点 / 分组、全站外观与常规设置（标题、主题、背景、搜索、离线缓存等）、
+                    <b>AI 设置整组</b>（模型服务、端点、API 密钥 —— 按账号各存一份）。
+                    <br />
+                    不会跟着走：各类凭据（本站账号密码、WebDAV、备份口令），以及记事本（笔记有自己独立的备份）。
+                    <br />
+                    ⚠️ AI 密钥会写进备份文件：建议在下面设一个备份口令（不设则导出的是明文 JSON），
+                    文件本身也要妥善保管 —— 谁拿到它谁就拿到你的 AI 密钥。
+                </Typography>
+
+                {/* 凭据开关：三处导出（本地下载 / WebDAV 上传 / 每周定时备份）共用同一个设置 */}
+                <Box
+                    sx={{
+                        mb: 1,
+                        px: 1,
+                        py: 0.5,
+                        borderRadius: 2,
+                        border: 1,
+                        // 带凭据是「有风险」的状态，边框用警告色提示一下
+                        borderColor: includeCredentials ? "warning.main" : "divider",
+                    }}
+                >
+                    <FormControlLabel
+                        sx={{ display: "flex", mr: 0, ml: 0 }}
+                        control={
+                            <Switch
+                                checked={includeCredentials}
+                                size='small'
+                                onChange={e => onIncludeCredentialsChange(e.target.checked)}
+                                slotProps={{ input: { "aria-label": "备份包含网站登录凭据" } }}
+                            />
+                        }
+                        label={
+                            <Typography variant='body2'>
+                                备份包含网站登录凭据（账号 / 密码）
+                            </Typography>
+                        }
+                    />
+                    {/* 两态文案长短不同。以前在这里 minHeight 占位防高度跳，
+                        现在弹窗外框高度已写死（见下方 Dialog / DialogContent），
+                        开关两态只会影响内部排布，不会再带得弹窗跳 */}
+                    <Typography
+                        variant='caption'
+                        color={includeCredentials ? "warning.dark" : "text.secondary"}
+                        sx={{ display: "block", ml: 5.5 }}
+                    >
+                        {includeCredentials
+                            ? "本地下载为明文 JSON，上传与定时备份会再加密一层。"
+                            : "导出、上传、定时备份都不带网站的账号密码，恢复后需手动补填。"}
+                    </Typography>
+                </Box>
+
+            </Box>
+
+            {/* ============ 本地备份 ============ */}
+            <Box>
+                <Typography variant='subtitle2' sx={{ fontWeight: '600' }}>
+                    本地备份
+                </Typography>
+                <Typography
+                    variant='caption'
+                    sx={{ color: 'text.secondary', display: "block", mt: 0.25, mb: 0.5 }}
+                >
+                    导出分组、站点、网站设置，以及本机的星标与标签。
+                </Typography>
+                {/* 本地备份加密：明文 JSON 落盘那一刻就带着站点密码，进网盘同步目录
+                    或被随手发出去就等于泄密。默认关闭，所以不套边框容器 ——
+                    它是进阶选项，视觉层级比上面的凭据开关低一档，也省下纵向空间。 */}
+                <Stack
+                    direction='row'
+                    spacing={0.5}
+                    sx={{
+                        alignItems: 'center',
+                        mt: 0.75
+                    }}>
+                    <Switch
+                        checked={encryptLocal}
+                        size='small'
+                        onChange={e => {
+                            setEncryptLocal(e.target.checked);
+                            // 关掉就清空口令，别让密码留在内存里等着被误用
+                            if (!e.target.checked) {
+                                setBackupPassword("");
+                                setBackupPasswordConfirm("");
+                            }
+                        }}
+                        slotProps={{ input: { "aria-label": "用密码加密备份文件" } }}
+                    />
+                    <Typography variant='body2'>用密码加密备份文件（.navihive）</Typography>
+                </Stack>
+                {encryptLocal && (
+                    <>
+                        <Typography
+                            variant='caption'
+                            sx={{
+                                color: 'success.dark',
+                                display: "block",
+                                ml: 5.5,
+                                mb: 0.5
+                            }}>
+                            恢复时要输入这个密码；密码无法找回，请务必牢记。
+                        </Typography>
+                        <Stack
+                            direction={{ xs: "column", sm: "row" }}
+                            spacing={1}
+                            sx={{ ml: 5.5 }}
+                        >
+                            <TextField
+                                id='backup-encrypt-password'
+                                label='备份密码'
+                                name='backup-passphrase-new'
+                                type={secretInputType(showBackupPassword)}
+                                size='small'
+                                fullWidth
+                                value={backupPassword}
+                                onChange={e => setBackupPassword(e.target.value)}
+                                autoComplete='off'
+                                sx={secretInputSx(showBackupPassword)}
+                                slotProps={{ input: { ...SECRET_IGNORE_ATTRS } }}
+                            />
+                            <TextField
+                                id='backup-encrypt-password-confirm'
+                                label='确认备份密码'
+                                name='backup-passphrase-confirm'
+                                type={secretInputType(showBackupPassword)}
+                                size='small'
+                                fullWidth
+                                value={backupPasswordConfirm}
+                                onChange={e => setBackupPasswordConfirm(e.target.value)}
+                                autoComplete='off'
+                                sx={secretInputSx(showBackupPassword)}
+                                slotProps={{
+                                    input: {
+                                        ...SECRET_IGNORE_ATTRS,
+                                        endAdornment: (
+                                            <InputAdornment position='end'>
+                                                <IconButton
+                                                    id='backup-toggle-password'
+                                                    size='small'
+                                                    onClick={() =>
+                                                        setShowBackupPassword(prev => !prev)
+                                                    }
+                                                    aria-label='显示备份密码'
+                                                >
+                                                    {showBackupPassword ? (
+                                                        <VisibilityOffIcon fontSize='small' />
+                                                    ) : (
+                                                        <VisibilityIcon fontSize='small' />
+                                                    )}
+                                                </IconButton>
+                                            </InputAdornment>
+                                        ),
+                                    },
+                                }}
+                            />
+                        </Stack>
+                    </>
+                )}
+
+                {/* 下载动作收在这一块的最后：把上面两项定完再点 */}
+                <Stack
+                    direction='row'
+                    sx={{
+                        justifyContent: 'flex-end',
+                        mt: 1.5
+                    }}>
+                    <Button
+                        size='small'
+                        variant='contained'
+                        disabled={downloading}
+                        startIcon={downloading ? <CircularProgress size={18} /> : <DownloadIcon />}
+                        onClick={async () => {
+                            // 本机校验只留「填了没」和「两次一致」：口令长度由用户自己定，
+                            // 唯一要挡的是「勾了加密却没给口令」——那会生成一个解不开的文件
+                            if (encryptLocal) {
+                                if (backupPassword.length === 0) {
+                                    onNotify("请输入备份密码，或关掉加密开关", "error");
+                                    return;
+                                }
+                                if (backupPassword !== backupPasswordConfirm) {
+                                    onNotify("两次输入的备份密码不一致", "error");
+                                    return;
+                                }
+                            }
+                            setDownloading(true);
+                            try {
+                                await onDownloadLocal(encryptLocal ? backupPassword : undefined);
+                                onNotify(
+                                    encryptLocal
+                                        ? "加密备份已开始下载，请牢记备份密码"
+                                        : "备份文件已开始下载",
+                                    "success"
+                                );
+                            } finally {
+                                setDownloading(false);
+                            }
+                        }}
+                    >
+                        下载备份文件
+                    </Button>
+                </Stack>
+
+            </Box>
+
+            <Divider />
+
+            {/* ============ 网盘备份 ============ */}
+            <Box>
+                <Typography variant='subtitle2' sx={{ fontWeight: '600' }}>
+                    网盘备份
+                </Typography>
+                <Typography
+                    variant='caption'
+                    sx={{ color: 'text.secondary', display: "block", mt: 0.25, mb: 1 }}
+                >
+                    手动上传一份到 WebDAV；手动备份全部保留，自动备份只保留最新一份。
+                </Typography>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                        <Button
+                            variant='contained'
+                            color='primary'
+                            onClick={handleUpload}
+                            disabled={uploading || !config.url}
+                            startIcon={uploading ? <CircularProgress size={18} /> : <CloudUploadIcon />}
+                        >
+                            备份到 WebDAV
+                        </Button>
+
+                </Stack>
+                    {remoteFiles.length > 0 && (
+                        <Box>
+                            <Typography variant='caption' sx={{
+                                color: 'text.secondary'
+                            }}>
+                                最近的远端备份：
+                            </Typography>
+                            <Stack spacing={0.5} sx={{ mt: 0.5 }}>
+                                {remoteFiles.slice(0, 3).map(file => (
+                                    <Typography key={file.name} variant='body2'>
+                                        {file.name} · {formatSize(file.size)} · {formatTime(file.lastModified)}
+                                    </Typography>
+                                ))}
+                            </Stack>
+                        </Box>
+                    )}
+
+            </Box>
+
+            <Divider />
+
+            {/* ============ 自动备份 ============ */}
+            <Box>
+                <Typography variant='subtitle2' sx={{ fontWeight: '600', mb: 0.25 }}>
+                    自动备份
+                </Typography>
                     <Box>
                         <FormControlLabel
                             sx={{ ml: 0 }}
@@ -709,54 +814,6 @@ export default function BackupTab({
                         )}
                     </Box>
 
-                    <Stack
-                        ref={webdavActionsRef}
-                        direction={{ xs: "column", sm: "row" }}
-                        spacing={2}
-                    >
-                        <Button
-                            variant='outlined'
-                            onClick={handleTest}
-                            disabled={testing || !config.url}
-                            startIcon={testing ? <CircularProgress size={18} /> : <RefreshIcon />}
-                        >
-                            测试连接并保存
-                        </Button>
-                        <Button
-                            variant='contained'
-                            color='primary'
-                            onClick={handleUpload}
-                            disabled={uploading || !config.url}
-                            startIcon={uploading ? <CircularProgress size={18} /> : <CloudUploadIcon />}
-                        >
-                            备份到 WebDAV
-                        </Button>
-                    </Stack>
-
-                    {/* 测试结果放在按钮下方：点完按钮反馈就在手指底下，不用往回找 */}
-                    {testResult && (
-                        <Alert severity={testResult.success ? "success" : "error"} icon={testResult.success ? <CheckCircleIcon fontSize='inherit' /> : undefined}>
-                            {testResult.message}
-                        </Alert>
-                    )}
-
-                    {remoteFiles.length > 0 && (
-                        <Box>
-                            <Typography variant='caption' sx={{
-                                color: 'text.secondary'
-                            }}>
-                                最近的远端备份：
-                            </Typography>
-                            <Stack spacing={0.5} sx={{ mt: 0.5 }}>
-                                {remoteFiles.slice(0, 3).map(file => (
-                                    <Typography key={file.name} variant='body2'>
-                                        {file.name} · {formatSize(file.size)} · {formatTime(file.lastModified)}
-                                    </Typography>
-                                ))}
-                            </Stack>
-                        </Box>
-                    )}
-                </Stack>
             </Box>
             {/* 滚动内容末尾的留白：矮视口下自动滚到底后，按钮行不贴内容区底边。
                 必须是真实元素——容器 padding 会被 flex 溢出吃掉，margin 不计入

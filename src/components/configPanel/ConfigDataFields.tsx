@@ -98,7 +98,7 @@ export default function ConfigDataFields({
                         {/* 2026-12-13 方案A（用户定）：全部内容归入三页签，页签外不再挂
                             常显块 —— 「清理」= 回收站 + 数据保留（共用底部保存的草稿）；
                             「检测」= 失效链接检测 + 版本升级（都是点一下跑检查）；
-                            「离线同步」= 三个即时生效开关。即时生效看开关上的徽标、
+                            「离线同步」= 两个节标题带「即时生效」徽标（页级不再等保存按钮）、
                             草稿语义看保留字段的 helperText，不再另写说明行。 */}
                         <WorkspaceStickyTop className='config-sticky-tabs' sx={{ px: 0 }}>
                             <Tabs
@@ -125,7 +125,7 @@ export default function ConfigDataFields({
                             版本升级同样是检查动作（自包含组件，不碰本站 API）。 */}
                         <Box sx={{ display: dataTab === 1 ? "block" : "none" }}>
                         {onRunLinkCheck && (
-                            <Section id='cfg-maintenance' title='失效链接检测' hint='按需执行的检查动作，不会自动跑。'>
+                            <Section id='cfg-maintenance' title='失效链接检测' hint='按需执行的检查动作，不会自动跑。' badge='即时生效'>
                                 <Box>
                                     {lastCheckAt ? (
                                         <Typography variant='caption' color='text.secondary' sx={{ display: "block", mb: 0.75 }}>
@@ -236,32 +236,29 @@ export default function ConfigDataFields({
                         {/* 页签3 离线同步：三个开关都是即时生效，改完立即落库。
                             （图标隐私已挪进「图标与缩略图」，它管的是同一件事。） */}
                         <Box sx={{ display: dataTab === 2 ? "block" : "none" }}>
-                            <Section title='离线与缓存'>
+                            <Section title='离线与缓存' badge='即时生效'>
                                 <SwitchRow
                                     checked={offlineFull}
                                     onChange={onOfflineFullChange}
                                     label='离线增强（预下载全部功能）'
                                     ariaLabel='离线增强'
-                                    badge='即时生效'
-                                    caption='预下载全部功能，断网也能打开（多下载约几百 KB）。'
+                                    caption='预下载全部功能，断网也能打开（约几百 KB）。'
                                 />
                             </Section>
-                            <Section title='数据同步'>
+                            <Section title='数据同步' badge='即时生效'>
                                 <SwitchRow
                                     checked={syncHealth}
                                     onChange={onSyncHealthChange}
                                     label='失效检测结果'
                                     ariaLabel='同步失效检测结果'
-                                    badge='即时生效'
-                                    caption='同步失效链接白名单，换设备不用重测；关着只存本机。'
+                                    caption='同步失效白名单，换设备不用重测；关着只存本机。'
                                 />
                                 <SwitchRow
                                     checked={syncPrefs}
                                     onChange={onSyncPrefsChange}
                                     label='星标、标签与访问记录'
                                     ariaLabel='同步星标、标签与访问记录'
-                                    badge='即时生效'
-                                    caption='开启后跨设备同步（星标/标签取并集，访问数取最大）；关着只存本机。'
+                                    caption='跨设备同步星标/标签/访问数；关着只存本机。'
                                 />
                             </Section>
                         </Box>

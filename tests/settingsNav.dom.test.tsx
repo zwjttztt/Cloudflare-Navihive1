@@ -151,6 +151,17 @@ async function pressKey(el: HTMLElement, key: string) {
     });
 }
 
+test("分组标题（轻量小字）可见，且不破坏 role=group 的读屏语义", async t => {
+    t.after(cleanup);
+    mount(render());
+    const titles = [...document.querySelectorAll<HTMLElement>('[role="group"] > span[aria-hidden="true"]')]
+        .map(el => (el.textContent || "").trim());
+    assert.ok(titles.includes("数据与活动"), "应有「数据与活动」分组标题");
+    assert.ok(titles.includes("外观与工具"), "应有「外观与工具」分组标题");
+    const firstGroup = document.querySelector<HTMLElement>('[role="group"]');
+    assert.equal(firstGroup?.getAttribute("aria-label"), "数据与活动", "分组读屏标签不丢");
+});
+
 test("输入即过滤：只剩命中的条目，空分组整组不渲染，危险区常驻", async t => {
     t.after(cleanup);
     mount(render());

@@ -508,7 +508,7 @@ test("外观段：页签在独立吸顶头里，不随内容滚动", () => {
     assert.equal(head!.querySelectorAll('[role="tab"]').length, 3);
 });
 
-test("数据与维护跨页签交互：检测动作在「检测」页可用，保存按钮只在「清理」页", async () => {
+test("数据与维护跨页签交互：检测动作在「检测」页可用，保存条常驻只在「清理」页可用", async () => {
     cleanup();
     render({ section: "data", onRunLinkCheck: () => {} });
     const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
@@ -520,17 +520,22 @@ test("数据与维护跨页签交互：检测动作在「检测」页可用，�
             await new Promise(r => setTimeout(r, 30));
         });
     };
-    // 「检测」页：保存按钮没有存在的意义（全是即时生效 / 动作），但检测动作可用
+    // 「检测」页（2026-12-16 P1）：保存条保留位置但禁用（不跳动），左侧说明本页即时生效
     await pick("检测");
-    assert.equal(button("保存设置"), undefined, "检测页不该出现保存按钮");
+    const saveOnDetect = button("保存设置") as HTMLButtonElement | undefined;
+    assert.ok(saveOnDetect, "检测页保存按钮位置保留（切页签底部不跳）");
+    assert.equal(saveOnDetect!.disabled, true, "检测页没有草稿，保存按钮应为禁用态");
+    assert.ok((document.body.textContent || "").includes("本页设置即时生效，无需保存"), "要说明为什么保存按钮不可点");
     await act(async () => {
         button("检测失效链接")!.click();
         await new Promise(r => setTimeout(r, 30));
     });
     assert.equal(calls.linkChecks, 1, "切页签后检测动作仍可用");
-    // 「清理」页：草稿字段（回收站/保留）在这里，保存按钮回来
+    // 「清理」页：草稿字段（回收站/保留）在这里，保存按钮恢复可用
     await pick("清理");
-    assert.ok(button("保存设置"), "清理页有草稿字段，保存按钮要在");
+    const saveOnClean = button("保存设置") as HTMLButtonElement | undefined;
+    assert.ok(saveOnClean, "清理页有草稿字段，保存按钮要在");
+    assert.equal(saveOnClean!.disabled, false, "清理页保存按钮应可用");
 });
 
 test("数据与维护：页签在统一吸顶头里，切换不报错", () => {

@@ -25,6 +25,31 @@ const BAR_GAP = 8;
 const ICON_SIZE = 20;
 
 /**
+ * 标题 / 开关旁的状态徽标（「即时生效」「保存后生效」）。
+ * 2026-12-16 P1：原来只在 SectionHeading 与 SwitchRow 里各写一份内联样式，
+ * 外观页的毛玻璃 / 清爽模式开关也要用时抽成一份，避免第三种样式。
+ */
+export function StatusBadge({ children }: { children: React.ReactNode }) {
+    return (
+        <Box
+            component='span'
+            sx={{
+                fontSize: 10.5,
+                lineHeight: 1.6,
+                px: 0.75,
+                borderRadius: "999px",
+                color: "text.secondary",
+                border: "1px solid",
+                borderColor: "divider",
+                flexShrink: 0,
+            }}
+        >
+            {children}
+        </Box>
+    );
+}
+
+/**
  * 小节标题行：左侧一小段主色竖条 + 可选图标 + 组标题，可选一行组说明。
  *
  * 单独抽出来是因为有些屏（统计、密码健康）的正文是**多块并列**的
@@ -71,22 +96,7 @@ export function SectionHeading({
                     }}>
                     {title}
                 </Typography>
-                {badge ? (
-                    <Box
-                        component='span'
-                        sx={{
-                            fontSize: 10.5,
-                            lineHeight: 1.6,
-                            px: 0.75,
-                            borderRadius: "999px",
-                            color: "text.secondary",
-                            border: "1px solid",
-                            borderColor: "divider",
-                        }}
-                    >
-                        {badge}
-                    </Box>
-                ) : null}
+                {badge ? <StatusBadge>{badge}</StatusBadge> : null}
             </Box>
             {hint ? (
                 <Typography
@@ -169,22 +179,7 @@ export function SwitchRow({
                 label={
                     <Box component='span' sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>
                         <Typography variant='body2'>{label}</Typography>
-                        {badge ? (
-                            <Box
-                                component='span'
-                                sx={{
-                                    fontSize: 10.5,
-                                    lineHeight: 1.6,
-                                    px: 0.75,
-                                    borderRadius: "999px",
-                                    color: "text.secondary",
-                                    border: "1px solid",
-                                    borderColor: "divider",
-                                }}
-                            >
-                                {badge}
-                            </Box>
-                        ) : null}
+                        {badge ? <StatusBadge>{badge}</StatusBadge> : null}
                     </Box>
                 }
             />

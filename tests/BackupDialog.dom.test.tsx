@@ -308,11 +308,29 @@ test("「备份」页能正常渲染（tab 0 曾经整段变成裸文本）", ()
         !text.includes("tab === 0"),
         "页面里出现了 `tab === 0` 这类源码文本 —— JSX 的 `{` 丢了，条件渲染变成了纯文本"
     );
-    assert.ok(text.includes("备份到本地"), "「备份」页的内容该出现");
+    assert.ok(text.includes("本地备份"), "「备份」页的内容该出现");
     assert.ok(
         !text.includes("恢复到本地"),
         "「恢复」页的内容不该同时出现（两个 tab 一起渲染就是条件渲染失效的表现）"
     );
+});
+
+test("备份页分层（2026-12-16 P1）：WebDAV 连接摘要可折叠，下方固定内容/本地/网盘/自动四块", async () => {
+    mountBackupTab({
+        webdav: { url: "https://dav.example.com/dav/", username: "me" },
+    });
+    const text = () => document.body.textContent || "";
+    // 已配置 → 连接块默认折叠为摘要 + 「修改」按钮
+    assert.ok(text().includes("已配置：https://dav.example.com/dav/ · 账号 me"), "已配置时显示摘要");
+    const edit = buttonByText("修改");
+    assert.ok(edit, "应有「修改」按钮展开连接设置");
+    assert.equal(edit!.getAttribute("aria-expanded"), "false");
+    await clickAsync(edit!);
+    assert.ok(buttonByText("收起"), "展开后按钮变「收起」");
+    // 四个区块标题都在
+    for (const title of ["备份内容", "本地备份", "网盘备份", "自动备份"]) {
+        assert.ok(text().includes(title), `缺少分区「${title}」`);
+    }
 });
 
 test("备份 / 恢复用与设置中心同款的两枚吸顶页签，点击能切换", async t => {
@@ -325,7 +343,7 @@ test("备份 / 恢复用与设置中心同款的两枚吸顶页签，点击能�
     assert.equal(tabs.length, 2, "应有备份 / 恢复两枚页签");
     assert.ok((tabs[0]?.textContent || "").includes("备份"));
     assert.ok((tabs[1]?.textContent || "").includes("恢复 / 导入"));
-    assert.ok(document.body.textContent?.includes("备份到本地"), "默认在备份页");
+    assert.ok(document.body.textContent?.includes("本地备份"), "默认在备份页");
 
     await clickAsync(tabs[1]!);
     assert.ok(document.body.textContent?.includes("从本地文件恢复"), "点第二枚应切到恢复页");
@@ -380,6 +398,7 @@ function mountBackupTab(
         lastAutoBackupAt?: string;
         autoBackup?: boolean;
         includeCredentials?: boolean;
+        webdav?: Partial<WebDavConfig>;
     } = {}
 ) {
     host = document.createElement("div");
@@ -391,7 +410,7 @@ function mountBackupTab(
                 open
                 initialTab={0}
                 client={{} as unknown as NavigationClient}
-                webdavConfig={WEBDAV}
+                webdavConfig={{ ...WEBDAV, ...(handlers.webdav ?? {}) }}
                 onSaveWebdavConfig={async () => {}}
                 onBuildExportData={makeBackup}
                 onDownloadLocal={() => {}}

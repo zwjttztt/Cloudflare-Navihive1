@@ -308,7 +308,7 @@ export function AiPanel({
                     令牌加密存库，也<b>不会写进备份文件</b>。关掉不会删掉已经生成的内容，只是不再调用。
                 </Typography>
 
-                <Section title='开关'>
+                <Section title='开关' badge='保存后生效'>
                     <SwitchRow
                         checked={enabled}
                         onChange={checked => set(AI_ENABLED_KEY)(checked ? "true" : "false")}
@@ -329,7 +329,7 @@ export function AiPanel({
                 </Section>
 
                 <Box sx={{ mt: 2 }}>
-                    <Section title='模型服务' hint='补全站点信息、整理标签、按意思搜站点都走这里'>
+                    <Section title='模型服务' hint='补全站点信息、整理标签、按意思搜站点都走这里' badge='保存后生效'>
                         <Box>
                             <Typography
                                 variant='caption'

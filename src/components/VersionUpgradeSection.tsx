@@ -249,7 +249,7 @@ export default function VersionUpgradeSection({ version }: { version?: string })
     };
 
     return (
-        <Section title='版本与升级' hint='只比对版本号，不上传任何数据。'>
+        <Section title='版本与升级' hint='只比对版本号，不上传任何数据。' badge='即时生效'>
             <Box data-version-section='1'>
                 <Typography variant='body2' component='div'>
                     当前版本：

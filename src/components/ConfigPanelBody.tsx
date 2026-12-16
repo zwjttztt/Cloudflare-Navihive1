@@ -14,7 +14,7 @@ import type { ClientErrorAlertSummary } from "../utils/clientErrorAlert";
 import type { CronError } from "../utils/cronErrorNotice";
 import type { NavigationClient } from "../API/client";
 import type { MockNavigationClient } from "../API/mock";
-import { Box, Button, DialogContent } from "@mui/material";
+import { Box, Button, DialogContent, Typography } from "@mui/material";
 import { dialogContentSx } from "./dialogShell";
 import { usePersistedTab } from "../hooks/usePersistedTab";
 import ConfigAppearanceFields from "./configPanel/ConfigAppearanceFields";
@@ -242,21 +242,33 @@ export function ConfigPanel({
 
                 {/* 内容末尾放一个右对齐的保存按钮 —— 取消 / 完成由中心统一提供，
                     这里不再渲染独立 DialogActions。
-                    数据与维护（2026-12-13 用户定）：只有「清理」页签里有草稿字段，
-                    另两页（检测 / 离线同步）全是即时生效，保存按钮在那两页是
-                    摆设 —— 按当前页签显隐，不在没有可保存内容的地方出现。 */}
-                {(section !== "data" || dataTab === 0) && (
-                    <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, pt: 2 }}>
-                        <Button
-                            onClick={onSave}
-                            variant='contained'
-                            color='primary'
-                            disabled={saving}
-                        >
-                            {saving ? "保存中…" : "保存设置"}
-                        </Button>
-                    </Box>
-                )}
+                    2026-12-16 P1：保存条常驻（不随页签显隐）——切页签时底部高度不跳。
+                    数据与维护的「检测 / 离线同步」两页全是即时生效，没有草稿可存：
+                    按钮保留位置但禁用，并在左侧说明原因，不再整条消失。 */}
+                <Box
+                    sx={{
+                        display: "flex",
+                        justifyContent: "flex-end",
+                        alignItems: "center",
+                        gap: 1,
+                        pt: 2,
+                        minHeight: 40,
+                    }}
+                >
+                    {section === "data" && dataTab !== 0 ? (
+                        <Typography variant='caption' sx={{ color: "text.secondary", mr: "auto" }}>
+                            本页设置即时生效，无需保存
+                        </Typography>
+                    ) : null}
+                    <Button
+                        onClick={onSave}
+                        variant='contained'
+                        color='primary'
+                        disabled={saving || (section === "data" && dataTab !== 0)}
+                    >
+                        {saving ? "保存中…" : "保存设置"}
+                    </Button>
+                </Box>
         </>
     );
 

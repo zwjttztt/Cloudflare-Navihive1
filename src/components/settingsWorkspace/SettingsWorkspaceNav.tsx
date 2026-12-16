@@ -11,12 +11,12 @@
 // 桌面：行高 36、图标 18、名称 13.5/500、条目间距 2、分组间 8px + 1px 细线。
 // 窄屏：行高仍是 44（见 NavItem 里那段注释，别以为 36 是随手压的）。
 //
-// ── 分组标题为什么删了（2026-10-31）──────────────────────────────────────
-// 9 条内容 44px/条 + 3 个分组标题 + 组间 16px 留白 ≈ 590px，而正文可用高约 600px
-// —— 再加一条导航就得滚动，一个「一屏能看全的目录」开始需要滚动就失去了意义。
-// 现在分组关系交给「8px 留白 + 1px 细线」表达，省下的 ~100px 换成不滚动。
-// 但**语义没删**：每个分组仍是 `role="group"` + `aria-label`，读屏照样能念出
-// 「数据与活动，共 4 项」；视觉上省，语义上不省。
+// ── 分组标题（2026-10-31 删 → 2026-12-16 以轻量样式恢复）──────────────
+// 当年删标题是因为 9 条 44px/条 + 3 个标题 + 16px 组间留白会把左栏撑到需要滚动；
+// 后来桌面行高压到 36px（见 ROW_HEIGHT_COMPACT），空间腾出来了。2026-12-16 P1
+// 恢复成 11px/600 的小字分组标题（每条 ~18px，3 条共 ~54px，仍一屏不滚），
+// 视觉上看得见分组，语义上仍保留 `role="group"` + `aria-label`（标题条本身
+// aria-hidden，避免读屏念两遍「数据与活动」）。
 //
 // ── 搜索过滤为什么住在左栏里（2026-11-01）────────────────────────────────
 // 外壳（SettingsWorkspaceDialog）对 nav 的认知只是一个**不透明的 ReactNode**，
@@ -294,8 +294,8 @@ export default function SettingsWorkspaceNav({
                 </Box>
             ) : null}
             {/* 分组区：撑满剩余高度，内容超长时自己滚 —— 这样下面的危险区才能钉在底部。
-                分组标题删掉之后这里实际不会滚（9 条 36px + 3 条细线 ≈ 420px），
-                但 overflowY 保留：窗口高度被压到 500px 以下时仍然要能滚到底。 */}
+                9 条 36px + 3 个轻量分组标题（约 54px）+ 3 条细线 ≈ 470px，
+                常规窗口一屏放得下；overflowY 保留：窗口被压到很矮时仍能滚到底。 */}
             <Box
                 ref={listRef}
                 sx={{
@@ -358,6 +358,24 @@ export default function SettingsWorkspaceNav({
                                     : null),
                             }}
                         >
+                            {group.title ? (
+                                <Box
+                                    component='span'
+                                    aria-hidden='true'
+                                    sx={{
+                                        px: 1.5,
+                                        pb: 0.25,
+                                        fontSize: 11,
+                                        lineHeight: 1.5,
+                                        fontWeight: 600,
+                                        letterSpacing: "0.02em",
+                                        color: "text.secondary",
+                                        userSelect: "none",
+                                    }}
+                                >
+                                    {group.title}
+                                </Box>
+                            ) : null}
                             {group.items.map(item => (
                                 <NavItem
                                     key={item.id}

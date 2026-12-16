@@ -35,7 +35,7 @@ export function ConfigDataPanel({ api, isSiteOwner = true, recycle, ...rest }: C
     const alert = useClientErrorAlert(api!, Boolean(api) && isSiteOwner);
     const dataSections = {
         recycle: recycle ? (
-            <Section id='cfg-recycle' title='回收站'>
+            <Section id='cfg-recycle' title='回收站' badge='即时生效'>
                 <RecycleBody {...recycle} />
             </Section>
         ) : null,
