@@ -231,9 +231,10 @@ test("serveStatic：缺失的静态资源回 404，绝不拿 index.html 顶替�
             await finish(`miss ${p}`, r.done);
             assert.equal(r.status(), 404, `${p} 应当 404`);
             assert.ok(!r.text().includes("<!doctype html>"), `${p} 不能回 HTML`);
-            // 404 也走一遍规则（与 CF 上 assets 的响应一致）：/assets/* 那条
-            // 把 X-Frame-Options 删掉了，说明规则确实按请求路径套过
-            assert.equal(r.headers()["Cache-Control"], p.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "max-age=60");
+            // 404 也走一遍规则（与 CF 上 assets 的响应一致）：/assets/* 那条把
+            // X-Frame-Options 删掉了，说明规则确实按请求路径套过；但 Cache-Control
+            // 必须被 2026-12-16 P1 统一改成 no-store（长缓存 404 会把瞬时缺块记成长期白屏）
+            assert.equal(r.headers()["Cache-Control"], "no-store", `${p} 的 404 必须 no-store`);
             assert.equal(r.headers()["X-Frame-Options"], p.startsWith("/assets/") ? undefined : "DENY");
         }
     } finally {
@@ -281,8 +282,9 @@ test("serveStatic：无扩展名但不在路由表里的未知路径回 404（P2
             assert.equal(handled, true, `${p} 应由静态层自己收掉`);
             assert.equal(r.status(), 404, `${p} 应当 404`);
             assert.ok(!r.text().includes("<!doctype html>"), `${p} 不能回 HTML`);
-            // 404 也走规则：与 CF 上 assets 的响应一致（/assets/* 那条会删掉 X-Frame-Options）
+            // 404 也走规则（删 X-Frame-Options），但缓存头一律 no-store
             assert.equal(r.headers()["Content-Type"], "text/plain; charset=utf-8");
+            assert.equal(r.headers()["Cache-Control"], "no-store", `${p} 的 404 必须 no-store`);
         }
     } finally {
         cleanup();

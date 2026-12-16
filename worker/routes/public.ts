@@ -9,7 +9,7 @@ import { DEFAULT_TOKEN_TTL, REMEMBER_TOKEN_TTL, type LoginRequest } from "../../
 import { handleCspReport } from "../csp";
 import { allowVersionCheck, fetchUpstreamVersion } from "../upstreamVersion";
 import { reportError } from "../errorReport";
-import { recordRum, sanitizeRumSample } from "../rum";
+import { allowRumReport, recordRum, sanitizeRumSample } from "../rum";
 import { proxyIcon, proxyIcons } from "../icon";
 import {
     bumpGuard,
@@ -319,6 +319,8 @@ export async function handlePublicRoutes(ctx: RouteCtx): Promise<Response | null
     // 分享页与未登录用户也要能报；写库失败、body 非法都静默 204 ——
     // 性能采集不能反过来给用户制造错误。
     if (path === "rum" && method === "POST") {
+        // 2026-12-16 P1：超限静默 204（与 csp-report 同策略），不给刷子任何反馈
+        if (!allowRumReport(request)) return new Response(null, { status: 204 });
         try {
             const body = await readJsonBody<Record<string, unknown>>(request);
             const sample = sanitizeRumSample(body);

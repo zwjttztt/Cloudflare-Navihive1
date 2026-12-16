@@ -12,6 +12,27 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-16 · v44.7.0（全面审查 P1 修复：HTTPS 强制 / RUM 限流 / 缓存头）
+
+- `安全` Cloudflare 平台上的明文 HTTP 请求统一 308 跳 HTTPS（保留方法与请求体）：Worker 入口在
+  `missingAuthSecret` 之前按 `CF-Visitor.scheme === "http"` 判定并回 308（带 `Cache-Control: no-store`），
+  避免 myhp 这类 Workspace 域名直接 200 吐 HTML、以及 http 登录时 `requestIsSecure` 判 false 导致
+  Cookie 丢失 `Secure`。自托管 Nginx 80→443 的 301 模板保持不变；直连/本地无 CF-Visitor 不跳。
+- `安全` 公开上报端点 `/api/rum` 增加按来源 IP 限流（10s / 30 次，超限静默 204），
+  与 `csp-report` / `report-error` 同一套 isolate 限流器；防止匿名请求把「每次 SELECT + UPSERT」
+  当 D1 写入放大器。
+- `修复` 静态 404 不再继承长缓存：Worker 转发 ASSETS 后若为 404，重建响应并改写
+  `Cache-Control: no-store`；自托管 `server/static.ts` 的 `writeNotFound` 覆盖为 `no-store`；
+  `TEXT_HEADERS` 统一带 `no-store`。避免发版窗口瞬时缺块被浏览器/CDN 长期缓存成白屏。
+- `修复` Cloudflare 代理 host 的 `/sw.js` 被 Zone Browser Cache TTL（实测 14400s）覆盖 `max-age=0`：
+  启动脚本 `boot-theme.js` / `boot-guard.js` 的 URL 加 `?v=__ICON_V__` 发布版本号；
+  前端 Service Worker 注册 URL 带构建号（`/sw.js?v=<build>`，开发/测试仍为 `/sw.js`）；
+  `public/_headers` 补说明（彻底对齐可选改 Zone 为 Respect Existing Headers 或加 Cache Rule）。
+- `测试` 新增/更新：`plainHttpRedirectLocation` 纯函数测试、Worker 308 不落业务且不发 Cookie、
+  RUM 限流窗口、Worker/Node 两侧 404 `no-store`、启动脚本与 SW URL 版本化守卫；
+  `prod-smoke` 新增「明文 HTTP 跳 HTTPS」「缺失静态资源 404 no-store」两项线上检查。
+  全量 4525 pass + 1 skip；typecheck / lint / strict-idx / build / budget / smoke / a11y / contrast 全绿。
+
 ## 2026-12-16 · v44.6.0（设置中心体验修复：吸顶页签 / 失效检测归位 / 账号页签统一）
 
 - `修复` 外观与搜索（及数据与维护）顶部页签不吸顶：`ConfigPanelBody` 在中心里仍用 MUI

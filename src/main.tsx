@@ -150,11 +150,16 @@ requestAnimationFrame(() => document.getElementById("boot-skeleton")?.remove());
 // 为什么这里要绕一道 Trusted Types：开了 CSP 的 require-trusted-types-for 之后，Chrome
 // 把 register() 的 scriptURL 也当成 sink，直接传字符串会被拦下 —— 实测报
 // "requires 'TrustedScriptURL' assignment"，SW 注册静默失败，离线能力就没了。
-// 所以建一个只服务于 SW 的策略把这个常量包一下：URL 是硬编码的 "/sw.js"，
+// 所以建一个只服务于 SW 的策略把这个常量包一下：URL 是硬编码的 "/sw.js[?v=构建号]"，
 // 不是外部输入，恒等放行不存在注入风险。
 // 不支持 Trusted Types 的浏览器（Firefox / Safari）走 ?? 分支；它们本来也不执行
 // require-trusted-types-for，两边行为一致。
-const SW_URL = "/sw.js";
+//
+// 2026-12-16 P1：注册 URL 带构建号 —— home 走 Cloudflare 代理时，Zone 的
+// Browser Cache TTL（14400s）实测会覆盖 /sw.js 的 max-age=0（变成 4 小时）。
+// 每次发布换查询串，新 SW 脚本就不会被中间缓存挡住；开发/测试环境构建号为空，仍是 /sw.js。
+const SW_BUILD = localBuildVersion();
+const SW_URL = SW_BUILD ? `/sw.js?v=${encodeURIComponent(SW_BUILD)}` : "/sw.js";
 
 type TrustedPolicyFactory = {
     createPolicy: (

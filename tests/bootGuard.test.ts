@@ -193,10 +193,19 @@ test("环境里没有 Service Worker：只清缓存 + 刷新，不报错", async
 
 test("index.html 以外部脚本方式引入 boot-guard（内联会被 CSP 拦掉）", () => {
     const html = readProjectFile("index.html");
-    const tag = /<script[^>]*src="\/boot-guard\.js"[^>]*>/u.exec(html);
+    const tag = /<script[^>]*src="\/boot-guard\.js(?:\?v=__ICON_V__)?"[^>]*>/u.exec(html);
     assert.ok(tag, "index.html 必须引入 /boot-guard.js");
     assert.match(tag[0], /defer/u, "要 defer：等 HTML 解析完再挂定时器");
     assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>[\s\S]{0,200}boot-guard/u.test(html), "不能改成内联脚本");
+});
+
+test("启动脚本与 SW 注册 URL 带版本号（2026-12-16 P1：绕开 Cloudflare Browser Cache TTL 4h 覆盖 max-age=0）", () => {
+    const html = readProjectFile("index.html");
+    assert.ok(html.includes('/boot-theme.js?v=__ICON_V__'), "boot-theme 要带发布版本查询串");
+    assert.ok(html.includes('/boot-guard.js?v=__ICON_V__'), "boot-guard 要带发布版本查询串");
+    const main = readProjectFile("src/main.tsx");
+    assert.ok(main.includes("/sw.js?v="), "SW 注册 URL 要带构建号查询串");
+    assert.ok(main.includes("encodeURIComponent(SW_BUILD)"), "构建号要编码后再拼进 URL");
 });
 
 test("CSP 仍然禁止内联脚本（boot-guard 保持外链的前提）", () => {

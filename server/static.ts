@@ -251,6 +251,9 @@ function writeNotFound(
         "Content-Type": "text/plain; charset=utf-8",
     };
     applyHeaderRules(rules, pathname, missHeaders);
+    // 2026-12-16 P1：404 不能吃路径规则的长缓存（/assets 前缀会变 immutable）；
+    // 瞬时缺块被浏览器记住就成了长期白屏，统一 no-store 与 CF 侧对齐。
+    missHeaders["Cache-Control"] = "no-store";
     res.writeHead(404, missHeaders);
     if (method === "HEAD") res.end();
     else res.end("Not Found");

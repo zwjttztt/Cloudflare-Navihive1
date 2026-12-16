@@ -15,6 +15,22 @@
  */
 
 import type { Env } from "../shared/env";
+import { createMemoryLimiter } from "./rateLimit";
+import { clientIp } from "./httpUtils";
+
+// 2026-12-16 P1：公开上报端点按来源 IP 限流（与 csp-report / report-error 同一套 isolate 内窗口）。
+// 每次上报都会做一次 D1 的 SELECT + UPSERT；没有上限时匿名脚本可以把它当「D1 写入放大器」。
+// 超限静默丢弃（上限 30 次/10s/来源，正常页面一次访问最多 1~2 条）。
+const rumLimiter = createMemoryLimiter({ windowMs: 10_000, max: 30, maxKeys: 2_000 });
+
+export function allowRumReport(request: Request): boolean {
+    return rumLimiter.allow(clientIp(request));
+}
+
+/** 测试用：清空窗口计数（生产不会调） */
+export function resetRumLimitForTest(): void {
+    rumLimiter.reset();
+}
 
 export const MAX_SAMPLES = 200;
 export const RUM_DAYS = 7;

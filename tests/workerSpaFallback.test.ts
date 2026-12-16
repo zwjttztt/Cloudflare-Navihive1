@@ -78,7 +78,14 @@ test("带扩展名的未命中静态路径转发 ASSETS、由资产层回 404（
     let called = false;
     const env = envWithAssets(async () => {
         called = true;
-        return immutableResponse("not found", { status: 404, headers: { "Content-Type": "text/plain" } });
+        // 模拟资产层按 _headers 的 /assets/* 给 404 套上的 immutable 长缓存
+        return immutableResponse("not found", {
+            status: 404,
+            headers: {
+                "Content-Type": "text/plain",
+                "Cache-Control": "public, max-age=31536000, immutable",
+            },
+        });
     });
     const res = await worker.fetch(
         new Request("https://nav.example.com/assets/missing-DOESNOTEXIST.js"),
@@ -87,6 +94,7 @@ test("带扩展名的未命中静态路径转发 ASSETS、由资产层回 404（
     assert.equal(called, true, "run_worker_first 下所有静态资源 GET/HEAD 都进 Worker 再转发 ASSETS");
     assert.equal(res.status, 404);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(res.headers.get("Cache-Control"), "no-store", "404 必须改成 no-store，不能继承 immutable");
 });
 
 test("无扩展名但不在前端路由表里的未知路径回 404，不吐整页 HTML（P2-8）", async () => {

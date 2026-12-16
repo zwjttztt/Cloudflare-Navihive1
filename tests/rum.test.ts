@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { finalizeRum, installRum } from "../src/utils/rum";
-import { percentile, sanitizeRumSample } from "../worker/rum";
+import { allowRumReport, percentile, resetRumLimitForTest, sanitizeRumSample } from "../worker/rum";
 
 test("finalizeRum：丢弃非有限/负数，保留两位小数，全空返回 null", () => {
     assert.deepEqual(finalizeRum({ lcp: 1234.567, inp: 88.2, cls: 0.034, ttfb: 210 }), {
@@ -97,4 +97,19 @@ test("installRum：观察器回调与 pagehide 上报都真实走一遍（函数
             else delete g[k];
         }
     }
+});
+
+test("allowRumReport：同 IP 10 秒窗口 30 次，超限静默拒绝；换 IP 独立（2026-12-16 P1）", () => {
+    resetRumLimitForTest();
+    const req = (ip: string) =>
+        new Request("https://nav.example.com/api/rum", {
+            method: "POST",
+            headers: { "CF-Connecting-IP": ip },
+        });
+    for (let i = 0; i < 30; i++) {
+        assert.equal(allowRumReport(req("203.0.113.9")), true, `第 ${i + 1} 次应放行`);
+    }
+    assert.equal(allowRumReport(req("203.0.113.9")), false, "第 31 次应超限");
+    assert.equal(allowRumReport(req("203.0.113.10")), true, "另一个 IP 不受影响");
+    resetRumLimitForTest();
 });

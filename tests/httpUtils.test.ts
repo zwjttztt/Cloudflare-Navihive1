@@ -20,6 +20,7 @@ import {
     readBearerToken,
     readCookie,
     expiredCookieHeaders,
+    plainHttpRedirectLocation,
     sessionCookieHeaders,
     withSecurityHeaders,
 } from "../worker/httpUtils";
@@ -265,4 +266,39 @@ test("clientIp：两个信任开关都开时 X-Real-IP（反代覆盖头）优�
     assert.equal(clientIp(req({ "X-Forwarded-For": "6.6.6.6" })), "6.6.6.6");
     // 不信任反代（自托管端口直暴）：X-Real-IP 同样来自客户端，不该被读
     assert.equal(clientIp(req({ "X-Real-IP": "6.6.6.6" }), false), "unknown");
+});
+
+// ---------------- 2026-12-16 P1：Cloudflare 明文 HTTP → HTTPS 308 ----------------
+
+test("plainHttpRedirectLocation：CF-Visitor 报 http 时给出 https 目标（保留路径），https 不跳", () => {
+    const httpUrl = new URL("http://nav.example.com/s/a?x=1");
+    assert.equal(
+        plainHttpRedirectLocation(
+            new Request("http://nav.example.com/s/a?x=1", { headers: { "CF-Visitor": '{"scheme":"http"}' } }),
+            httpUrl
+        ),
+        "https://nav.example.com/s/a?x=1"
+    );
+    assert.equal(
+        plainHttpRedirectLocation(
+            new Request("https://nav.example.com/", { headers: { "CF-Visitor": '{"scheme":"https"}' } }),
+            new URL("https://nav.example.com/")
+        ),
+        null
+    );
+});
+
+test("plainHttpRedirectLocation：没有 CF-Visitor（本地/自托管/测试）一律不跳，坏 JSON 不抛", () => {
+    assert.equal(
+        plainHttpRedirectLocation(new Request("http://127.0.0.1:8787/"), new URL("http://127.0.0.1:8787/")),
+        null,
+        "自托管 Node 入口里 url 永远是 http（TLS 在 Nginx），不能按 url.protocol 粗跳"
+    );
+    assert.equal(
+        plainHttpRedirectLocation(
+            new Request("http://nav.example.com/", { headers: { "CF-Visitor": "not-json" } }),
+            new URL("http://nav.example.com/")
+        ),
+        null
+    );
 });

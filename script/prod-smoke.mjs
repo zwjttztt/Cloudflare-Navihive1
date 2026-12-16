@@ -168,6 +168,36 @@ check(
     missingAsset.status === 404 && !assetType.includes("text/html"),
     `status=${missingAsset.status} · ${assetType || "无 Content-Type"}`
 );
+const missingCache = missingAsset.headers?.get("cache-control") ?? "";
+check(
+    "缺失静态资源的 404 不缓存（Cache-Control: no-store）",
+    missingAsset.status === 404 && missingCache.includes("no-store"),
+    `cache-control=${missingCache || "缺失"}`
+);
+
+// 2026-12-16 P1：明文 HTTP 必须跳 HTTPS（myhp 曾直接 200 吐页面、http 登录还会丢 Secure）
+if (base.protocol === "https:") {
+    const httpUrl = new URL(base.href);
+    httpUrl.protocol = "http:";
+    let httpStatus = 0;
+    let httpLocation = "";
+    try {
+        const res = await fetch(httpUrl.href, {
+            redirect: "manual",
+            headers: { "User-Agent": UA },
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        httpStatus = res.status;
+        httpLocation = res.headers.get("location") ?? "";
+    } catch {
+        /* 下面统一记失败 */
+    }
+    check(
+        "明文 HTTP 请求跳 HTTPS（301/302/307/308）",
+        [301, 302, 307, 308].includes(httpStatus) && httpLocation.startsWith("https://"),
+        `status=${httpStatus} · location=${httpLocation || "缺失"}`
+    );
+}
 
 // ============ 4. SPA 回退（P2-8 的线上验收）============
 

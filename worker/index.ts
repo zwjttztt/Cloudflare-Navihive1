@@ -30,6 +30,7 @@ import { MIGRATION_VERSION, schemaVersionGreater } from "../src/API/methods/migr
 import { runScheduledTasks } from "./cron";
 import {
     clientIp,
+    plainHttpRedirectLocation,
     requestIsSecure,
     TEXT_HEADERS,
     withSecurityHeaders,
@@ -258,7 +259,20 @@ async function handleRequest(request: Request, env: Env, rid: string): Promise<R
             // 真实静态资产（带扩展名）→ 原样转发，资产层直出，不触发 SPA 回退/再入保护
             if (looksLikeAsset(url.pathname)) {
                 try {
-                    return await assets.fetch(request);
+                    const assetRes = await assets.fetch(request);
+                    if (assetRes.status === 404) {
+                        // 2026-12-16 P1：_headers 的 /assets 前缀规则（immutable）会套到 404 上；
+                        // 发版窗口里旧 chunk 取不到时，这个 404 会被浏览器/CDN 长期缓存。
+                        // 统一重建响应并改成 no-store（ASSETS 的 headers 可能是 immutable）。
+                        const headers = new Headers(assetRes.headers);
+                        headers.set("Cache-Control", "no-store");
+                        return new Response(assetRes.body, {
+                            status: 404,
+                            statusText: assetRes.statusText,
+                            headers,
+                        });
+                    }
+                    return assetRes;
                 } catch {
                     return new Response("Not Found", { status: 404, headers: TEXT_HEADERS() });
                 }
@@ -493,6 +507,21 @@ export default {
         const startedAt = Date.now();
         // 一次请求一个 rid：日志、审计、响应头、浏览器上报共用同一个值。
         const rid = requestRid(request);
+        // 2026-12-16 P1：Cloudflare 平台上的明文 HTTP 请求一律 308 跳 HTTPS（保留方法与请求体）。
+        // 放在 missingAuthSecret 之前：明文请求不该接触任何业务分支；也避免 http 下登录
+        // 下发不带 Secure 的 Cookie（CF-Visitor 判 secure=false）。
+        const earlyUrl = new URL(request.url);
+        const httpsLocation = plainHttpRedirectLocation(request, earlyUrl);
+        if (httpsLocation) {
+            const redirect = withSecurityHeaders(
+                new Response(null, {
+                    status: 308,
+                    headers: { Location: httpsLocation, "Cache-Control": "no-store" },
+                })
+            );
+            redirect.headers.set(REQUEST_ID_HEADER, rid);
+            return redirect;
+        }
         if (missingAuthSecret(env)) {
             // 走统一错误出口（errorCodeMigration 那条守卫：worker/ 下不许裸写 Response.json({error})）。
             // 用 serviceUnavailable 而不是新造一个码：客户端只显示 message，

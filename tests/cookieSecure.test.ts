@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { requestIsSecure } from "../worker/index";
+import worker, { requestIsSecure } from "../worker/index";
 
 /** 造一个只带指定头、指定 scheme 的请求 */
 function req(url: string, headers: Record<string, string> = {}): Request {
@@ -66,4 +66,19 @@ test("CF-Visitor 优先于 X-Forwarded-Proto（前者客户端伪造不了）", 
         "X-Forwarded-Proto": "https",
     });
     assert.equal(requestIsSecure(r, url, true), false);
+});
+
+test("CF 明文 HTTP 请求：Worker 308 跳 HTTPS（保留方法），不落业务也不下发 Cookie", async () => {
+    const res = await worker.fetch(
+        new Request("http://nav.example.com/api/login", {
+            method: "POST",
+            headers: { "CF-Visitor": '{"scheme":"http"}', "Content-Type": "application/json" },
+            body: "{}",
+        }),
+        {} as never
+    );
+    assert.equal(res.status, 308);
+    assert.equal(res.headers.get("location"), "https://nav.example.com/api/login");
+    assert.equal(res.headers.get("set-cookie"), null);
+    assert.equal(res.headers.get("cache-control"), "no-store");
 });

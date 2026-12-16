@@ -48,7 +48,10 @@ export const X_REAL_IP_HEADER = "x-real-ip";
  * Worker 返回的纯文本响应统一带上安全头。
  * `_headers` 里那套 CSP / nosniff 只作用于静态资源，Worker 响应得自己加，详见 util.ts。
  */
-export const TEXT_HEADERS = () => securityHeaders({ "Content-Type": "text/plain; charset=utf-8" });
+// 2026-12-16 P1：文本类错误响应（404 / 413 等）一律禁止缓存 —— 之前 404 会原样吃
+// 路径规则里的长缓存（/assets 前缀甚至 immutable），发版窗口的瞬时 404 会被浏览器长期记住。
+export const TEXT_HEADERS = () =>
+    securityHeaders({ "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
 
 /**
  * 取客户端 IP（审计日志 / 登录设备显示用）。
@@ -159,6 +162,30 @@ export function requestIsSecure(request: Request, url: URL, trustProxy: boolean)
         if (proto === "https" || proto === "http") return proto === "https";
     }
     return url.protocol === "https:";
+}
+
+/**
+ * 2026-12-16 P1：Cloudflare 平台明确标记为明文 HTTP 的请求 → 返回 HTTPS 目标 URL（调用方回 308）。
+ *
+ * 只认 CF-Visitor（平台按客户端真实 scheme 注入、不可伪造）：
+ *   - 直连 / 本地 / 测试环境没有这个头时返回 null，交给部署层处理
+ *     （自托管 Nginx 的 80 端口 server 已有 301 → https，见 deploy/nginx 模板）；
+ *   - 刻意不按 url.protocol 粗暴跳：自托管 Node 入口里 url 永远是 http（TLS 在 Nginx 终止），
+ *     那样会把所有正常 HTTPS 访问也跳成循环。
+ */
+export function plainHttpRedirectLocation(request: Request, url: URL): string | null {
+    const visitor = request.headers.get("CF-Visitor");
+    if (!visitor) return null;
+    try {
+        const parsed = JSON.parse(visitor) as { scheme?: unknown };
+        if (parsed.scheme !== "http") return null;
+    } catch {
+        return null;
+    }
+    const next = new URL(url.toString());
+    next.protocol = "https:";
+    if (next.port === "80") next.port = "";
+    return next.toString();
 }
 
 /** 登录成功时下发的两条 cookie（令牌 httpOnly + 前端可读的登录标记） */
