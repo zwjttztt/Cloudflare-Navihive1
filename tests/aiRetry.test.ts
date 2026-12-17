@@ -94,6 +94,52 @@ test("aiText：workers-ai 走 chat messages 格式，解析 choices[0].message.c
     assert.equal(sentBody.prompt, undefined, "不应再发旧式 prompt 字段");
 });
 
+test("aiText：openai-compatible 解析顶层 choices（真实 OpenAI 形状，2026-12-17 回归）", async () => {
+    let sentBody: Record<string, unknown> = {};
+    setFetchImpl(async (_input, init) => {
+        sentBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return Response.json({
+            id: "chatcmpl-1",
+            choices: [{ index: 0, message: { role: "assistant", content: "OK" } }],
+        });
+    });
+    const res = await aiText(
+        {
+            ...settings,
+            provider: "openai-compatible",
+            endpoint: "https://api.example.com/v1",
+            apiKey: "dummy-key",
+            textModel: "mock-model",
+        },
+        "只回复两个字：OK",
+        { timeoutMs: 5_000 }
+    );
+    assert.equal(res.ok, true, res.ok ? "" : res.message);
+    if (res.ok) assert.equal(res.data, "OK");
+    assert.equal(sentBody.model, "mock-model", "openai-compatible 要带 model 字段");
+});
+
+test("aiText：openai-compatible 也兼容 {text} 与 result 包装", async () => {
+    const compat = {
+        ...settings,
+        provider: "openai-compatible" as const,
+        endpoint: "https://api.example.com/v1",
+        apiKey: "dummy-key",
+        textModel: "mock-model",
+    };
+    setFetchImpl(async () => Response.json({ choices: [{ text: "LEGACY" }] }));
+    const legacy = await aiText(compat, "p", { timeoutMs: 5_000 });
+    assert.equal(legacy.ok, true);
+    if (legacy.ok) assert.equal(legacy.data, "LEGACY");
+
+    setFetchImpl(async () =>
+        Response.json({ result: { choices: [{ message: { content: "WRAPPED" } }] } })
+    );
+    const wrapped = await aiText(compat, "p", { timeoutMs: 5_000 });
+    assert.equal(wrapped.ok, true);
+    if (wrapped.ok) assert.equal(wrapped.data, "WRAPPED");
+});
+
 test("aiText：上游 4xx 不重试，具体原因原样带回", async () => {
     let calls = 0;
     setFetchImpl(async () => {

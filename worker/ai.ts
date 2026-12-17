@@ -160,25 +160,30 @@ export async function aiText(
         return fail("bad-response", "模型返回的不是 JSON", 502);
     }
 
-    // 两种响应形状都认：
-    //   - 老式 completion：{ result: { response: "…" } }
-    //   - 新式 chat / OpenAI 兼容：{ result: { choices: [{ message: { content } }] } }
-    //     （或 { result: { choices: [{ text }] } }）
-    // 2026-12-15 起的 chat 格式返回的是 choices[0].message.content
-    const r = (payload as {
-        result?: {
-            response?: unknown;
-            choices?: { message?: { content?: unknown }; text?: unknown }[];
-        };
-    })?.result;
-    const firstChoice = r?.choices?.[0];
+    // 两种响应形状都认（2026-12-17 修复：v44.2.0 的 chat 改造把 openai-compatible 也一并
+    // 收进 `payload.result`，但真实 OpenAI 兼容接口的 `choices` 在**顶层** —— 文本模型因此
+    // 永远「模型没给出内容」；嵌入那边一直读顶层 `data`，所以只有文本半边坏：
+    //   - Workers AI REST：{ success, result: { response } } 或 { result: { choices: [...] } }
+    //   - OpenAI 兼容：{ choices: [{ message: { content } }] }（也兼容网关包一层 result 的形态）
+    type ChatChoice = { message?: { content?: unknown }; text?: unknown };
+    const root = payload as {
+        response?: unknown;
+        choices?: ChatChoice[];
+        result?: { response?: unknown; choices?: ChatChoice[] };
+    };
+    const nested = root?.result;
+    const choice = nested?.choices?.[0] ?? root?.choices?.[0];
+    const pickText = (c?: ChatChoice): string | undefined => {
+        const content = c?.message?.content ?? c?.text;
+        return typeof content === "string" ? content : undefined;
+    };
     const rawText =
         settings.provider === "workers-ai"
-            ? (typeof r?.response === "string" && r.response) ||
-              (typeof firstChoice?.message?.content === "string" && firstChoice.message.content) ||
-              (typeof firstChoice?.text === "string" && firstChoice.text) ||
-              undefined
-            : firstChoice?.message?.content;
+            ? (typeof nested?.response === "string" ? nested.response : undefined) ??
+              pickText(nested?.choices?.[0]) ??
+              (typeof root?.response === "string" ? root.response : undefined) ??
+              pickText(root?.choices?.[0])
+            : pickText(choice);
     const text = typeof rawText === "string" ? rawText : undefined;
     if (typeof text !== "string" || !text.trim()) {
         return fail("empty", "模型没给出内容", 502);

@@ -12,6 +12,20 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-17 · v44.9.3（修复：OpenAI 兼容文本模型解析回归）
+
+- `修复` `worker/ai.ts` 的 `aiText` 响应解析：v44.2.0 引入 chat 格式时把 openai-compatible
+  分支也一并收进 `payload.result`，但真实 OpenAI 兼容接口返回的 `choices` 在**顶层**
+  （`{choices:[{message:{content}}]}`，或 `{choices:[{text}]}`）。结果文本模型永远报
+  「模型没给出内容」502（嵌入一直读顶层 `data`，所以只有文本半边坏）。现在按 provider 取值：
+  workers-ai 仍读 `result.response` / `result.choices`（兼容顶层），openai-compatible 读顶层
+  `choices` 并兼容 `result` 包装与旧式 `text`；请求体的 `model` 字段照旧发送。
+  该缺陷由新增的登录后浏览器回归在 CI 的新鲜 `dist-server` 上暴露（本机旧构建一度掩盖了它）。
+- `测试` `tests/aiRetry.test.ts` 补 2 条 openai-compatible 回归（顶层 choices / 旧式 text /
+  result 包装）—— 此前 aiText 测试只覆盖 workers-ai 分支。
+- 验证：重建 `dist-server` 后 `npm run e2e:auth` 27/27；全量单测 4546 pass + 1 skip；
+  typecheck / lint / build 全绿。
+
 ## 2026-12-17 · v44.9.2（修复：e2e:auth 在 CI 的兼容性与测试常量）
 
 - `修复` `script/auth-flows-preload.mjs`：CI（Node 22.22.2）上原来只替换 CJS `undici.fetch`
