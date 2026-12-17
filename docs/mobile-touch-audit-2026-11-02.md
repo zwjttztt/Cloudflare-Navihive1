@@ -408,17 +408,23 @@ CHROME_PATH="/c/Program Files/Google/Chrome/Application/chrome.exe" npm run audi
 
 ## 十、补记（2026-12-17）：补 E / E2 / G 三个移动端审计面
 
-- `script/a11y-audit.mjs` 的移动端双视口（390×844 / 375×844）在原有 A–D 四面之外新增三个面
+- `script/a11y-audit.mjs` 的移动端双视口（390×844 / 375×844）在原有 A–D 四面之外新增四个面
   （均为 fail-closed，任一打不开或退出失败都判红）：
   - **E 记事本（列表屏）**：点底栏「笔记」（`aria-label="笔记"`）→ 等 `[data-notes-root]` 与桩笔记渲染 →
-    扫列表屏（10 个可点元素 / 视口，0 项违反）。
+    扫列表屏（11 个可点元素 / 视口，0 项违反；含本批新增的「笔记导航」按钮）。
   - **E2 记事本·编辑屏**：点开第一篇笔记（`[data-note-id]`）→ 等 `[aria-label="笔记标题"]` →
     扫标题行 / 格式工具栏 / 状态栏（15 个可点元素 / 视口，0 项违反）。
+  - **F 附件抽屉**：列表头「笔记导航」（`[data-tool="notes-nav"]`）→ 导航抽屉 →「附件」
+    （`[data-nav-attachments]`）→ 等四档筛选与卡片落地 → 扫 `.MuiDrawer-paper` → Esc 关闭确认。
   - **G 命令面板**：回首页后发 Ctrl+K → 等 `[role="dialog"]` → 扫底部面板形态的控件
     （18 个可点元素 / 视口，0 项违反）→ Esc 关闭并确认弹窗消失。
-- **仍未覆盖 F 附件抽屉，原因不是审计漏扫**：390 / 375 宽度下 `usePanelBreakpoint()` 为
-  `mobile`，而 `NotesNavPanel`（含 `[data-nav-attachments]` 与记事本设置入口）只在 desktop 导航列
-  或 tablet 导航抽屉（`bp === "tablet" && navDrawerOpen`）渲染 —— 手机断点下记事本没有导航面板，
-  也没有打开它的按钮。给移动端补入口（例如列表头「⋯」菜单里放 附件 / 设置 / 视图切换）属于
-  产品改动，届时再把 F 面接进双视口审计（已记入后续待办）。
+- **本批补上的产品缺口**：此前 `<768`（`bp === "mobile"`）时 `NotesNavPanel` 整个不渲染、
+  导航抽屉只在 `bp === "tablet"` 打开 —— 手机用户够不到附件 / 设置 / 视图 / 文件夹 / 标签。
+  2026-12-17 在列表头加了手机专属「笔记导航」按钮（`data-tool="notes-nav"`，`aria-label="笔记导航"`），
+  并把抽屉打开条件改为 `(bp === "tablet" || bp === "mobile") && navDrawerOpen`；
+  `tests/notes.dom.test.tsx` 有对应 DOM 用例（手机断点打开抽屉可见视图 / 附件 / 设置）。
+- **F 面新抓出的真问题（已修）**：附件卡片右上角「删除」按钮在触屏下是 36×36，审计把它归在
+  装饰档（要求 ≥40）→ `src/index.css` 的 `@media (hover:none) and (pointer:coarse)` 段新增
+  `.att-del .MuiIconButton-root::after` 透明热区（44×44，视觉尺寸不变）；复测 F 面 12 个可点元素
+  0 项违反（热区 44×44）。
 - 原 A–D 四面、三档阈值（44 / 40 / 24）与有效热区口径均未改动。

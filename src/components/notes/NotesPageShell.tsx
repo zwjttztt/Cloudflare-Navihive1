@@ -1137,7 +1137,7 @@ export default function NotesPageShell({
                                 minHeight: 0,
                             }}
                         >
-                            <NotesListPane activeFolder={paneCtx.activeFolder} activeId={paneCtx.activeId} activeTag={paneCtx.activeTag} bp={paneCtx.bp} bulkArchive={paneCtx.bulkArchive} checked={paneCtx.checked} checkedNotes={paneCtx.checkedNotes} dirty={paneCtx.dirty} draggingNoteId={paneCtx.draggingNoteId} emptyArt={paneCtx.emptyArt} emptyCopy={paneCtx.emptyCopy} exitMultiSelect={paneCtx.exitMultiSelect} filtered={paneCtx.filtered} highlightRanges={paneCtx.highlightRanges} keyword={paneCtx.keyword} lazyListGroups={paneCtx.lazyListGroups} listCollapsed={paneCtx.listCollapsed} listGroups={paneCtx.listGroups} listHidden={paneCtx.listHidden} listW={paneCtx.listW} menuClosing={paneCtx.menuClosing} multiSelect={paneCtx.multiSelect} narrowLayout={paneCtx.narrowLayout} navInner={paneCtx.navInner} navW={paneCtx.navW} noteTags={paneCtx.noteTags} notes={paneCtx.notes} notesCommands={paneCtx.notesCommands} onClose={paneCtx.onClose} onEmptyTrash={paneCtx.onEmptyTrash} onPurgeTrashed={paneCtx.onPurgeTrashed} onRestoreTrashed={paneCtx.onRestoreTrashed} openNote={paneCtx.openNote} openTemplatePicker={paneCtx.openTemplatePicker} pinnedCount={paneCtx.pinnedCount} renderSearchField={paneCtx.renderSearchField} reset={paneCtx.reset} rowActionsSuppressed={paneCtx.rowActionsSuppressed} rowMenu={paneCtx.rowMenu} searchRefNarrow={paneCtx.searchRefNarrow} searchSnippets={paneCtx.searchSnippets} selectAnchorRef={paneCtx.selectAnchorRef} setBulkDeleteOpen={paneCtx.setBulkDeleteOpen} setChecked={paneCtx.setChecked} setDraggingNoteId={paneCtx.setDraggingNoteId} setListCollapsed={paneCtx.setListCollapsed} setMiddleHidden={paneCtx.setMiddleHidden} setMultiSelect={paneCtx.setMultiSelect} setRowActionsSuppressed={paneCtx.setRowActionsSuppressed} setRowMenu={paneCtx.setRowMenu} setSortAnchor={paneCtx.setSortAnchor} startDrag={paneCtx.startDrag} switchTo={paneCtx.switchTo} tagColorByName={paneCtx.tagColorByName} tags={paneCtx.tags} toggleChecked={paneCtx.toggleChecked} trashedNotes={paneCtx.trashedNotes} uiSettings={paneCtx.uiSettings} view={paneCtx.view} visibleIds={paneCtx.visibleIds} />
+                            <NotesListPane activeFolder={paneCtx.activeFolder} activeId={paneCtx.activeId} activeTag={paneCtx.activeTag} bp={paneCtx.bp} bulkArchive={paneCtx.bulkArchive} checked={paneCtx.checked} checkedNotes={paneCtx.checkedNotes} dirty={paneCtx.dirty} draggingNoteId={paneCtx.draggingNoteId} emptyArt={paneCtx.emptyArt} emptyCopy={paneCtx.emptyCopy} exitMultiSelect={paneCtx.exitMultiSelect} filtered={paneCtx.filtered} highlightRanges={paneCtx.highlightRanges} keyword={paneCtx.keyword} lazyListGroups={paneCtx.lazyListGroups} listCollapsed={paneCtx.listCollapsed} listGroups={paneCtx.listGroups} listHidden={paneCtx.listHidden} listW={paneCtx.listW} menuClosing={paneCtx.menuClosing} multiSelect={paneCtx.multiSelect} narrowLayout={paneCtx.narrowLayout} navInner={paneCtx.navInner} navW={paneCtx.navW} setNavDrawerOpen={paneCtx.setNavDrawerOpen} noteTags={paneCtx.noteTags} notes={paneCtx.notes} notesCommands={paneCtx.notesCommands} onClose={paneCtx.onClose} onEmptyTrash={paneCtx.onEmptyTrash} onPurgeTrashed={paneCtx.onPurgeTrashed} onRestoreTrashed={paneCtx.onRestoreTrashed} openNote={paneCtx.openNote} openTemplatePicker={paneCtx.openTemplatePicker} pinnedCount={paneCtx.pinnedCount} renderSearchField={paneCtx.renderSearchField} reset={paneCtx.reset} rowActionsSuppressed={paneCtx.rowActionsSuppressed} rowMenu={paneCtx.rowMenu} searchRefNarrow={paneCtx.searchRefNarrow} searchSnippets={paneCtx.searchSnippets} selectAnchorRef={paneCtx.selectAnchorRef} setBulkDeleteOpen={paneCtx.setBulkDeleteOpen} setChecked={paneCtx.setChecked} setDraggingNoteId={paneCtx.setDraggingNoteId} setListCollapsed={paneCtx.setListCollapsed} setMiddleHidden={paneCtx.setMiddleHidden} setMultiSelect={paneCtx.setMultiSelect} setRowActionsSuppressed={paneCtx.setRowActionsSuppressed} setRowMenu={paneCtx.setRowMenu} setSortAnchor={paneCtx.setSortAnchor} startDrag={paneCtx.startDrag} switchTo={paneCtx.switchTo} tagColorByName={paneCtx.tagColorByName} tags={paneCtx.tags} toggleChecked={paneCtx.toggleChecked} trashedNotes={paneCtx.trashedNotes} uiSettings={paneCtx.uiSettings} view={paneCtx.view} visibleIds={paneCtx.visibleIds} />
                         </Box>
                     )}
                     {/* 右栏占满剩余空间。minHeight:0 同样要加：缺了它，内部内容会把这层
@@ -1228,12 +1228,14 @@ export default function NotesPageShell({
                     </Box>
                 </Box>
 
-                {/* tablet 导航抽屉（inkstone AppShell 同款）：272px 左侧滑出，内容与
-                桌面导航列同源（navInner）。「收起列表」与顶栏按钮都能开它；
-                抽屉里点视图 / 文件夹 / 笔记会自带 setNavDrawerOpen(false)。 */}
+                {/* 窄屏导航抽屉（inkstone AppShell 同款）：272px 左侧滑出，内容与
+                桌面导航列同源（navInner）。tablet 由顶部「导航栏」按钮开；mobile
+                （<768）由列表头「笔记导航」按钮开（2026-12-17 补：之前只给 tablet，
+                手机用户够不到附件/设置/文件夹/标签）。抽屉里点视图 / 文件夹 / 笔记
+                会自带 setNavDrawerOpen(false)。 */}
                 <Drawer
                     anchor='left'
-                    open={bp === "tablet" && navDrawerOpen}
+                    open={(bp === "tablet" || bp === "mobile") && navDrawerOpen}
                     onClose={() => setNavDrawerOpen(false)}
                     slotProps={{
                         paper: {

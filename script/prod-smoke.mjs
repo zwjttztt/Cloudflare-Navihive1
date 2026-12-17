@@ -154,11 +154,41 @@ check("CSP 在（反代最容易整条吃掉它）", Boolean(h("content-security
 check("X-Content-Type-Options: nosniff", h("x-content-type-options") === "nosniff", h("x-content-type-options") ?? "缺失");
 check("Referrer-Policy 在", Boolean(h("referrer-policy")), h("referrer-policy") ?? "缺失");
 check("X-Frame-Options 在", Boolean(h("x-frame-options")), h("x-frame-options") ?? "缺失");
+check(
+    "Strict-Transport-Security 在（HTTPS 强制，2026-12-17 补）",
+    Boolean(h("strict-transport-security")),
+    h("strict-transport-security")?.slice(0, 60) ?? "缺失"
+);
+check(
+    "启动脚本 URL 带发布版本号（boot-theme / boot-guard 的 ?v= 不被缓存层吃掉）",
+    /boot-theme\.js\?v=[^"'&]+/.test(home.text) && /boot-guard\.js\?v=[^"'&]+/.test(home.text),
+    `boot-theme=${/boot-theme\.js\?v=/.test(home.text)} · boot-guard=${/boot-guard\.js\?v=/.test(home.text)}`
+);
 
 // ============ 3. 静态资产 ============
 
 const favicon = await get("/favicon.ico");
 check("静态资产 /favicon.ico 可取（200 或 304）", [200, 304].includes(favicon.status), `status=${favicon.status}`);
+
+// 2026-12-17 补：部署一致性里最容易漂的四项（此前只在人工验收里看过）。
+// /sw.js 在 home 会被前置缓存层加 max-age=14400（CF Zone/反代覆盖属已知差异，靠 URL
+// 版本化绕开），所以这里只要求「带 must-revalidate」——两站当前都满足，缺失才说明
+// 反代把整条 Cache-Control 吃掉了。
+const sw = await get("/sw.js");
+const swType = sw.headers?.get("content-type") ?? "";
+const swCache = sw.headers?.get("cache-control") ?? "";
+check(
+    "Service Worker /sw.js 可取、是 JS 且缓存头要求回源校验（must-revalidate）",
+    sw.status === 200 && swType.includes("javascript") && swCache.includes("must-revalidate"),
+    `status=${sw.status} · ${swType || "无 Content-Type"} · ${swCache || "无 Cache-Control"}`
+);
+const secTxt = await get("/.well-known/security.txt");
+const secType = secTxt.headers?.get("content-type") ?? "";
+check(
+    "/.well-known/security.txt 可取且是文本（安全披露联系入口）",
+    secTxt.status === 200 && secType.includes("text/plain") && /Contact:/i.test(secTxt.text),
+    `status=${secTxt.status} · ${secType || "无 Content-Type"}`
+);
 // ⚠️ 这条是 2026-10 白屏事故的根因守卫：缺失的带扩展名路径如果被 SPA 回退成整页 HTML，
 // 浏览器会按 MIME 拒绝执行 module script。MIME 必须对得上。
 const missingAsset = await get(`/assets/probe-missing-${RANDOM}.js`);

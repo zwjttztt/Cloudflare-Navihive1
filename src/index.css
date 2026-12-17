@@ -1741,6 +1741,22 @@ html.nav-touch .nav-star-btn {
         height: var(--touch-min);
         transform: translate(-50%, -50%);
     }
+
+    /* 附件抽屉卡片右上角「删除」（.att-del 内 IconButton）：36×36，触控审计把它
+       归在装饰档（要求 ≥40，2026-12-17 移动端补 F 面时量出）。卡片只有约 149 宽，
+       直接放大按钮会压到文件名，所以同样用透明伪元素把热区补到 44×44（视觉不变）。 */
+    .att-del .MuiIconButton-root {
+        position: relative;
+    }
+    .att-del .MuiIconButton-root::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: var(--touch-min);
+        height: var(--touch-min);
+        transform: translate(-50%, -50%);
+    }
 }
 
 /* ============================================================

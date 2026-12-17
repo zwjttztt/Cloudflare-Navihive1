@@ -1104,9 +1104,9 @@ setAttachmentMode("rows");
 // ⚠️ 这一段是 **fail-closed** 硬判据（与前面五段同一套契约）：
 //   · 仿真前提（viewport / matchMedia / maxTouchPoints / nav-touch）任意一条不成立
 //     → 这一视口直接判红（push 进 failures），不是「嗯一声然后跳过」；
-//   · 七个面（A 首页 / B 设置中心 / C 底部面板弹窗 / D 批量操作条 /
-//     E 记事本 / E2 记事本·编辑 / G 命令面板）任一打不开 → 那个面判红；
-//     （2026-12-17 补 E/E2/G：窄屏下记事本是列表 / 编辑两屏，都要量）
+//   · 八个面（A 首页 / B 设置中心 / C 底部面板弹窗 / D 批量操作条 /
+//     E 记事本 / F 附件抽屉 / E2 记事本·编辑 / G 命令面板）任一打不开 → 那个面判红；
+//     （2026-12-17 补 E/F/E2/G：窄屏下记事本是列表 / 编辑两屏，F 走新增的「笔记导航」抽屉入口）
 //   · 量出来的有效热区 < 该档阈值的，判红，写明 w×h / className / surface / tier。
 // 这样「手机上触控目标够不够大」第一次被 CI 真盯着，而不是靠人肉看报告。
 //
@@ -1628,13 +1628,11 @@ async function runMobileAudit(vp) {
         }
     }
 
-    // ---- 面 E / E2：记事本（列表屏 + 编辑屏，2026-12-17 补面）----
+    // ---- 面 E / F / E2：记事本（列表屏 + 附件抽屉 + 编辑屏，2026-12-17 补面）----
     // 移动端底栏的记事本入口是 aria-label="笔记"（顶栏那颗在窄屏被隐藏）；
     // 窄屏（<768）是「列表 / 编辑」两屏切换，两个屏的控件集不同，各扫一遍。
-    // ⚠️ 附件抽屉（原计划的 F 面）在 390/375 下没有 UI 入口：bp === "mobile" 时
-    //    NotesNavPanel 整个不渲染（导航列 desktop 常驻；导航抽屉在 NotesPageShell
-    //    里只在 bp === "tablet" 打开）—— 这是产品缺口而非审计漏扫，补移动端入口前
-    //    F 面无法从界面打开，记在 docs/mobile-touch-audit-2026-11-02.md 的补记里。
+    // F 附件抽屉：2026-12-17 补了手机断点的导航入口（列表头「笔记导航」按钮 →
+    // 导航抽屉 → 附件），此前 <768 下 NotesNavPanel 不渲染、移动端够不到附件/设置等。
     {
         await evaluate(`location.href = ${JSON.stringify(site.url)}`);
         await waitRendered(evaluate, { minButtons: 8, timeoutMs: 20_000 });
@@ -1673,6 +1671,92 @@ async function runMobileAudit(vp) {
                 if (notesRes.missing) vpMissing.push("E 记事本");
                 else { for (const r of notesRes.rows) tagMobileViolation(r); vpRows.push(...notesRes.rows); }
                 reportMobileSurface(vp, "E 记事本", notesRes);
+
+                // F：附件抽屉 —— 列表头「笔记导航」→ 导航抽屉 → 附件入口。
+                // 抽屉要求列表已加载完（四档筛选 + 卡片），与桌面附件抽屉段同一套判据；
+                // 打开它依赖 2026-12-17 新增的 mobile 入口（此前手机断点够不到附件）。
+                {
+                    const navOpened = await evaluate(`(() => {
+                        const btn = document.querySelector('[data-tool="notes-nav"]');
+                        if (!btn) return 'no-nav-btn';
+                        btn.click();
+                        return 'clicked';
+                    })()`);
+                    let attEntry = false;
+                    if (navOpened === 'clicked') {
+                        const entryDeadline = Date.now() + 8000;
+                        while (Date.now() < entryDeadline) {
+                            attEntry = await evaluate(`(() => {
+                                const el = document.querySelector('[data-nav-attachments]');
+                                if (!el) return false;
+                                const r = el.getBoundingClientRect();
+                                return r.width > 0 && r.height > 0;
+                            })()`);
+                            if (attEntry) break;
+                            await new Promise(r => setTimeout(r, 200));
+                        }
+                    }
+                    if (navOpened !== 'clicked' || !attEntry) {
+                        console.error(
+                            `   面 F 附件抽屉：打不开手机导航/附件入口（nav=${navOpened} / entry=${attEntry}）—— fail-closed 判红`
+                        );
+                        vpMissing.push("F 附件抽屉");
+                    } else {
+                        await evaluate(`document.querySelector('[data-nav-attachments]').click()`);
+                        const attDeadline = Date.now() + 20_000;
+                        let attState = null;
+                        let attReady = false;
+                        while (Date.now() < attDeadline) {
+                            attState = await evaluate(`(() => {
+                                const paper = [...document.querySelectorAll('.MuiDrawer-paper')]
+                                    .find(p => p.querySelector('[data-att-filter-option]'));
+                                return {
+                                    found: Boolean(paper),
+                                    options: paper ? paper.querySelectorAll('[data-att-filter-option]').length : 0,
+                                    loading: paper ? paper.querySelectorAll('[data-att-state="loading"]').length : 0,
+                                    rows: paper ? paper.querySelectorAll('[data-attachment-row]').length : 0,
+                                };
+                            })()`);
+                            if (attState && attState.found && attState.options >= 4 && attState.loading === 0 && attState.rows > 0) {
+                                attReady = true;
+                                break;
+                            }
+                            await new Promise(r => setTimeout(r, 200));
+                        }
+                        if (!attReady) {
+                            console.error(
+                                `   面 F 附件抽屉：20 秒内没画完（筛选 ${attState?.options ?? 0}/4、加载中 ` +
+                                    `${attState?.loading ?? "?"}、卡片 ${attState?.rows ?? 0}）—— fail-closed 判红`
+                            );
+                            vpMissing.push("F 附件抽屉");
+                        } else {
+                            const attRes = await evaluate(
+                                scanMobileTouch(".MuiDrawer-paper:has([data-att-filter-option])", "F 附件抽屉")
+                            );
+                            if (attRes.missing) vpMissing.push("F 附件抽屉");
+                            else { for (const r of attRes.rows) tagMobileViolation(r); vpRows.push(...attRes.rows); }
+                            reportMobileSurface(vp, "F 附件抽屉", attRes);
+                        }
+                        // Esc 关抽屉并等四档筛选归零（残影会混进下一个面的扫描）
+                        await evaluate(`(() => {
+                            const paper = [...document.querySelectorAll('.MuiDrawer-paper')]
+                                .find(p => p.querySelector('[data-att-filter-option]')) || document.body;
+                            paper.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                            return true;
+                        })()`);
+                        const closeDeadline = Date.now() + 10_000;
+                        let left = 1;
+                        while (Date.now() < closeDeadline) {
+                            left = await evaluate(`document.querySelectorAll('[data-att-filter-option]').length`);
+                            if (left === 0) break;
+                            await new Promise(r => setTimeout(r, 150));
+                        }
+                        if (left !== 0) {
+                            console.error(`   面 F 附件抽屉：Esc 后 10 秒内没关掉（还剩 ${left} 档筛选）—— fail-closed 判红`);
+                            vpMissing.push("F 附件抽屉（未关闭）");
+                        }
+                    }
+                }
 
                 // E2：点开第一篇笔记 → 窄屏切到编辑屏（标题 / 工具栏 / 状态栏）
                 const opened = await evaluate(`(() => {

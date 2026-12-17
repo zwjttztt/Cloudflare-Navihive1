@@ -2033,6 +2033,22 @@ test("窄屏返回箭头贴整页右上角：tablet 在顶栏最右、mobile 在
     );
 });
 
+test("手机断点：列表头「笔记导航」打开导航抽屉（附件 / 设置 / 视图可达，2026-12-17 补）", () => {
+    setViewport(390);
+    mountPanel([note({ id: 1, title: "A", content: "x" })], { uploadApi: attachmentsApi });
+    assert.ok(document.querySelector('[data-list-col="1"]'), "mobile 显示列表列");
+    assert.ok(!document.querySelector("[data-nav-drawer='1']"), "抽屉默认不自动弹");
+    const navBtn = document.querySelector('button[data-tool="notes-nav"]') as HTMLElement;
+    assert.ok(navBtn, "mobile 列表头部要有「笔记导航」按钮");
+    assert.equal(navBtn.getAttribute("aria-label"), "笔记导航");
+    act(() => navBtn.click());
+    const drawer = document.querySelector("[data-nav-drawer='1']");
+    assert.ok(drawer, "点「笔记导航」后应展开导航抽屉");
+    assert.ok(drawer!.querySelector("button[data-view='all']"), "抽屉里有视图导航");
+    assert.ok(drawer!.querySelector("[data-nav-attachments]"), "抽屉里有附件入口");
+    assert.ok(drawer!.querySelector('button[data-tool="settings"]'), "抽屉里有记事本设置入口");
+});
+
 test("点内联笔记能打开它；文件夹视图里新建笔记会落进该文件夹", async () => {
     setWide();
     const created: (Partial<Note> | undefined)[] = [];

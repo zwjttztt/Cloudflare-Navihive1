@@ -12,6 +12,27 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-17 · v44.11.0（补齐：手机端记事本导航入口 / 移动端附件抽屉审计面 / 线上冒烟部署一致性）
+
+- `修复` 手机断点记事本缺导航入口（v44.10.0 记录的产品缺口）：`NotesListPane` 列表头新增
+  mobile 专属「笔记导航」按钮（`data-tool="notes-nav"`、`aria-label="笔记导航"`），
+  `NotesPageShell` 导航抽屉打开条件从 `bp === "tablet"` 扩展为 `bp === "tablet" || bp === "mobile"`；
+  抽屉复用同一份 `NotesNavPanel`（点条目自带关闭），手机端（<768）从此可达附件 / 设置 / 视图 /
+  文件夹 / 标签。`tests/notes.dom.test.tsx` 新增手机断点 DOM 用例（点导航 → 抽屉含视图 / 附件 / 设置）。
+- `测试` 移动端 a11y 审计补 **F 附件抽屉** 面：E 记事本列表 →「笔记导航」→「附件」→ 等四档筛选与
+  卡片落地 → 扫 `.MuiDrawer-paper:has([data-att-filter-option])` → Esc 关闭并确认筛选归零；
+  390×844 / 375×844 两档均 0 项违反（每视口 12 个可点元素）。F 面当场抓出真问题：附件卡片
+  右上角「删除」按钮触屏下 36×36、低于装饰档 40 → `src/index.css` 触屏守卫新增
+  `.att-del .MuiIconButton-root::after`（44×44 透明热区，视觉尺寸不变）；修复后复测通过（热区 44×44）。
+  `docs/mobile-touch-audit-2026-11-02.md` 第十节补记同步更新为「E / F / E2 / G 四面已覆盖」。
+- `测试` `script/prod-smoke.mjs` 补 4 项部署一致性检查（20 → 24 项）：HSTS 响应头在、
+  `boot-theme.js` / `boot-guard.js` 的 `?v=` 版本化未被缓存层吃掉、`/sw.js` 可取 + JS +
+  `must-revalidate`（home 被前置缓存加 `max-age=14400` 为已知差异，靠 URL 版本化绕开）、
+  `/.well-known/security.txt` 可取 + `text/plain` + `Contact:`；两站线上实测 24/24。
+- 验证：全量单测 4548 pass + 1 skip（含新增手机断点导航用例）；typecheck / lint / strict-idx /
+  build / check:budget / audit:a11y / audit:contrast / smoke 全绿；两站线上冒烟 24/24
+  （新增 4 项部署一致性检查已在 home / myhp 实测通过）。
+
 ## 2026-12-17 · v44.10.0（可后续优化批次：移动端审计补面 / 扩展权限审计 / 演练与部署基线）
 
 - `测试` 移动端可访问性审计补面（`script/a11y-audit.mjs` 双视口，fail-closed）：在原有 A 首页 /
