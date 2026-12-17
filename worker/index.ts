@@ -48,7 +48,7 @@ import { handlePublicRoutes } from "./routes/public";
 import type { RouteCtx } from "./routes/types";
 import type { Env, ExportedHandler, ScheduledController } from "./types";
 import { isSpaRoute, looksLikeAsset } from "../shared/spaRoutes";
-import { resolveRouteTier } from "../shared/apiRoutes";
+import { isKnownApiTopLevel } from "../shared/apiRoutes";
 import { absoluteSocialMeta } from "../shared/ogMeta";
 import { logger } from "../shared/logger";
 import { recordRequest, SLOW_REQUEST_MS } from "../shared/metrics";
@@ -391,10 +391,10 @@ async function handleRequest(request: Request, env: Env, rid: string): Promise<R
         const publicResponse = await handlePublicRoutes(ctx);
         if (publicResponse) return publicResponse;
 
-        // 1.5) 2026-12-17 P2-L1：未知 /api 前缀路径先回 404 —— 未登录访问拼写错的端点
+        // 1.5) 2026-12-17 P2-L1：未知顶层 API 路径先回 404 —— 未登录访问拼写错的端点
         // 应该得到"路径不存在"，而不是被鉴权中间件一律变成"请先登录"。
-        // 公开路由已在上面优先处理，所以漏登记的公开端点不会被这里误伤。
-        if (!resolveRouteTier(ctx.path).known) {
+        // 只判第一段（isKnownApiTopLevel），子路径与各域内路由照旧；公开路由已在上面处理。
+        if (!isKnownApiTopLevel(ctx.path)) {
             return new Response("API路径不存在", { status: 404, headers: TEXT_HEADERS() });
         }
 

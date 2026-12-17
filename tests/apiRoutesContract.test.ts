@@ -16,10 +16,10 @@
 // 那个判断已经进去了，仍然算认领」），那边有详细说明，这里不重复。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { API_ROUTES, NO_TIMEOUT_ROUTES, RETIRED_ROUTES, resolveRouteTier } from "../shared/apiRoutes";
+import { API_ROUTES, NO_TIMEOUT_ROUTES, RETIRED_ROUTES, isKnownApiTopLevel, resolveRouteTier } from "../shared/apiRoutes";
 import { PROTECTED_ROUTES } from "../worker/index";
 import { handlePublicRoutes } from "../worker/routes/public";
 import type { RouteCtx } from "../worker/routes/types";
@@ -306,6 +306,30 @@ test("例外路径都没有子路径（否则精确匹配会静默漏掉它们�
         [],
         `这些例外端点有了子路径，子路径会静默退回默认档（要么把子路径也列进例外，要么改成分档前缀匹配）："${withChildren.join("、")}"`,
     );
+});
+
+test("未知顶层路由守卫：Worker 实际认领的顶层前缀都在白名单里", () => {
+    const routesDir = resolve(projectDir(), "worker", "routes");
+    const prefixes = new Set<string>();
+    for (const file of readdirSync(routesDir).filter(f => f.endsWith(".ts"))) {
+        const src = readFileSync(resolve(routesDir, file), "utf8");
+        for (const m of src.matchAll(
+            /(?:path|ctx\.path)\s*(?:===|startsWith\()\s*"([a-z0-9][a-z0-9/-]*)"/g
+        )) {
+            const first = (m[1] ?? "").split("/")[0] ?? "";
+            if (first) prefixes.add(first);
+        }
+    }
+    assert.ok(prefixes.size >= 15, `只扫到 ${prefixes.size} 个前缀，守卫口径可能坏了`);
+    for (const prefix of prefixes) {
+        assert.equal(
+            isKnownApiTopLevel(prefix),
+            true,
+            `Worker 认领了 ${prefix}，但它不在顶层白名单里：未登录访问会被误判 404`
+        );
+    }
+    assert.equal(isKnownApiTopLevel("probe-does-not-exist-1234"), false);
+    assert.equal(isKnownApiTopLevel("users/12/status"), true, "子路径归顶层域管");
 });
 
 test.after(() => {

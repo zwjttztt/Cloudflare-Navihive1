@@ -236,3 +236,37 @@ export function resolveRouteTier(endpoint: string): { tier: TimeoutTier; known: 
         RETIRED_ROUTES.some((key) => path === key || path.startsWith(`${key}/`));
     return { tier: timeoutTierOf(path), known };
 }
+
+/**
+ * API 顶层前缀白名单（2026-12-17 P2-L1）：只用于「未登录访问未知路径先回 404」。
+ *
+ * 刻意**不**拿 API_ROUTES 全路径做校验：那份清单只登记超时档位覆盖的端点，
+ * `users` / `auth/invite` / `note-shares` 等真实路由并没有登记进去（CI e2e 实测
+ * 被误判 404）。这里只判第一段的「是不是一个存在的 API 域」，子路径交给各自路由
+ * 处理，未知域名（如 /api/probe-does-not-exist）才在鉴权前直接 404。
+ */
+// ⚠️ 同样不能把 Set 建在模块顶层：那会把 API_ROUTES 整份清单拖进首屏包，
+// 实测 index chunk +1.87 KB，直接把 5% 余量顶穿。这里惰性构建（Worker 第一次调用时才算），
+// 客户端没调用这个函数时整段连同清单一起被摇掉。
+let cachedApiTopPrefixes: Set<string> | null = null;
+
+function apiTopPrefixes(): Set<string> {
+    if (cachedApiTopPrefixes) return cachedApiTopPrefixes;
+    const extra = [
+        "account", "auth", "group-shares", "note-shares", "metrics", "system",
+        "healthz", "readyz", "login", "logout", "csp-report", "report-error", "rum",
+        "icons", "import", "users",
+    ];
+    cachedApiTopPrefixes = new Set<string>([
+        ...Object.keys(API_ROUTES).map(k => k.split("/")[0] ?? ""),
+        ...RETIRED_ROUTES.map(k => k.split("/")[0] ?? ""),
+        ...extra,
+    ]);
+    return cachedApiTopPrefixes;
+}
+
+/** 路径的顶层前缀是否是 Worker 认识的一个 API 域 */
+export function isKnownApiTopLevel(endpoint: string): boolean {
+    const path = endpoint.split("?")[0] ?? "";
+    return apiTopPrefixes().has(path.split("/")[0] ?? "");
+}
