@@ -12,10 +12,20 @@ const PublicGroupPage = lazy(() => import("./components/PublicGroupPage"));
 // ⚠️ 正则不再写在这里：worker/index.ts 与 server/static.ts 的 SPA 回退要用同一张表
 // 决定「哪些路径回 index.html、哪些回 404」。以前三处各写一份，前端加路由而后端
 // 没跟就是静默 404。现在统一从 shared/spaRoutes.ts 取（P2-8）。
-const publicToken = publicNoteTokenFromPath(location.pathname);
-const publicGroupToken = publicGroupTokenFromPath(location.pathname);
+// 2026-12-17 P2-L2：非规范 token 也交给公开页，让它按 API 404 显示统一的错误空态。
+const looseShare = looseShareTokenFromPath(location.pathname);
+const publicToken =
+    publicNoteTokenFromPath(location.pathname) ??
+    (looseShare?.kind === "note" ? looseShare.token : null);
+const publicGroupToken =
+    publicGroupTokenFromPath(location.pathname) ??
+    (looseShare?.kind === "group" ? looseShare.token : null);
 import { createRoot } from "react-dom/client";
-import { publicGroupTokenFromPath, publicNoteTokenFromPath } from "../shared/spaRoutes";
+import {
+    looseShareTokenFromPath,
+    publicGroupTokenFromPath,
+    publicNoteTokenFromPath,
+} from "../shared/spaRoutes";
 import "./index.css";
 import App from "./App.tsx";
 import BuildBadge from "./components/BuildBadge";

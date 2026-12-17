@@ -713,6 +713,84 @@ for (const s of centerTouch.warnSamples) {
     console.log(`   ~ ${String(s.w).padStart(4)}×${String(s.h).padStart(3)}  「${s.label}」  .${s.cls}`);
 }
 
+// 2026-12-17 P2-M5：只扫默认统计屏会漏掉其余八个面板与所有内部页签。
+// 逐面板/逐页签重跑同一把触控尺子，任一屏打不开都要显式报错（fail-closed）。
+let centerPanelTooSmall = 0;
+const navIds = await evaluate(
+    `[...document.querySelectorAll('[data-workspace-nav]')]` +
+        `.map(el => el.dataset.workspaceNav || '').filter(id => id && id !== 'logout')`
+);
+if (!Array.isArray(navIds) || navIds.length < 7) {
+    console.error(`设置中心触控审计：面板清单 ${JSON.stringify(navIds)} 覆盖不足，这一段不可信`);
+    centerPanelTooSmall += 1;
+} else {
+    for (const id of navIds) {
+        const clicked = await evaluate(`(() => {
+            const el = document.querySelector('[data-workspace-nav="${id}"]');
+            if (!el) return false;
+            el.click();
+            return true;
+        })()`);
+        if (clicked !== true) {
+            console.error(`设置中心触控审计：面板 ${id} 打不开，这一面没测到`);
+            centerPanelTooSmall += 1;
+            continue;
+        }
+        // 面板是两级 lazy：切换后旧面板还在 DOM 里一小会儿。先给一次落地时间，
+        // 再等页签数连续两次一致，避免把上一屏的页签当成新面板的来点。
+        await new Promise(r => setTimeout(r, 250));
+        let prevTabs = -1;
+        let stableTabs = 0;
+        for (let k = 0; k < 40; k++) {
+            const n = await evaluate(
+                `document.querySelectorAll('[data-workspace-panel-body] [role="tab"]').length`
+            );
+            if (n === prevTabs) {
+                stableTabs += 1;
+                if (stableTabs >= 2) break;
+            } else {
+                stableTabs = 0;
+                prevTabs = n;
+            }
+            await new Promise(r => setTimeout(r, 100));
+        }
+        const panel = await evaluate(scanTouch('[role="dialog"]'));
+        if (panel.missing || panel.tooSmall > 0) {
+            centerPanelTooSmall += panel.missing ? 1 : panel.tooSmall;
+            console.error(
+                `  面板 ${id}：缺失=${panel.missing} · 低于24px=${panel.tooSmall} · ` +
+                    JSON.stringify(panel.samples.slice(0, 5))
+            );
+        }
+        const tabCount = await evaluate(
+            `document.querySelectorAll('[data-workspace-panel-body] [role="tab"]').length`
+        );
+        for (let ti = 0; ti < tabCount; ti++) {
+            const tabClicked = await evaluate(`(() => {
+                const tabs = [...document.querySelectorAll('[data-workspace-panel-body] [role="tab"]')];
+                const tab = tabs[${ti}];
+                if (!tab) return false;
+                tab.click();
+                return true;
+            })()`);
+            if (tabClicked !== true) {
+                console.error(`设置中心触控审计：面板 ${id} 第 ${ti + 1} 张页签点不到`);
+                centerPanelTooSmall += 1;
+                continue;
+            }
+            await new Promise(r => setTimeout(r, 120));
+            const tab = await evaluate(scanTouch('[role="dialog"]'));
+            if (tab.missing || tab.tooSmall > 0) {
+                centerPanelTooSmall += tab.missing ? 1 : tab.tooSmall;
+                console.error(
+                    `  面板 ${id} 页签${ti + 1}：缺失=${tab.missing} · 低于24px=${tab.tooSmall} · ` +
+                        JSON.stringify(tab.samples.slice(0, 5))
+                );
+            }
+        }
+    }
+}
+
 // ---------- 记事本·附件抽屉（2026-11-01 加）----------
 //
 // 为什么单独一段：抽屉（`src/components/AttachmentManager.tsx`）是盖在记事本上的
@@ -1682,6 +1760,9 @@ if (notesDimRing.length > 0) {
 // 设置中心：同一把尺子（< 24px 就是 WCAG 2.5.8 违规；24~31px 只提示）
 if (centerTouch.tooSmall > 0) {
     failures.push(`设置中心：触控目标小于 24px 的 ${centerTouch.tooSmall} 个`);
+}
+if (centerPanelTooSmall > 0) {
+    failures.push(`设置中心各面板/页签：触控目标或覆盖异常 ${centerPanelTooSmall} 处`);
 }
 
 // 记事本·附件抽屉：与设置中心同一条尺子（< 24px 就是 WCAG 2.5.8 违规；

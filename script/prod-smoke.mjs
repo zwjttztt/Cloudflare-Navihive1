@@ -260,8 +260,8 @@ check(
 // 于是所有健康检查都是绿的，用户那边是白屏）。
 const badApi = await get(`/api/probe-does-not-exist-${RANDOM}`);
 check(
-    "不存在的 API 路径不是 200（401 未登录 / 404 都对）",
-    badApi.status === 401 || badApi.status === 404,
+    "不存在的 API 路径回 404（不把路径写错伪装成未登录）",
+    badApi.status === 404,
     `status=${badApi.status}`
 );
 

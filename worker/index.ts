@@ -48,6 +48,8 @@ import { handlePublicRoutes } from "./routes/public";
 import type { RouteCtx } from "./routes/types";
 import type { Env, ExportedHandler, ScheduledController } from "./types";
 import { isSpaRoute, looksLikeAsset } from "../shared/spaRoutes";
+import { resolveRouteTier } from "../shared/apiRoutes";
+import { absoluteSocialMeta } from "../shared/ogMeta";
 import { logger } from "../shared/logger";
 import { recordRequest, SLOW_REQUEST_MS } from "../shared/metrics";
 
@@ -196,9 +198,11 @@ async function resolveShareMeta(env: Env, pathname: string): Promise<ShareMeta |
  */
 async function withSharePreview(response: Response, requestUrl: URL, env: Env): Promise<Response> {
     const meta = await resolveShareMeta(env, requestUrl.pathname);
-    if (!meta) return response;
+    if (!meta) return withAbsoluteOg(response, requestUrl);
     try {
-        const html = await response.text();
+        // 先替换 index.html 里的相对图片 URL，再注入分享标签 —— 两份 og:image
+        // 并存时抓取器常取第一份，原来那份相对地址会让分享卡片没图。
+        const html = absoluteSocialMeta(await response.text(), requestUrl.origin);
         const tags = buildShareMetaTags(meta, requestUrl.toString(), requestUrl.origin);
         const headers = new Headers(response.headers);
         headers.delete("content-length");
@@ -206,6 +210,25 @@ async function withSharePreview(response: Response, requestUrl: URL, env: Env): 
         headers.set("content-type", "text/html; charset=utf-8");
         return new Response(injectShareMeta(html, tags), { status: response.status, headers });
     } catch {
+        return response;
+    }
+}
+
+/** 非分享页的 HTML：按请求 origin 补齐绝对社交卡片地址（2026-12-17 P2-M3） */
+async function withAbsoluteOg(response: Response, url: URL): Promise<Response> {
+    if (response.status !== 200) return response;
+    if (!(response.headers.get("content-type") || "").toLowerCase().includes("text/html")) {
+        return response;
+    }
+    try {
+        const html = absoluteSocialMeta(await response.text(), url.origin);
+        const headers = new Headers(response.headers);
+        headers.delete("content-length");
+        headers.delete("content-encoding");
+        headers.set("content-type", "text/html; charset=utf-8");
+        return new Response(html, { status: response.status, headers });
+    } catch {
+        // 读体失败就照原样返回，绝不让元信息锦上添花把页面搞挂
         return response;
     }
 }
@@ -292,10 +315,10 @@ async function handleRequest(request: Request, env: Env, rid: string): Promise<R
             }
             try {
                 const page = await assets.fetch(new Request(new URL("/index.html", request.url)));
-                // P0-1：分享页注入 OG / canonical；非分享路由原样返回，零额外开销。
+                // P0-1：分享页注入 OG / canonical；其余页面只补绝对社交卡片地址。
                 return parseSharePath(url.pathname)
                     ? await withSharePreview(page, url, env)
-                    : page;
+                    : await withAbsoluteOg(page, url);
             } catch {
                 return new Response("Not Found", { status: 404, headers: TEXT_HEADERS() });
             }
@@ -367,6 +390,13 @@ async function handleRequest(request: Request, env: Env, rid: string): Promise<R
         // 1) 公开路由：必须排在鉴权之前（理由见文件头）
         const publicResponse = await handlePublicRoutes(ctx);
         if (publicResponse) return publicResponse;
+
+        // 1.5) 2026-12-17 P2-L1：未知 /api 前缀路径先回 404 —— 未登录访问拼写错的端点
+        // 应该得到"路径不存在"，而不是被鉴权中间件一律变成"请先登录"。
+        // 公开路由已在上面优先处理，所以漏登记的公开端点不会被这里误伤。
+        if (!resolveRouteTier(ctx.path).known) {
+            return new Response("API路径不存在", { status: 404, headers: TEXT_HEADERS() });
+        }
 
         // 2) 鉴权中间件：没过就直接把 401 / 403 回给客户端
         const session: TokenSession = { jti: "", exp: 0 };

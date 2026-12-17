@@ -32,12 +32,20 @@ export async function handleCspReport(request: Request): Promise<Response> {
             const parsed = JSON.parse(raw) as { "csp-report"?: Record<string, unknown> };
             const report = parsed["csp-report"];
             if (report && typeof report === "object") {
-                const directive = String(
-                    report["violated-directive"] || report["effective-directive"] || "?"
-                );
+                // 2026-12-17 P2-L3：上报内容来自浏览器、可能被攻击者塞进换行伪造日志行，
+                // 这里按 errorReport 的同款规则去控制字符 + 截断（不落库，只写 observability）。
+                const clean = (value: unknown, max = 200): string => {
+                    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+                    if (typeof value !== "string") return "?";
+                    return (
+                        // eslint-disable-next-line no-control-regex -- 上报日志必须去掉换行/控制字符，防伪造日志行
+                        value.replace(/[\x00-\x1f\x7f]/g, "").slice(0, max) || "?"
+                    );
+                };
+                const directive = clean(report["violated-directive"] || report["effective-directive"]);
                 console.warn(
-                    `[CSP] directive=${directive} blocked=${String(report["blocked-uri"] || "?")} ` +
-                        `source=${String(report["source-file"] || "?")}:${String(report["line-number"] ?? "")}`
+                    `[CSP] directive=${directive} blocked=${clean(report["blocked-uri"])} ` +
+                        `source=${clean(report["source-file"])}:${clean(report["line-number"], 20)}`
                 );
             }
         }

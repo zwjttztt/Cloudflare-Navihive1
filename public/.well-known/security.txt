@@ -1,0 +1,6 @@
+# NaviHive 安全披露入口
+# 与仓库 SECURITY.md 保持一致；请优先走 GitHub Security Advisories（私密通道）。
+Contact: https://github.com/zwjttztt/Cloudflare-Navihive1/security/advisories/new
+Preferred-Languages: zh-CN, en
+Canonical: https://myhp.zwjttzt.com/.well-known/security.txt
+Expires: 2027-12-31T23:59:59Z

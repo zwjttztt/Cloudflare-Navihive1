@@ -275,7 +275,7 @@ test("serveStatic：无扩展名但不在路由表里的未知路径回 404（P2
     try {
         // 前端没有 react-router，URL 上根本不存在这些路径 —— 以前它们一律 200 吐整页 HTML
         // ⚠️ 只列**无扩展名**的：带扩展名走的是下面那条「像静态资源」分支（早就有 404）
-        for (const p of ["/notes", "/settings/account", "/.git/config", "/admin", `/s/not-a-token`]) {
+        for (const p of ["/notes", "/settings/account", "/.git/config", "/admin"]) {
             const r = fakeRes();
             const handled = await serveStatic(dir, RULES, p, "GET", r.res);
             await finish(`404 ${p}`, r.done);
@@ -440,4 +440,42 @@ test("真 _headers：CSP 的总闸与 SW 通行证都还在（少一条都不报
         sw!.set.some(([n, v]) => n === "Cache-Control" && v.includes("must-revalidate")),
         "sw.js 必须 must-revalidate，否则发新版后老客户端拿不到新壳子"
     );
+});
+
+test("serveStatic：形似分享前缀但 token 非规范也回 index.html（前端显示失效空态）", async () => {
+    const { dir, cleanup } = fixture();
+    try {
+        for (const p of ["/s/not-a-token", "/sg/invalid"]) {
+            const r = fakeRes();
+            const handled = await serveStatic(dir, RULES, p, "GET", r.res);
+            await finish(`spa ${p}`, r.done);
+            assert.equal(handled, true);
+            assert.equal(r.status(), 200, `${p} 应回 SPA 外壳`);
+            assert.ok(r.text().includes("<!doctype html>"));
+        }
+    } finally {
+        cleanup();
+    }
+});
+
+test("serveStatic：index.html 的社交卡片元信息按 Host / X-Forwarded-Proto 绝对化", async () => {
+    const { dir, cleanup } = fixture();
+    try {
+        writeFileSync(
+            path.join(dir, "index.html"),
+            '<!doctype html><html><head><meta property="og:image" content="/icons/icon-512.png" /></head><body></body></html>'
+        );
+        const r = fakeRes();
+        const handled = await serveStatic(dir, RULES, "/", "GET", r.res, {
+            host: "home.zwjttzt.com",
+            "x-forwarded-proto": "https",
+        });
+        await finish(`og ${"/"}`, r.done);
+        assert.equal(handled, true);
+        const body = r.text();
+        assert.ok(body.includes('content="https://home.zwjttzt.com/icons/icon-512.png"'));
+        assert.ok(body.includes('property="og:url"') && body.includes('rel="canonical"'));
+    } finally {
+        cleanup();
+    }
 });

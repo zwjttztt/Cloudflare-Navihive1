@@ -854,6 +854,57 @@ for (const label of ["亮色", "暗色"]) {
     centerFailed += center.total;
     report(`${label}·设置中心（左栏 ${navCount} 条）`, center);
 
+    // 2026-12-17 P2-M5：上面只扫了默认「统计」屏。左栏每个面板、面板内每张页签都要扫，
+    // 否则 P0/P1/P2 大改过的那些界面从来没进过对比度审计，"0 处不合格"是假绿。
+    const navIds = await evaluate(
+        `[...document.querySelectorAll('[data-workspace-nav]')]` +
+            `.map(el => el.dataset.workspaceNav || '').filter(id => id && id !== 'logout')`
+    );
+    if (!Array.isArray(navIds) || navIds.length < 7) {
+        console.error(`对比度审计：设置中心只找到 ${JSON.stringify(navIds)} 个面板，覆盖不足，这一阶段不可信`);
+        centerFailed += 1;
+    } else {
+        for (const id of navIds) {
+            const clicked = await evaluate(`(() => {
+                const el = document.querySelector('[data-workspace-nav="${id}"]');
+                if (!el) return false;
+                el.click();
+                return true;
+            })()`);
+            if (clicked !== true) {
+                console.error(`对比度审计：面板 ${id} 打不开，这一面没测到`);
+                centerFailed += 1;
+                continue;
+            }
+            await waitAnimationsSettled();
+            const panel = await evaluate(SCAN);
+            centerFailed += panel.total;
+            report(`${label}·设置中心/${id}`, panel);
+
+            const tabCount = await evaluate(
+                `document.querySelectorAll('[data-workspace-panel-body] [role="tab"]').length`
+            );
+            for (let ti = 0; ti < tabCount; ti++) {
+                const tabClicked = await evaluate(`(() => {
+                    const tabs = [...document.querySelectorAll('[data-workspace-panel-body] [role="tab"]')];
+                    const tab = tabs[${ti}];
+                    if (!tab) return false;
+                    tab.click();
+                    return true;
+                })()`);
+                if (tabClicked !== true) {
+                    console.error(`对比度审计：面板 ${id} 第 ${ti + 1} 张页签点不到，没测到`);
+                    centerFailed += 1;
+                    continue;
+                }
+                await waitAnimationsSettled();
+                const tab = await evaluate(SCAN);
+                centerFailed += tab.total;
+                report(`${label}·设置中心/${id}/页签${ti + 1}`, tab);
+            }
+        }
+    }
+
     // 收尾回首页：下一轮「切主题」必须在没有 Modal 遮挡的页面上操作
     await reloadHome();
 }

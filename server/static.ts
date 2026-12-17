@@ -11,6 +11,7 @@ import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
 import path from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import { isSpaRoute, looksLikeAsset } from "../shared/spaRoutes";
+import { absoluteSocialMeta } from "../shared/ogMeta";
 
 export interface HeaderRule {
     match: RegExp;
@@ -240,6 +241,14 @@ export function applyHeaderRules(rules: HeaderRule[], pathname: string, headers:
  * 带扩展名的未命中请求回 404（理由见 looksLikeAsset），无扩展名但不在路由表里的
  * 未知路径同样回 404（P2-8，理由见函数内注释）。路由表在 shared/spaRoutes.ts。
  */
+/** 自托管侧的 HTML 社交卡片 origin：反代传 https，直连时按 http */
+function requestOrigin(reqHeaders?: IncomingHttpHeaders): string {
+    const host = reqHeaders?.host || "localhost";
+    const raw = reqHeaders?.["x-forwarded-proto"];
+    const proto = (Array.isArray(raw) ? raw[0] : raw?.split(",")[0]?.trim()) || "http";
+    return `${proto}://${host}`;
+}
+
 /** 统一写 404：规则照旧按**请求路径**套（与 CF 上 assets 的响应一致） */
 function writeNotFound(
     rules: HeaderRule[],
@@ -316,16 +325,27 @@ export async function serveStatic(
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
+    // 2026-12-17 P2-M3：自托管侧同样给 index.html 补绝对 og:image / og:url / canonical。
+    // 按请求头算 origin（反代传 X-Forwarded-Proto），转换失败就退回原文件字节。
+    let htmlBody: Buffer | undefined;
+    if (ext === ".html" && filePath.endsWith("index.html")) {
+        try {
+            htmlBody = Buffer.from(absoluteSocialMeta(await readFile(filePath, "utf8"), requestOrigin(reqHeaders)));
+        } catch {
+            htmlBody = undefined;
+        }
+    }
+    const bodySize = htmlBody?.length ?? info.size;
     const headers: Record<string, string> = {
         "Content-Type": contentType,
-        "Content-Length": String(info.size),
+        "Content-Length": String(bodySize),
     };
     applyHeaderRules(rules, pathname, headers);
 
     // 带 hash 的构建产物自己就有 immutable 强缓存，再给 ETag 是白搭；
     // 没带 hash 的（index.html、/s/<token> 落到的那份）才靠 ETag 让条件请求成立。
     const hashed = isHashedAsset(filePath);
-    const etag = hashed ? undefined : weakEtagFor(info.size, info.mtimeMs);
+    const etag = hashed ? undefined : weakEtagFor(bodySize, info.mtimeMs);
     if (etag) headers["ETag"] = etag;
 
     if (etag && ifNoneMatchHits(headersIn?.["if-none-match"], etag)) {
@@ -373,6 +393,15 @@ export async function serveStatic(
     }
 
     if (canGzip && !hashed) {
+        if (htmlBody) {
+            // HTML 已经在内存里，直接压完写回，能拿到准确的 Content-Length
+            const gz = gzipSync(htmlBody);
+            headers["Content-Length"] = String(gz.length);
+            res.writeHead(200, headers);
+            if (method === "HEAD") res.end();
+            else res.end(gz);
+            return true;
+        }
         // 流式压：不缓冲整个文件，代价是拿不到压缩后的长度（交给 chunked）
         delete headers["Content-Length"];
         res.writeHead(200, headers);
@@ -395,6 +424,10 @@ export async function serveStatic(
     res.writeHead(200, headers);
     if (method === "HEAD") {
         res.end();
+        return true;
+    }
+    if (htmlBody) {
+        res.end(htmlBody);
         return true;
     }
     const stream = createReadStream(filePath);

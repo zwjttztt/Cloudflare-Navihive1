@@ -397,10 +397,11 @@ export function AccountPanel({
                     {isOwner ? <Tab label='管理' /> : null}
                 </Tabs>
             </WorkspaceStickyTop>
-            <DialogContent
+            {/* 2026-12-17 P2-M4：中心内不再套 MUI DialogContent（自带 overflow:auto 与
+                额外 px:3）—— 横向 padding 由 SettingsWorkspacePanel 统一提供。 */}
+            <Box
                 sx={{
                     ...dialogContentSx,
-                    px: 3,
                     pt: 1,
                     pb: 2,
                     // 本弹窗表单密集，帮助文字比外壳更紧（上间距 / 字号 / 行高）；
@@ -893,7 +894,7 @@ export function AccountPanel({
 
                     </Stack>
                 )}
-            </DialogContent>
+            </Box>
         </>
     );
 

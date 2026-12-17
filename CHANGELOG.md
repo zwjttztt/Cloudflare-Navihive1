@@ -12,6 +12,25 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-17 · v44.8.0（全面审查 P2：社交卡片 / 设置一致性 / 审计覆盖 / API 语义）
+
+- `修复` 社交卡片元信息绝对化：新增 `shared/ogMeta.ts`，Worker 与自托管静态层共用——
+  按请求 origin 把 `og:image` / `twitter:image` 从相对路径改成绝对 URL，补 `og:url` 与
+  `canonical`（分享页先绝对化再注入分享 OG，避免两份 og:image 以第一份相对地址为准）。
+- `优化` 设置中心视觉一致性：「外观与搜索 / 数据与维护 / 账号与安全」去掉内层 `px:3`
+  与 AccountDialog 的嵌套 `DialogContent`，横向 padding 统一由面板外壳提供，内容不再比其它屏多缩进 24px。
+- `测试` a11y / 对比度审计从「只扫设置中心默认统计屏」扩展为遍历左栏全部面板及面板内每张页签；
+  新覆盖面当场抓出并修复：快捷键页「…」对比度 4.3、回收站「清空回收站」与 AI「保存」禁用态文字
+  过淡、快捷键页「关于 NaviHive」内联链接触控高度仅 16px；并加上面板切换后等真实页签稳定的等待。
+- `修复` 未登录访问不存在的 `/api/*` 先回 404（公开路由处理后、鉴权中间件之前），
+  不再把路径写错一律伪装成「请先登录」；prod-smoke 同步收紧。
+- `优化` 形似分享前缀但 token 非规范（`/s/invalid`、`/sg/invalid`）也回 SPA 外壳，
+  前端宽松取 token 交给公开页按 API 404 渲染统一「分享不存在或已失效」空态，不再吐裸文本 404。
+- `安全` CSP 违规上报的日志字段去换行/控制字符并截断，防伪造日志行。
+- `文档` 新增 `/.well-known/security.txt`（GitHub Security Advisories 私密通道）。
+- 新增 `tests/ogMeta.test.ts` 与多条回归用例；全量 4535 pass + 1 skip；
+  typecheck / lint / strict-idx / build / budget / smoke / a11y / contrast 全绿。
+
 ## 2026-12-16 · v44.7.0（全面审查 P1 修复：HTTPS 强制 / RUM 限流 / 缓存头）
 
 - `安全` Cloudflare 平台上的明文 HTTP 请求统一 308 跳 HTTPS（保留方法与请求体）：Worker 入口在

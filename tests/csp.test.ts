@@ -90,3 +90,32 @@ test("csp 报告超 8KB 直接丢弃（不解析、不 warn）", async () => {
         console.warn = orig;
     }
 });
+
+test("csp 报告里的换行/控制字符被清理（防日志伪造），长字段被截断", async () => {
+    const orig = console.warn;
+    const captured: string[] = [];
+    console.warn = (...args: unknown[]) => {
+        captured.push(args.join(" "));
+    };
+    try {
+        await handleCspReport(
+            makeReq(
+                JSON.stringify({
+                    "csp-report": {
+                        "violated-directive": "script-src\n[FAKE] admin logged in",
+                        "blocked-uri": "https://evil.example/\x01x",
+                        "source-file": "a".repeat(500),
+                        "line-number": 42,
+                    },
+                })
+            )
+        );
+        assert.equal(captured.length, 1);
+        assert.ok(!captured[0].includes("\n"), "不能保留换行伪造日志行");
+        assert.ok(!captured[0].includes("\x01"), "控制字符要被去掉");
+        assert.ok(captured[0].length < 400, "长字段要截断");
+        assert.match(captured[0], /:42$/, "数字行号仍要保留");
+    } finally {
+        console.warn = orig;
+    }
+});

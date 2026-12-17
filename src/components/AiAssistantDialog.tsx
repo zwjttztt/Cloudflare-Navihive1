@@ -516,6 +516,10 @@ export function AiPanel({
                     variant='contained'
                     disabled={saving || loading}
                     onClick={() => void save()}
+                    sx={{
+                        // MUI 默认 text.disabled 在暗色底只有 2.61:1；禁用态仍要看得清按钮在说什么。
+                        "&.Mui-disabled": { color: "text.secondary" },
+                    }}
                 >
                     {saving ? "保存中…" : "保存"}
                 </Button>

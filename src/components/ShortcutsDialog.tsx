@@ -124,7 +124,9 @@ export function ShortcutsPanel({ canInstall = false, onInstallApp }: ShortcutsPa
                                                 <Typography
                                                     key={i}
                                                     component='span'
-                                                    sx={{ fontSize: 12, opacity: 0.6 }}
+                                                    // 原来用 opacity:0.6 把 body1 淡化到 4.3:1（12px 需 4.5）；
+                                                    // 改用 text.secondary，亮暗两态都达标。
+                                                    sx={{ fontSize: 12, color: "text.secondary" }}
                                                 >
                                                     …
                                                 </Typography>
@@ -219,7 +221,14 @@ export function ShortcutsPanel({ canInstall = false, onInstallApp }: ShortcutsPa
                         href='/about.html'
                         target='_blank'
                         rel='noopener'
-                        sx={{ color: "primary.main" }}
+                        sx={{
+                            color: "primary.main",
+                            // 纯文字内联链接原来只有 16px 高，触控审计在「快捷键」页签抓到
+                            // 低于 24px 的可点元素（WCAG 2.5.8）—— 撑到 24 但不换行。
+                            display: "inline-flex",
+                            alignItems: "center",
+                            minHeight: 24,
+                        }}
                     >
                         关于 NaviHive
                     </Box>

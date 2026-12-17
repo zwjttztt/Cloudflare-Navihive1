@@ -160,7 +160,8 @@ export function ConfigPanel({
                     [data-workspace-panel-body]，吸顶页签才真正钉得住。 */}
                 <Box
                     sx={{
-                        px: 3,
+                        // 横向 padding 由 SettingsWorkspacePanel 统一提供（sm+ 24px），
+                        // 这里再套一层 px:3 会让外观/数据两屏比其它面板多缩进 24px。
                         pt: 1,
                         pb: 2,
                         // 说明文字统一收紧：默认 helperText 的行高和上间距太占地方

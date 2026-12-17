@@ -267,7 +267,11 @@ export function RecyclePanel({
                     size='small'
                     disabled={items.length === 0 || busyId !== null}
                     onClick={() => setConfirmClear(true)}
-                    sx={{ mr: "auto" }}
+                    sx={{
+                        mr: "auto",
+                        // MUI 默认 text.disabled 在白底只有 1.88:1；禁用态仍应看得清按钮在说什么。
+                        "&.Mui-disabled": { color: "text.secondary" },
+                    }}
                 >
                     清空回收站
                 </Button>

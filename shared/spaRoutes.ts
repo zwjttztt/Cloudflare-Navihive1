@@ -76,10 +76,28 @@ export function looksLikeAsset(pathname: string): boolean {
     return ASSET_EXT_RE.test(last);
 }
 
+/**
+ * 分享前缀下的任意 token 段都按 SPA 路由处理（2026-12-17 P2-L2）：
+ * 无效 / 过期 / 手抖截断的链接也要拿到整页 HTML，由前端按 API 404 渲染统一的
+ * "分享不存在或已失效" 空态，而不是裸文本 Not Found（没有样式、没有返回入口）。
+ * ⚠️ 只放宽「是否回退 index.html」；令牌提取仍保持严格 64 位 hex（见下面两个函数），
+ * 前端用 looseShareTokenFromPath 取到的非规范段直接交给公开页去请求并展示错误。
+ */
+const SHARE_PREFIX_ROUTE_RE = /^\/(s|sg)\/([^/]+)$/;
+
 /** 是否是前端真实存在的路由（决定要不要回退 index.html） */
 export function isSpaRoute(pathname: string): boolean {
     const p = normalizeSpaPath(pathname);
-    return SPA_ROUTES.some(route => route.match.test(p));
+    return SPA_ROUTES.some(route => route.match.test(p)) || SHARE_PREFIX_ROUTE_RE.test(p);
+}
+
+/** 宽松取分享 token（含非规范段）：只给前端渲染错误态用，不做服务端身份判定 */
+export function looseShareTokenFromPath(
+    pathname: string
+): { kind: "note" | "group"; token: string } | null {
+    const m = SHARE_PREFIX_ROUTE_RE.exec(normalizeSpaPath(pathname));
+    if (!m) return null;
+    return { kind: m[1] === "sg" ? "group" : "note", token: m[2] ?? "" };
 }
 
 /** /s/<token> 里的 token，不是这条路由返回 null */

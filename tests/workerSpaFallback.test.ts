@@ -62,16 +62,22 @@ test("非 API 无扩展名路径(GET) 取入口 /index.html 做 SPA 回退（规
     assert.ok((await res.text()).includes("app"));
 });
 
-test("根路径 / (GET) 也取 /index.html 回退", async () => {
+test("根路径 / (GET) 也取 /index.html 回退，且社交卡片补绝对 origin", async () => {
     let seenUrl = "";
     const env = envWithAssets(async (req) => {
         seenUrl = req.url;
-        return immutableResponse("<!doctype html>", { status: 200, headers: { "Content-Type": "text/html" } });
+        return immutableResponse(
+            '<!doctype html><html><head><meta property="og:image" content="/icons/icon-512.png" /></head><body></body></html>',
+            { status: 200, headers: { "Content-Type": "text/html" } }
+        );
     });
     const res = await worker.fetch(new Request("https://nav.example.com/"), env);
     assert.equal(seenUrl, "https://nav.example.com/index.html");
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+    const html = await res.text();
+    assert.ok(html.includes('content="https://nav.example.com/icons/icon-512.png"'), "相对图片 URL 要按请求 origin 绝对化");
+    assert.ok(html.includes('property="og:url"') && html.includes('rel="canonical"'), "补 og:url 与 canonical");
 });
 
 test("带扩展名的未命中静态路径转发 ASSETS、由资产层回 404（不返回 HTML，避免 MIME 不符）", async () => {
@@ -141,11 +147,28 @@ test("无扩展名但不在前端路由表里的未知路径回 404，不吐整�
     // 以前这些一律回退 index.html，扫描器眼里「本站什么都存在」。
     // ⚠️ 只列**无扩展名**的路径：带扩展名（如 /wp-login.php）属于静态资产分支，
     // 由资产层自己回 404（mock 里它会回 200），不归路由表管。
-    for (const p of ["/notes", "/settings/account", "/.git/config", "/admin", "/s/not-a-token"]) {
+    for (const p of ["/notes", "/settings/account", "/.git/config", "/admin"]) {
         const res = await worker.fetch(new Request(`https://nav.example.com${p}`), env);
         assert.equal(res.status, 404, `${p} 应当 404`);
     }
     assert.equal(called, false, "未知路径不该再去问 ASSETS");
+});
+
+test("分享前缀下非规范 token 也回 SPA 外壳，由前端渲染失效空态（P2-L2）", async () => {
+    let called = false;
+    const env = envWithAssets(async () => {
+        called = true;
+        return immutableResponse("<!doctype html><html><body>app</body></html>", {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+        });
+    });
+    for (const p of ["/s/not-a-token", "/sg/invalid"]) {
+        const res = await worker.fetch(new Request(`https://nav.example.com${p}`), env);
+        assert.equal(res.status, 200, `${p} 应回 SPA 外壳，不能是裸文本 404`);
+        assert.ok((await res.text()).includes("<!doctype html>"));
+    }
+    assert.equal(called, true);
 });
 
 test("路由表内的三条路径都取 /index.html（表在 shared/spaRoutes.ts）", async () => {

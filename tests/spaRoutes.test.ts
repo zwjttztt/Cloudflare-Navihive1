@@ -21,6 +21,7 @@ import { PassThrough } from "node:stream";
 import type { ServerResponse } from "node:http";
 import {
     isSpaRoute,
+    looseShareTokenFromPath,
     looksLikeAsset,
     normalizeSpaPath,
     publicGroupTokenFromPath,
@@ -51,12 +52,15 @@ test("路由表外的一律不命中：无扩展名的未知路径不再回退",
         "/settings/account",
         "/.git/config",
         "/admin",
-        "/s/not-a-token", // 形似但令牌不是 64 位 hex
-        `/s/${TOKEN.toUpperCase()}`, // 大写 hex 不是真令牌（生成端只出小写）
-        `/s/${TOKEN}x`, // 多一位
-        "/s/", // 缺令牌
+        "/s/", // 没有 token 段，不是分享路由
+        "/sg/",
     ]) {
         assert.equal(isSpaRoute(p), false, `${p} 不该在路由表里`);
+    }
+    // 2026-12-17 P2-L2：形似分享前缀但 token 非规范也要回 SPA —— 交给前端渲染
+    // 统一的「分享不存在或已失效」空态，而不是裸文本 404。
+    for (const p of ["/s/not-a-token", `/s/${TOKEN.toUpperCase()}`, `/s/${TOKEN}x`, "/sg/invalid"]) {
+        assert.equal(isSpaRoute(p), true, `${p} 应回 SPA 外壳`);
     }
 });
 
@@ -134,7 +138,7 @@ test("自托管：路由表内的路径回 200 + index.html，表外的无扩展
             assert.ok(r.text().includes("<!doctype html>"), `${p} 应当回整页 HTML`);
         }
         // ⚠️ 只列**无扩展名**的（带扩展名走 looksLikeAsset 那条分支）
-        for (const p of ["/notes", "/.git/config", "/admin", "/s/nope"]) {
+        for (const p of ["/notes", "/.git/config", "/admin"]) {
             const r = fakeRes();
             await serveStatic(dir, NO_RULES, p, "GET", r.res);
             await r.done;
@@ -189,4 +193,12 @@ test("静态守卫：后端回退必须先判路由表再回 index.html（不能
         staticGuard < staticFallback,
         "serveStatic 回退 index.html 之前必须先过 isSpaRoute"
     );
+});
+
+test("looseShareTokenFromPath：宽松取 token 只给错误态用，两条前缀不串味", () => {
+    assert.deepEqual(looseShareTokenFromPath(`/s/${TOKEN}`), { kind: "note", token: TOKEN });
+    assert.deepEqual(looseShareTokenFromPath(`/sg/${TOKEN}`), { kind: "group", token: TOKEN });
+    assert.deepEqual(looseShareTokenFromPath("/s/not-a-token"), { kind: "note", token: "not-a-token" });
+    assert.equal(looseShareTokenFromPath("/notes"), null);
+    assert.equal(looseShareTokenFromPath("/s/"), null);
 });
