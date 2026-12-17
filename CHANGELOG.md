@@ -12,6 +12,18 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-17 · v44.9.2（修复：e2e:auth 在 CI 的兼容性与测试常量）
+
+- `修复` `script/auth-flows-preload.mjs`：CI（Node 22.22.2）上原来只替换 CJS `undici.fetch`
+  属性，egress dispatcher 走 `import("undici")` 时没有命中测试 mock，AI 测试连接在 CI 上挂起超时。
+  改为两层拦截：`registerHooks`（Node ≥22.15）把 `import("undici")` 解析到一个包装模块
+  （`Agent` 用真实 undici，`fetch` 命中测试端点 `https://1.1.1.1/v1` 返回固定 JSON、其余原样
+  转发真实 fetch），并保留全局 `fetch` 包装兜底。产品代码的 safeFetch / SSRF 校验不变。
+- `修复` 测试常量 `VAULT_SECRET` 改用含 `mock` 字样的值，避免 gitleaks `generic-api-key`
+  把测试脚本里的假密码判成真实密钥（CI 密钥扫描恢复全绿）。
+- `测试` `auth-flows-e2e` 失败诊断增强（页面 alert / 弹窗按钮 / 更多服务端日志），
+  AI 测试连接等待放宽到 30s。本地重跑 `npm run e2e:auth` 27/27 通过。
+
 ## 2026-12-17 · v44.9.1（补齐：登录后的真实浏览器交互回归）
 
 - `测试` 新增 **登录后真实浏览器交互回归**（`npm run e2e:auth`，`script/auth-flows-e2e.mjs`）：

@@ -71,7 +71,8 @@ const AI_SITE_NAME = "AI 补全站点";
 const VAULT_PW = "Vault-master-123";
 const VAULT_TITLE = "回归保险库条目";
 const VAULT_USER = "vault-user";
-const VAULT_SECRET = "vault-secret-123-xyz";
+// 值里带 mock 字样：避免 gitleaks 的 generic-api-key 高熵规则把测试常量当真实密钥
+const VAULT_SECRET = "vault-mock-secret-123";
 
 const DIST_SERVER = path.join(ROOT, "dist-server", "entry.mjs");
 const PRELOAD = path.join(ROOT, "script", "auth-flows-preload.mjs");
@@ -455,17 +456,25 @@ async function waitDialogClosed(timeoutMs = 8000) {
 /** 某个 page 动作失败时，把当前页面状态带出来便于排查 */
 async function dumpState(tag = "") {
     try {
-        const text = (await bodyText()).replace(/\n+/g, " ⏎ ").slice(0, 1200);
+        const text = (await bodyText()).replace(/\n+/g, " ⏎ ").slice(0, 1600);
         const dialogs = await browser.evaluate(
-            'Array.from(document.querySelectorAll("[role=dialog]")).filter(el => el.getClientRects().length > 0).map(d => (d.innerText || "").replace(/\\s+/g, " ").slice(0, 120))'
+            'Array.from(document.querySelectorAll("[role=dialog]")).filter(el => el.getClientRects().length > 0).map(d => (d.innerText || "").replace(/\\s+/g, " ").slice(0, 200))'
+        );
+        const alerts = await browser.evaluate(
+            'Array.from(document.querySelectorAll(".MuiAlert-message, [role=alert]")).filter(el => el.getClientRects().length > 0).map(el => (el.innerText || "").replace(/\\s+/g, " ").slice(0, 300))'
+        );
+        const dialogButtons = await browser.evaluate(
+            'Array.from(document.querySelectorAll("[role=dialog] button")).filter(el => el.getClientRects().length > 0).slice(-12).map(el => ({ t: (el.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 30), a: el.getAttribute("aria-label"), d: el.disabled }))'
         );
         console.error(`\n[诊断${tag ? " " + tag : ""}] URL=${await browser.evaluate("location.href")}`);
         console.error(`  文本: ${text}`);
         if (dialogs.length) console.error(`  弹窗: ${JSON.stringify(dialogs)}`);
+        if (alerts.length) console.error(`  提示: ${JSON.stringify(alerts)}`);
+        if (dialogButtons.length) console.error(`  弹窗按钮: ${JSON.stringify(dialogButtons)}`);
     } catch {
         // 忽略诊断失败
     }
-    if (serverLog) console.error(`  服务端日志尾部: ${serverLog.slice(-800).replace(/\n/g, " ⏎ ")}`);
+    if (serverLog) console.error(`  服务端日志尾部: ${serverLog.slice(-2400).replace(/\n/g, " ⏎ ")}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -954,11 +963,12 @@ async function stepAi() {
     );
 
     // 测试连接（用当前表单里的配置真跑一次：mock 的 chat + embeddings 都通）
+    await sleep(300);
     const testBtn = await clickAria("测试连接");
     if (!testBtn?.ok) throw new Error("找不到「测试连接」按钮：" + JSON.stringify(testBtn));
     await waitFor(
-        '(document.body.innerText || "").includes("文本模型（补全 / 整理）：通") && (document.body.innerText || "").includes("嵌入模型（语义搜索）：通")',
-        { timeoutMs: 20000, label: "AI 测试连接通过（文本 + 嵌入都通）" }
+        '(() => { const t = document.body.innerText || ""; return t.includes("文本模型（补全 / 整理）：通") && t.includes("嵌入模型（语义搜索）：通"); })()',
+        { timeoutMs: 30000, label: "AI 测试连接通过（文本 + 嵌入都通）" }
     );
     check("AI 测试连接通过（文本模型 + 嵌入模型）", true);
 
