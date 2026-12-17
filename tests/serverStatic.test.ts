@@ -458,6 +458,30 @@ test("serveStatic：形似分享前缀但 token 非规范也回 index.html（前
     }
 });
 
+test("serveStatic：未显式传请求头时也从 res.req.headers 取 Host（线上 5 参调用点）", async () => {
+    const { dir, cleanup } = fixture();
+    try {
+        writeFileSync(
+            path.join(dir, "index.html"),
+            '<!doctype html><html><head><meta property="og:image" content="/icons/icon-512.png" /></head><body></body></html>'
+        );
+        const r = fakeRes();
+        // 复刻 server/entry.ts 的 5 参调用：reqHeaders 不传，只靠 res.req.headers
+        (r.res as unknown as { req: { headers: Record<string, string> } }).req = {
+            headers: { host: "home.zwjttzt.com", "x-forwarded-proto": "https" },
+        };
+        const handled = await serveStatic(dir, RULES, "/", "GET", r.res);
+        await finish("og fallback", r.done);
+        assert.equal(handled, true);
+        assert.ok(
+            r.text().includes('content="https://home.zwjttzt.com/icons/icon-512.png"'),
+            "不能回退成 http://localhost"
+        );
+    } finally {
+        cleanup();
+    }
+});
+
 test("serveStatic：index.html 的社交卡片元信息按 Host / X-Forwarded-Proto 绝对化", async () => {
     const { dir, cleanup } = fixture();
     try {

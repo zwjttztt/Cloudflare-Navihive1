@@ -26,12 +26,13 @@
   不再把路径写错一律伪装成「请先登录」；prod-smoke 同步收紧。CI e2e 暴露首版按
   `API_ROUTES` 全路径判定过严（users / auth/invite 等真实端点被误判 404），改为
   **顶层前缀白名单**（惰性构建，避免清单进首屏包顶破 5% 预算），并加源码扫描守卫测试；
-  本地 e2e 40/40 通过。
+  本地 e2e 40/40 通过。线上验收又抓到自托管侧 `requestOrigin()` 误用可选参数而非已解析
+  请求头、把 OG 地址写成 `http://localhost` 的问题，已修并加 5 参调用点回归测试。
 - `优化` 形似分享前缀但 token 非规范（`/s/invalid`、`/sg/invalid`）也回 SPA 外壳，
   前端宽松取 token 交给公开页按 API 404 渲染统一「分享不存在或已失效」空态，不再吐裸文本 404。
 - `安全` CSP 违规上报的日志字段去换行/控制字符并截断，防伪造日志行。
 - `文档` 新增 `/.well-known/security.txt`（GitHub Security Advisories 私密通道）。
-- 新增 `tests/ogMeta.test.ts` 与多条回归用例；全量 4536 pass + 1 skip；
+- 新增 `tests/ogMeta.test.ts` 与多条回归用例；全量 4537 pass + 1 skip；
   typecheck / lint / strict-idx / build / budget / smoke / e2e / a11y / contrast 全绿。
 
 ## 2026-12-16 · v44.7.0（全面审查 P1 修复：HTTPS 强制 / RUM 限流 / 缓存头）

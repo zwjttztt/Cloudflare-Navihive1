@@ -330,7 +330,7 @@ export async function serveStatic(
     let htmlBody: Buffer | undefined;
     if (ext === ".html" && filePath.endsWith("index.html")) {
         try {
-            htmlBody = Buffer.from(absoluteSocialMeta(await readFile(filePath, "utf8"), requestOrigin(reqHeaders)));
+            htmlBody = Buffer.from(absoluteSocialMeta(await readFile(filePath, "utf8"), requestOrigin(headersIn)));
         } catch {
             htmlBody = undefined;
         }
