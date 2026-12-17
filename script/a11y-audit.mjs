@@ -1104,8 +1104,9 @@ setAttachmentMode("rows");
 // ⚠️ 这一段是 **fail-closed** 硬判据（与前面五段同一套契约）：
 //   · 仿真前提（viewport / matchMedia / maxTouchPoints / nav-touch）任意一条不成立
 //     → 这一视口直接判红（push 进 failures），不是「嗯一声然后跳过」；
-//   · 四个面（A 首页 / B 设置中心 / C 底部面板弹窗 / D 批量操作条）任一打不开
-//     → 那个面判红；
+//   · 七个面（A 首页 / B 设置中心 / C 底部面板弹窗 / D 批量操作条 /
+//     E 记事本 / E2 记事本·编辑 / G 命令面板）任一打不开 → 那个面判红；
+//     （2026-12-17 补 E/E2/G：窄屏下记事本是列表 / 编辑两屏，都要量）
 //   · 量出来的有效热区 < 该档阈值的，判红，写明 w×h / className / surface / tier。
 // 这样「手机上触控目标够不够大」第一次被 CI 真盯着，而不是靠人肉看报告。
 //
@@ -1627,6 +1628,140 @@ async function runMobileAudit(vp) {
         }
     }
 
+    // ---- 面 E / E2：记事本（列表屏 + 编辑屏，2026-12-17 补面）----
+    // 移动端底栏的记事本入口是 aria-label="笔记"（顶栏那颗在窄屏被隐藏）；
+    // 窄屏（<768）是「列表 / 编辑」两屏切换，两个屏的控件集不同，各扫一遍。
+    // ⚠️ 附件抽屉（原计划的 F 面）在 390/375 下没有 UI 入口：bp === "mobile" 时
+    //    NotesNavPanel 整个不渲染（导航列 desktop 常驻；导航抽屉在 NotesPageShell
+    //    里只在 bp === "tablet" 打开）—— 这是产品缺口而非审计漏扫，补移动端入口前
+    //    F 面无法从界面打开，记在 docs/mobile-touch-audit-2026-11-02.md 的补记里。
+    {
+        await evaluate(`location.href = ${JSON.stringify(site.url)}`);
+        await waitRendered(evaluate, { minButtons: 8, timeoutMs: 20_000 });
+        const notesTab = await evaluate(`(() => {
+            const vis = el => {
+                const s = getComputedStyle(el);
+                const r = el.getBoundingClientRect();
+                return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+            };
+            const btn = [...document.querySelectorAll('button')].filter(vis)
+                .find(b => (b.getAttribute('aria-label') || '') === '笔记');
+            if (!btn) return 'no-tab';
+            btn.click();
+            return 'clicked';
+        })()`);
+        if (notesTab !== 'clicked') {
+            console.error(`   面 E 记事本：底栏「笔记」入口找不到（${notesTab}）—— fail-closed 判红`);
+            vpMissing.push("E 记事本");
+        } else {
+            const deadline = Date.now() + 25_000;
+            let ready = false;
+            while (Date.now() < deadline) {
+                ready = await evaluate(
+                    `Boolean(document.querySelector('[data-notes-root]')) && (document.body.innerText || '').includes('会议纪要')`
+                );
+                if (ready) break;
+                await new Promise(r => setTimeout(r, 250));
+            }
+            if (!ready) {
+                console.error(
+                    "   面 E 记事本：打开后 25 秒内没渲染出 [data-notes-root] 与桩笔记 —— fail-closed 判红"
+                );
+                vpMissing.push("E 记事本");
+            } else {
+                const notesRes = await evaluate(scanMobileTouch("[data-notes-root]", "E 记事本"));
+                if (notesRes.missing) vpMissing.push("E 记事本");
+                else { for (const r of notesRes.rows) tagMobileViolation(r); vpRows.push(...notesRes.rows); }
+                reportMobileSurface(vp, "E 记事本", notesRes);
+
+                // E2：点开第一篇笔记 → 窄屏切到编辑屏（标题 / 工具栏 / 状态栏）
+                const opened = await evaluate(`(() => {
+                    const row = document.querySelector('[data-note-id]');
+                    if (!row) return 'no-note-row';
+                    row.click();
+                    return 'clicked';
+                })()`);
+                let editReady = false;
+                if (opened === 'clicked') {
+                    const editDeadline = Date.now() + 20_000;
+                    while (Date.now() < editDeadline) {
+                        editReady = await evaluate(`Boolean(document.querySelector('[data-notes-root] [aria-label="笔记标题"]'))`);
+                        if (editReady) break;
+                        await new Promise(r => setTimeout(r, 250));
+                    }
+                }
+                if (!editReady) {
+                    console.error(
+                        `   面 E2 记事本·编辑：点开笔记后 20 秒内没进编辑屏（${opened}）—— fail-closed 判红`
+                    );
+                    vpMissing.push("E2 记事本·编辑");
+                } else {
+                    const editRes = await evaluate(scanMobileTouch("[data-notes-root]", "E2 记事本·编辑"));
+                    if (editRes.missing) vpMissing.push("E2 记事本·编辑");
+                    else { for (const r of editRes.rows) tagMobileViolation(r); vpRows.push(...editRes.rows); }
+                    reportMobileSurface(vp, "E2 记事本·编辑", editRes);
+                }
+            }
+        }
+    }
+
+    // ---- 面 G：命令面板（2026-12-17 补面）----
+    // 移动端底栏的「搜索」只聚焦首页搜索框，不是命令面板；命令面板仍走全局 Ctrl+K。
+    // 桌面弹窗段已验键盘可达性，这里验的是窄屏底部面板形态下的触控目标。
+    {
+        await evaluate(`location.href = ${JSON.stringify(site.url)}`);
+        await waitRendered(evaluate, { minButtons: 8, timeoutMs: 20_000 });
+        await send("Input.dispatchKeyEvent", {
+            type: "rawKeyDown", key: "k", code: "KeyK",
+            windowsVirtualKeyCode: 75, nativeVirtualKeyCode: 75, modifiers: 2,
+        });
+        await send("Input.dispatchKeyEvent", {
+            type: "keyUp", key: "k", code: "KeyK",
+            windowsVirtualKeyCode: 75, nativeVirtualKeyCode: 75, modifiers: 2,
+        });
+        const paletteDeadline = Date.now() + 15_000;
+        let paletteReady = false;
+        while (Date.now() < paletteDeadline) {
+            paletteReady = await evaluate(`(() => {
+                const el = document.querySelector('[role="dialog"]');
+                if (!el) return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+            })()`);
+            if (paletteReady) break;
+            await new Promise(r => setTimeout(r, 250));
+        }
+        if (!paletteReady) {
+            console.error("   面 G 命令面板：Ctrl+K 后 15 秒内没出现可见的 [role=\"dialog\"] —— fail-closed 判红");
+            vpMissing.push("G 命令面板");
+        } else {
+            const paletteRes = await evaluate(scanMobileTouch('[role="dialog"]', "G 命令面板"));
+            if (paletteRes.missing) vpMissing.push("G 命令面板");
+            else { for (const r of paletteRes.rows) tagMobileViolation(r); vpRows.push(...paletteRes.rows); }
+            reportMobileSurface(vp, "G 命令面板", paletteRes);
+            // Esc 关闭（与桌面弹窗同一套输入事件）
+            await send("Input.dispatchKeyEvent", {
+                type: "rawKeyDown", key: "Escape", code: "Escape",
+                windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27,
+            });
+            await send("Input.dispatchKeyEvent", {
+                type: "keyUp", key: "Escape", code: "Escape",
+                windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27,
+            });
+            const closeDeadline = Date.now() + 10_000;
+            let dialogLeft = true;
+            while (Date.now() < closeDeadline) {
+                dialogLeft = await evaluate(`Boolean(document.querySelector('[role="dialog"]'))`);
+                if (!dialogLeft) break;
+                await new Promise(r => setTimeout(r, 150));
+            }
+            if (dialogLeft) {
+                console.error("   面 G 命令面板：Esc 后 10 秒内没关掉 —— fail-closed 判红");
+                vpMissing.push("G 命令面板（未关闭）");
+            }
+        }
+    }
+
     // ---- 收尾：**必须清掉 override / 触控仿真** ----
     // 不清的话，之后任何人往这个脚本尾巴上加一段，拿到的都是该宽度 + 触控的视口，
     // 量出来的东西会莫名其妙（而且没有任何报错提示）。
@@ -1635,7 +1770,7 @@ async function runMobileAudit(vp) {
 
     // ---- 四面汇总（fail-closed：违反项 + 未测到的面都进 mobileFailures）----
     {
-        console.log(`=== 移动端${vp.label} 触控：四面汇总（fail-closed）===`);
+        console.log(`=== 移动端${vp.label} 触控：各面汇总（fail-closed）===`);
         if (vpRows.length === 0 && vpMissing.length) {
             console.log("   ⚠️ 一面都没测到");
         } else {

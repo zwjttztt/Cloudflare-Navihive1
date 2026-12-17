@@ -12,6 +12,32 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-17 · v44.10.0（可后续优化批次：移动端审计补面 / 扩展权限审计 / 演练与部署基线）
+
+- `测试` 移动端可访问性审计补面（`script/a11y-audit.mjs` 双视口，fail-closed）：在原有 A 首页 /
+  B 设置中心 / C 底部面板弹窗 / D 批量操作条之外新增 E 记事本（列表屏：底栏「笔记」入口 →
+  `[data-notes-root]`）、E2 记事本·编辑屏（点开第一篇笔记 → `[aria-label="笔记标题"]`）、
+  G 命令面板（Ctrl+K → `[role="dialog"]` → Esc 关闭确认）。390×844 / 375×844 两档实测 0 项违反
+  （每视口可点元素：E 10 / E2 15 / G 18）。同时记录一个**产品缺口**：手机断点（<768）下
+  `NotesNavPanel` 不渲染、导航抽屉仅在 tablet 打开，记事本没有附件 / 设置 / 文件夹 / 标签入口 ——
+  F 附件抽屉因此无法从移动端界面打开（不是审计漏扫），已写入
+  `docs/mobile-touch-audit-2026-11-02.md` 第十节补记，待补移动端入口后再接入 F 面。
+- `测试` `extension/` 保留为实验性并补齐权限审计：`tests/extensionDeepLink.test.ts` 新增断言
+  （MV3；`permissions` 仅 `activeTab` + `storage`；`host_permissions` 为空；无
+  `optional_permissions` / `content_scripts` / `web_accessible_resources` / `background`）；
+  `extension/README.md` 写明权限边界。
+- `文档` `docs/architecture.md` §7.1 增加 Cloudflare Workers Builds 配置基线快照（Worker 名 / 分支 /
+  Build command / `npx cf deploy --prebuilt` / preview 命令 / 产物路径 / 核对命令与排障字段口径），
+  避免配置只存在于 CF 控制台而漂移或重建时丢失。
+- `工程` 本地备份与恢复演练（不改代码）：临时自托管实例建库（32 表）→ `scripts/backup-sqlite.mjs`
+  备份（integrity ok、表数一致、SHA-256）→ `script/backup-drill.mjs --dir` 恢复副本校验
+  （ok、foreign_key_check 0）。
+- 本批只做「二、可后续优化」中可在本地闭环且无产品行为风险的部分；其余仍待后续：
+  搜索分面 / 长列表虚拟化（等 RUM 数据）、真机 WebKit/Firefox 验证、大文件拆分与类型感知 lint
+  其余规则（试测 `no-misused-promises` 58 / `require-await` 42 处存量）、gitleaks 白名单收紧
+  （需 gitleaks 本地校验）、CSP 上报聚合、CF Zone 规则调整、网页一键升级与外部告警演练。
+- 验证：全量单测 4547 pass + 1 skip；typecheck / lint / strict-idx 全绿；`audit:a11y` 通过。
+
 ## 2026-12-17 · v44.9.3（修复：OpenAI 兼容文本模型解析回归）
 
 - `修复` `worker/ai.ts` 的 `aiText` 响应解析：v44.2.0 引入 chat 格式时把 openai-compatible

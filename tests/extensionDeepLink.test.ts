@@ -189,6 +189,30 @@ test("扩展被明确标注为实验性（manifest 的 description 前缀 + READ
     );
 });
 
+test("扩展权限最小化：只申请 activeTab + storage，无主机权限 / 内容脚本 / 后台常驻", () => {
+    const root = projectDir();
+    const manifest = JSON.parse(readFileSync(resolve(root, "extension/manifest.json"), "utf8")) as {
+        manifest_version?: number;
+        permissions?: string[];
+        host_permissions?: string[];
+        optional_permissions?: string[];
+        content_scripts?: unknown;
+        web_accessible_resources?: unknown;
+        background?: unknown;
+    };
+    assert.equal(manifest.manifest_version, 3, "扩展必须是 MV3");
+    assert.deepEqual(
+        [...(manifest.permissions ?? [])].sort(),
+        ["activeTab", "storage"],
+        "权限只能有 activeTab 与 storage —— 新增权限必须同步更新 README 并重新审查"
+    );
+    assert.deepEqual(manifest.host_permissions ?? [], [], "不得申请主机权限（all_urls 之类）");
+    assert.equal(manifest.optional_permissions, undefined, "不预留可选权限");
+    assert.equal(manifest.content_scripts, undefined, "没有内容脚本注入");
+    assert.equal(manifest.web_accessible_resources, undefined, "不向网页暴露资源");
+    assert.equal(manifest.background, undefined, "没有后台常驻脚本");
+});
+
 test("反向验证：stripComments 真的会剥掉注释（否则「注释里写的正确写法」会蒙混过关）", () => {
     const broken = stripComments(`
         // .replace(/\\+/g, "-")

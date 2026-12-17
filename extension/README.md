@@ -19,6 +19,8 @@
 - 站点地址只存在本机 `storage.local`，换机要重填一次。
 - 深链里的图标只带 favicon 的 URL，主站不会替你抓取 —— favicon 取不到时图标为空，
   站内有自己的图标补全逻辑。
+- 权限最小化：`manifest.json` 只申请 `activeTab` + `storage`，`host_permissions` 为空；
+  没有内容脚本、没有后台常驻脚本。权限变更会被 `tests/extensionDeepLink.test.ts` 的权限审计拦住。
 
 ## 安装（开发者模式，两个浏览器都一样）
 

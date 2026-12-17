@@ -334,6 +334,16 @@ JS 侧靠 `safariApiGuard` 拦，CSS 侧按「是否超出基线」逐个管理�
 ### 7.1 Cloudflare
 
 - 常态路径：**Cloudflare Workers Builds** 连着 GitHub，push 即构建部署。这条线**目前没有 CI 门禁**（`deploy.yml` 文件头有实测说明）。
+- **Builds 配置基线**（配置在 Cloudflare 侧，不在仓库里；重建 Worker / 换账号时按此表恢复，2026-12-17 快照）：
+  - Worker 名与 `wrangler.jsonc` 的 `name` 一致：`cloudflare-navihive1`；分支 `main`；根目录 `/`。
+  - Build command：`npm ci && npm run typecheck && node script/unit-tests.mjs && npm run build`。
+  - Deploy command：`npx cf deploy --prebuilt`；Preview command：`npx cf previews deploy`
+    （产物在 `.cloudflare/output`，直接用 `wrangler deploy` 会被拒绝：`Please run cf deploy instead`）。
+  - 排障时看构建记录的 `build_trigger_metadata.deploy_command`（当时的快照），不要看
+    `trigger.deploy_command`（会随配置更新而变化）。
+  - 核对命令：`npx cf workers get cloudflare-navihive1` 取到 script tag →
+    `npx cf builds list --worker <script-tag> --per-page 3` 看最近构建的 `build_outcome`；
+    `npx cf builds workers get <script-tag>` 看当前配置。
 - 应急路径：`.github/workflows/deploy.yml` 仅 `workflow_dispatch`，**必须填 `ci_run_id`**，流水线自己去 `gh run view` 查那场 CI 的结论；不是 success / 不是 main / 不是 `CI` 这个 workflow 一律不部署。
 - 配置在 `wrangler.jsonc`：`main: worker/index.ts`、`assets.run_worker_first: true`、`d1_databases`（binding `DB`）、`kv_namespaces`（`FILES_KV`）、`triggers.crons` 只有一条 `0 * * * *`（免费版全账号只有 5 个 cron 触发器）。敏感值一律 `wrangler secret put`。
 
