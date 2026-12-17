@@ -12,6 +12,46 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-17 · v44.9.0（全面审查 P3：兼容基线 / 文档对齐 / 可维护性 / 安全治理）
+
+- `工程` 兼容基线统一：`package.json` 的 browserslist 把 `firefox >= 111` 提到 **`firefox >= 113`**
+  （与 Chrome 111 / Safari 16.4 同代，覆盖 ESR115）。`src/index.css` 全文件 30 余处 `color-mix()`
+  因此全部落在基线内，不再需要降级；`:has()`（Firefox 121）仍按 `@supports selector(:has(*))`
+  两段式兜底。同步更新 `docs/architecture.md` §5.1/§5.2/§6、`tsconfig.app.json` 注释、README 基线行，
+  以及 `tests/safariApiGuard.test.ts` / `tests/cssBaselineGuard.test.ts` 的基线断言。
+- `工程` 部署脚本与文档对齐：`package.json` 的 `deploy` 从 `wrangler deploy` 改为
+  `npx cf deploy --prebuilt`（与 Cloudflare Workers Builds 的 deploy command 一致；有
+  `.cloudflare/output` 时 `wrangler deploy` 会被拒）；README 补充 Workers Builds 的 Build/Deploy
+  命令说明，并把顶部「最近更新」从停在 v40.12.0 更新到当前版本、修正设置中心入口描述
+  （密码保险库已移到顶栏锁形按钮），去掉会随版本过时的硬编码测试条数。
+- `性能` PWA 图标版本化：`vite.config.ts` 的 `versionedIcons` 插件在 `closeBundle` 阶段改写
+  产物里的 `manifest.webmanifest`，把每个 `icons[].src` 加上 `?v=<发布版本>`（源文件保持干净，
+  仍由 `sync-brand` 与 `tests/brand.test.ts` 当作品牌真源）。新增 `script/manifest-version.mjs`
+  （纯函数 + `.d.mts` 声明）与 `tests/manifestVersion.test.ts`（4 例：追加/已有查询串/幂等/真实文件）。
+  依据：`/icons/*` 是 7 天缓存，图标 URL 不变时换图最多滞后 7 天。
+- `工程` 首屏预算归因（未改预算常量）：真实首屏 868.17 KB / gzip 274.31 KB（预算 928 / 306，
+  余量 6.9% / 11.6%）；其中 `index` 258.24 KB，距 5% 红线（258.4 KB）仅 0.16 KB，`mui-core`
+  315.29 KB。`index` 已贴线，后续任何首屏新增必须先还债；拆 files 后的 `markdownToolbar` 属记事本
+  懒块，不影响首屏数字。
+- `工程` 类型感知 lint 覆盖全量 `src`：`eslint.config.js` 移除 `ignores: ['src/API/**', 'src/hooks/**']`，
+  `no-floating-promises` 对 `src/API` 与 `src/hooks` 生效。修复新暴露的 2 处浮 Promise：
+  `useAccountSession.ts` 的 `api.logout()`（加 `void` 并注明内部已吞网络错）与 `useSiteIcon.ts`
+  的异步 IIFE（与同文件上一处对齐加 `void`）。其余 type-aware 规则（`no-misused-promises` 等
+  存量告警）仍按原计划分阶段评估，未在本轮强开。
+- `重构` 大文件继续拆分：`src/components/notes/markdownToolbar.tsx` 1648 → 1351 行，拆出
+  `noteExcerpt.ts`（纯函数摘要）、`markdownPreview.tsx`（预览组件，含异步渲染与注释）、
+  `markdownToolbarSpec.tsx`（TOOL_GROUPS / 标题档 / 代码语言 / 菜单样式等静态规格）；
+  原文件 re-export `noteExcerpt` 与 `MarkdownPreview`，既有引用与懒加载边界不变。
+  `App.tsx` / `index.css` / `useNotes.ts` 等其余大文件按域分批在后续版本继续。
+- `安全` P3 安全治理只读核查（不读取、不回显任何密钥值）：当前工作区无被跟踪的 `.env` /
+  `.dev.vars`；`wrangler.jsonc` 的 `vars` 仅 `AUTH_ENABLED: "true"`，无明文凭据。Git 历史中
+  确实存在早期明文 `AUTH_*` 提交（2026-09-29 Docker 入口等），已有 `.gitleaks.toml` + CI 工作区
+  扫描（阻断）+ `secret-history.yml` 每周历史扫描（只报告）；彻底清除历史需 `git filter-repo` /
+  BFG 重写并 force-push（破坏性，未执行，需另行决策）。
+- 验证：全量 4542 pass + 1 skip；typecheck / lint / strict-idx / build / check:budget /
+  check:brand / smoke / audit:a11y / audit:contrast 全绿；manifest 产物图标已带
+  `?v=<版本>`（dist 与 `.cloudflare/output` 双处核对）。
+
 ## 2026-12-17 · v44.8.0（全面审查 P2：社交卡片 / 设置一致性 / 审计覆盖 / API 语义）
 
 - `修复` 社交卡片元信息绝对化：新增 `shared/ogMeta.ts`，Worker 与自托管静态层共用——

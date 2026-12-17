@@ -8,8 +8,8 @@
 //   时，凡是认不出 `:has()` 的浏览器会把**整条规则**丢掉 —— 同一组里那条完全兼容的
 //   hover 规则也跟着一起没了，功能静默坏掉。
 //
-//   而基线（package.json 的 browserslist）是 `firefox >= 111`，`:has()` 要到
-//   Firefox 121 才默认支持 —— 中间这 10 个版本（含企业长期支持的 ESR115）
+//   而基线（package.json 的 browserslist）是 `firefox >= 113`，`:has()` 要到
+//   Firefox 121 才默认支持 —— 中间这 8 个版本（含企业长期支持的 ESR115）
 //   全都在这个坑里。CI 只有 Chromium，永远发现不了这类回归。
 //
 // 判据：`:has()` 要么根本不写，要么写进 `@supports selector(:has(*))` 里。
@@ -111,8 +111,8 @@ function scanCss(css: string, label: string): string[] {
         const holder = ranges.find(r => idx > r.headEnd && idx < r.end);
         if (!holder || !guardsHas(holder.cond)) {
             hits.push(
-                `${label}:${line}: 裸写 :has() —— 认不出它的浏览器（Firefox 111–120 / ESR115，` +
-                    `基线是 firefox >= 111）会把**整条规则**丢掉，同组的兼容选择器一起失效。` +
+                `${label}:${line}: 裸写 :has() —— 认不出它的浏览器（Firefox 113–120 / ESR115，` +
+                    `基线是 firefox >= 113）会把**整条规则**丢掉，同组的兼容选择器一起失效。` +
                     `修法：单独成规则并放进 @supports selector(:has(*))，` +
                     `块外另留一条 :focus-within 兜底。`
             );
@@ -190,7 +190,7 @@ test("守卫不会误报：@supports 保护内 / 注释里的 :has() 都不算",
     assert.deepEqual(scanCss(ok, "probe.css"), [], "这些写法都不该被判违规");
 });
 
-test("架构文档写明了 :has() / color-mix() 在基线之下的降级策略", () => {
+test("架构文档写明了 :has() / color-mix() 的兼容与降级结论", () => {
     const root = projectDir();
     const arch = readFileSync(resolve(root, "docs/architecture.md"), "utf8");
     for (const token of [":has()", "color-mix()", "@supports"]) {

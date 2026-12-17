@@ -139,7 +139,7 @@ export function useSiteIcon({ icon, url, iconApi, privacy }: UseSiteIconParams):
         setFallbackAdded(false);
         setIconIdx(0);
 
-        (async () => {
+        void (async () => {
             for (let i = 0; i < primaryIcons.length; i++) {
                 const primary = primaryIcons[i];
                 if (!primary) continue; // i < length 时必然存在，这里是类型收窄

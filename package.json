@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "44.8.0",
+  "version": "44.9.0",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -10,7 +10,7 @@
   "browserslist": [
     "chrome >= 111",
     "edge >= 111",
-    "firefox >= 111",
+    "firefox >= 113",
     "safari >= 16.4"
   ],
   "scripts": {
@@ -38,7 +38,7 @@
     "ci": "npm run typecheck && npm run lint && npm run test && npm run check:brand && npm run build && npm run check:budget && npm run e2e && npm run e2e:share && npm run e2e:share-extra && npm run smoke:selfhost && npm run e2e:cron && npm run smoke && npm run audit:a11y && npm run audit:contrast && npm run audit:perf && npm run e2e:webdav && npm run check:coverage && npm run probe:edge && npm run audit:visual && npm run check:strict-idx",
     "lint": "eslint . && node script/lint-warnings-budget.mjs",
     "preview": "npm run build && vite preview",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "npm run build && npx cf deploy --prebuilt",
     "cf-typegen": "wrangler types",
     "reset-admin": "node scripts/reset-admin-password.mjs",
     "recovery": "node scripts/recovery-token.mjs",

@@ -223,7 +223,7 @@ App.tsx（编排）
 | --- | --- |
 | Chrome | chrome >= 111 |
 | Edge | edge >= 111 |
-| Firefox | firefox >= 111 |
+| Firefox | firefox >= 113 |
 | Safari | safari >= 16.4 |
 
 **验证方式与它的边界**：CI 里的浏览器环节（`smoke` / `a11y` / `contrast` / `perf` / `visual`）全部是
@@ -236,14 +236,14 @@ WebKit 的差异靠静态守卫兜底：`tests/safariApiGuard.test.ts` 扫 `src/
 尚未覆盖的部分（真机 WebKit 专项）：真实 Safari 的触摸/滚动行为、`-webkit-` 前缀的渲染差异、
 iOS 上的存储配额表现 —— 这些只能靠真机，静态扫描管不到。
 
-### 5.2 CSS 特性：两条必须显式降级的
+### 5.2 CSS 特性：`:has()` 必须显式降级，`color-mix()` 已在基线内
 
-JS 侧靠 `safariApiGuard` 拦，CSS 侧有两个特性**不在 Firefox 基线的全段内**：
+JS 侧靠 `safariApiGuard` 拦，CSS 侧按「是否超出基线」逐个管理：
 
 | 特性 | Chrome | Firefox | Safari | 与基线的关系 |
 | --- | --- | --- | --- | --- |
-| `:has()` | 105 | **121** | 15.4 | `firefox >= 111` 里的 111–120（含 ESR115）**不支持** |
-| `color-mix()` | 111 | **113** | 16.2 | 只有 Firefox 111–112 不支持 |
+| `:has()` | 105 | **121** | 15.4 | `firefox >= 113` 里的 113–120（含 ESR115）**不支持** |
+| `color-mix()` | 111 | 113 | 16.2 | 基线自 2026-12-17 起是 `firefox >= 113`，**全段支持**，无需兜底 |
 
 **`:has()` 的坑比「这条不生效」严重得多**：CSS 的普通选择器列表**不是 forgiving 的** ——
 
@@ -271,18 +271,19 @@ JS 侧靠 `safariApiGuard` 拦，CSS 侧有两个特性**不在 Firefox 基线�
 判据由 `tests/cssBaselineGuard.test.ts` 钉住：**`:has()` 出现在 `@supports selector(:has(*))`
 之外即 CI 红**；`@supports not selector(:has(*))` 块里写 `:has()` 同样判红（逻辑自相矛盾）。
 
-**`color-mix()` 则有意不做兜底**，接受降级 —— 理由是成本与收益不成比例：
+**`color-mix()` 的兼容取舍已经收口**（历史上曾有意不做兜底，2026-12-17 随基线提升消解）：
 
-- 受影响的只有 **Firefox 111–112 两个已过期的补丁版本**（ESR115 本身就支持 113+ 的特性），
-  而不支持的后果只是「少一层淡底 / 淡边」，不影响布局、可读性与功能可达性；
-- 自定义属性里的未知函数**不会**在声明时被丢弃，而是等 `var()` 展开时才失效 ——
-  「同一个 token 写两遍声明」这种老 fallback 手法对 `--accent-wash` 这类 token **不管用**，
-  只能靠 `@supports` 换值，而全文件另有 28 处 `color-mix()` 都无兜底，单给一处补反而不一致；
-- 首屏 gzip 预算已贴死（余量只有几十字节），为两个版本窗口的淡底加 `@supports`
-  会直接顶破门禁 —— **门禁的意义就是逼你在这种情况下做取舍，而不是偷偷加体积**。
+- 2026-12-17 之前基线是 `firefox >= 111`，而 `color-mix()` 要 Firefox 113；
+  当时评估后**有意不补兜底**：受影响的只有 Firefox 111–112 两个过期补丁版本，后果只是
+  「少一层淡底 / 淡边」；自定义属性里的未知函数要到 `var()` 展开才失效，
+  「同一个 token 写两遍声明」的旧 fallback 手法对 `--accent-wash` 这类 token 不管用，
+  只能靠 `@supports` 换值；而当时首屏 gzip 预算贴线，给两个补丁版本加 `@supports` 会顶破门禁。
+- P3 审查把基线统一到 `firefox >= 113`（与 Chrome 111、Safari 16.4 同代，覆盖 ESR115），
+  全文件 30 余处 `color-mix()` 因此全部落在基线内，不再需要任何降级分支；
+  `@supports` 继续只用于 `:has()`（以及将来真正超出基线的特性）。
 
-所以两条特性的处理策略是分开的：**`:has()` 兜底**（缺 10 个版本，且会连带丢弃整组规则，
-杀伤面完全不同），**`color-mix()` 接受降级**（缺 2 个补丁版本，只丢装饰）。
+所以两条特性的处理策略是分开的：**`:has()` 兜底**（缺 8 个版本，且会连带丢弃整组规则，
+杀伤面完全不同），**`color-mix()` 随基线提升收口**（已无降级窗口）。
 
 知道了这个边界之后，还有一条经验值得记住：**能不改用新特性就别改**。
 `.nav-card-actions` 的浮层显隐原来写的是 `.nav-card-in:focus-within`（祖先选择器，
@@ -301,7 +302,7 @@ JS 侧靠 `safariApiGuard` 拦，CSS 侧有两个特性**不在 Firefox 基线�
 
 | 项 | 值 / 做法 | 理由 |
 | --- | --- | --- |
-| `build.target` | `es2022` | 不让 Vite/rolldown 升级时默认值悄悄漂移；与 `package.json` 的 browserslist（chrome/edge/firefox ≥ 111、safari ≥ 16.4）对齐 |
+| `build.target` | `es2022` | 不让 Vite/rolldown 升级时默认值悄悄漂移；与 `package.json` 的 browserslist（chrome/edge ≥ 111、firefox ≥ 113、safari ≥ 16.4）对齐 |
 | 入口 | `index.html` + `mermaid-sandbox.html` | 后者是独立入口，只在 iframe 里跑 |
 | `react` 块 | `react` / `react-dom` / `scheduler` | 最稳定，业务改动不必重下 |
 | `mui-core` 块 | `scanFirstScreenMui()` 源码级闭包扫描的结果 | 见下 |

@@ -80,11 +80,12 @@ export default tseslint.config(
     // 预设全家桶在存量代码上一次性报 267 个 error，大头是
     // no-unnecessary-type-assertion(67) / no-misused-promises(58) / require-await(41)
     // / no-unsafe-*(60+)，且大半落在并行重构中的文件里 —— 直接开会把 CI 打红。
-    // 这批余量另行排期，先落地收益最明确、存量最少（10 个）的 no-floating-promises。
+    // 这批余量另行排期，先落地收益最明确、存量最少的 no-floating-promises。
+    //
+    // 2026-12-17（P3）：src/API 与 src/hooks 的并行重构已合入，移除 ignores
+    // 让 no-floating-promises 对 src 全量生效（浮 Promise 未处理的报错会在这里拦下）。
+    // ⚠️ 改回 ignores 前先想清楚：被排除的目录里新写的浮 Promise 不会再有人拦。
     files: ['src/**/*.{ts,tsx}'],
-    // src/API 与 src/hooks 正被并行重构（2026-11-01），暂缓接入避免修复冲突；
-    // 并行改动合入后删掉这行 ignores 即可全量生效。
-    ignores: ['src/API/**', 'src/hooks/**'],
     languageOptions: {
       parserOptions: {
         projectService: true,

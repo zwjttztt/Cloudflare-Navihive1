@@ -8,7 +8,7 @@
 //   真正会咬人的风险是「写代码时随手用了新 API」（toSorted / Object.groupBy / popover…），
 //   这类回归用静态扫描能以近零成本覆盖大部分。
 //
-// 基线来源：package.json 的 browserslist（chrome>=111 / edge>=111 / firefox>=111 / safari>=16.4），
+// 基线来源：package.json 的 browserslist（chrome>=111 / edge>=111 / firefox>=113 / safari>=16.4），
 // 文档侧写在 docs/architecture.md §5（同一个数，别处再抄一遍就会漂移）。
 //
 // 判据：**出现即可疑，必须伴随特性探测**。因为「有探测」意味着老浏览器会走降级分支；
@@ -70,7 +70,7 @@ const RISK_APIS: RiskApi[] = [
         name: "Array.prototype.toSorted / toReversed / toSpliced / with",
         // `with(` 单独匹配会撞上太多东西（with 语句、自定义方法），所以带上对象/数组前缀
         pattern: /\b(?:toSorted|toReversed|toSpliced)\s*\(|\.\s*with\s*\(/,
-        why: "ES2023 数组复制方法：Chrome 110 / Firefox 115 / Safari 16.4 —— 基线 firefox>=111 不含",
+        why: "ES2023 数组复制方法：Chrome 110 / Firefox 115 / Safari 16.4 —— 基线 firefox>=113 不含",
     },
     {
         name: "Object.groupBy / Map.groupBy",
@@ -236,7 +236,7 @@ test("文档里写明了最低支持基线，且与 package.json 的 browserslis
     const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as { browserslist?: string[] };
     const bl = pkg.browserslist ?? [];
     assert.ok(bl.length >= 4, "package.json 的 browserslist 至少要声明四档（chrome / edge / firefox / safari）");
-    for (const entry of ["chrome >= 111", "edge >= 111", "firefox >= 111", "safari >= 16.4"]) {
+    for (const entry of ["chrome >= 111", "edge >= 111", "firefox >= 113", "safari >= 16.4"]) {
         assert.ok(bl.includes(entry), `browserslist 少了 ${entry}`);
         assert.ok(arch.includes(entry), `docs/architecture.md 的兼容性小节必须写出 ${entry}（与 browserslist 同一份真话）`);
     }

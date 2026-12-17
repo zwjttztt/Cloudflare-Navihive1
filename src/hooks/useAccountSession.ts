@@ -635,7 +635,9 @@ export function useAccountSession({
 
     // 登出功能
     const handleLogout = () => {
-        api.logout();
+        // 不阻塞退出流程：logout 内部已吞掉网络失败并在响应后清本机 token；
+        // 紧接着的 clearSessionBoundary 同步把本地状态归零。
+        void api.logout();
         // 账号边界归零（与换账号共用同一条清单，见 utils/sessionBoundary.ts）：
         // 撤销栈、撤销快照、离线队列全部解绑当前账号。队列不删 —— 那可能是还没
         // 同步出去的编辑，等本人下次登录接着重放；但绝不能留在「任何人都能重放」

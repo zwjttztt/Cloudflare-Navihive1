@@ -453,16 +453,13 @@
     /* 强调色淡底：选中态 / 当前项的背景染色。
        以前在 7 个组件里各写一份 rgba(176,67,58,0.08~0.10)（把默认强调色的 RGB 抄死），
        用户换主色后这块底色不会跟着变 —— 用 color-mix 让它恒等于「当前主色的 10%」。
-       ⚠️ 兼容契约（基线 firefox >= 111）：`color-mix()` 要 Firefox 113，
-       所以 Firefox 111–112 上这条 token 无效 → 选中态**没有淡底**（不是崩坏，只是少一层染色）。
-       **有意不做兜底**：① 受影响的只有两个已过期的补丁版本，ESR115 本身就支持；
-       ② 自定义属性里的未知函数不会在声明时被丢弃，而是等 var() 展开才失效 ——
-       「同一个 token 写两遍声明」这种老手法在这里不管用，只能靠 @supports 换值，
-       而全文件另有 28 处 color-mix 都无兜底，只给这一处补反而不一致；
-       ③ 首屏 gzip 预算已贴死（余量个位数 KB 的小数点后三位），
-       为一个 2 版本窗口的淡底加 @supports 会直接顶破门禁。
-       所以策略是：`:has()` 兜底（它会连带丢弃整组规则，且缺 10 个版本），
-       `color-mix()` 接受降级。见 docs/architecture.md §5.2。 */
+       ⚠️ 兼容契约：`color-mix()` 要 Firefox 113 / Chrome 111 / Safari 16.2。
+       基线自 2026-12-17 起统一为 firefox >= 113（见 package.json browserslist 与
+       docs/architecture.md §5.1/§5.2），全文件所有 color-mix() 都在基线内，无需兜底。
+       历史上基线曾写 firefox >= 111：当时受影响的只有 Firefox 111–112 两个过期补丁
+       版本、后果只是少一层淡底，且自定义属性里的未知函数要到 var() 展开才失效
+       （「同一 token 写两遍」的旧 fallback 不管用），所以有意不做 @supports 兜底。
+       基线提到 113 后这条历史取舍已消解；`--accent-wash` 仍是全站首选淡底 token。 */
     --accent-wash: color-mix(in srgb, var(--accent) 10%, transparent);
     /* 错误边界兜底页（src/components/ErrorBoundary.tsx）用的**不透明**底色。
        现有 --surface-* 都是半透明、不能当满屏不透明底——错误页位于 ThemeProvider 之外、
@@ -984,7 +981,7 @@ mark.nav-hl {
    `.nav-card-actions:focus-within` 只在「焦点落进浮层内部」时命中，卡片本身
    被点中不算 —— 老写法 `.nav-card-in:focus-within` 的病根就在那个祖先选择器上。
 
-   ⚠️ 兼容契约（基线 firefox >= 111，含 ESR115）：`:has()` 要 Firefox 121 才支持，
+   ⚠️ 兼容契约（基线 firefox >= 113，含 ESR115）：`:has()` 要 Firefox 121 才支持，
    而 CSS 的**普通选择器列表不是 forgiving 的** —— 列表里只要有一个老浏览器不认识的
    选择器，**整条规则**都会被丢弃。所以这里刻意**完全不用 :has()**：
    `:focus-within` 是 CSS3 老特性，全基线可用，零降级成本。
@@ -1069,7 +1066,7 @@ html.nav-touch .nav-group-more {
    用 :has(:focus-visible) 而不是 :focus-within：后者鼠标点一下也会亮，
    点过的卡片会一直挂着焦点环（与 .nav-card-actions 那处同一个坑）。
 
-   兼容契约（基线 firefox >= 111）：`:has()` 要 Firefox 121。分两层写：
+   兼容契约（基线 firefox >= 113）：`:has()` 要 Firefox 121。分两层写：
      ① `.nav-card-in:focus-within` —— 所有浏览器都能画环（老浏览器唯一路径，
         代价是鼠标点一下也亮，属于次优但可用）；与 `[data-nav-card]:focus-visible`
         共用同一条规则（三条声明一模一样，别写两遍）；

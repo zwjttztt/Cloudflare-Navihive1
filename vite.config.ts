@@ -1,10 +1,11 @@
 import { defineConfig, type Plugin } from 'vite'
 import { execSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import react from '@vitejs/plugin-react'
 
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { versionManifestIcons } from "./script/manifest-version.mjs";
 
 /**
  * 构建时把产物分成两份清单交给 Service Worker：
@@ -74,12 +75,34 @@ const BUILD_TIME = (() => {
  *
  * 替身值也覆盖 public/favicon.ico（2026-09-26 那版旧图，换 logo 时漏了它，
  * 已用 sharp 按新图重建过）。
+ *
+ * 2026-12-17（P3）：这里也接管产物里的 manifest.webmanifest —— 它和 favicon 一样
+ * 是「浏览器按 URL 缓存」的资源，图标 URL 不随发布版本变就会在换图后滞后最多 7 天
+ * （/icons 下是 7 天缓存）。public 文件不走 transformIndexHtml，所以放到 closeBundle
+ * 直接改写插件产物目录里的 manifest；源文件 public/manifest.webmanifest 保持干净。
  */
 function versionedIcons(): Plugin {
+    // Cloudflare Vite 插件 2.x 的固定产物目录（与 script/sync-client-dist.mjs 同一契约）
+    const assetsDir = path.resolve(
+        process.cwd(),
+        ".cloudflare",
+        "output",
+        "v1",
+        "workers",
+        "default",
+        "assets"
+    );
     return {
         name: "navihive-versioned-icons",
         transformIndexHtml(html) {
             return html.replaceAll("__ICON_V__", PKG_VERSION);
+        },
+        closeBundle() {
+            const manifestPath = path.join(assetsDir, "manifest.webmanifest");
+            if (!existsSync(manifestPath)) return;
+            const before = readFileSync(manifestPath, "utf8");
+            const after = versionManifestIcons(before, PKG_VERSION);
+            if (after !== before) writeFileSync(manifestPath, after, "utf8");
         },
     };
 }

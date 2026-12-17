@@ -19,36 +19,17 @@
 
 ## 🚀 最近更新
 
-当前版本 **v40.12.0**（2026-12-10）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v44.9.0**（2026-12-17）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
-- **v40.12.0**：R-04——`mock.ts` 1738 → 1542 行，回收站 / 运维审计 / 空态域拆到 `src/API/mock/*`；混入挪进构造函数保住首屏摇树。
-- **v40.11.0**：R-04 第一刀——`markdownToReact` 1258 → 1151 行，纯样式常量拆到 `markdownStyles.ts`（145 行），渲染逻辑与视觉参数分离。
-- **v40.10.4**：离线冷启动加速——明确离线直接用缓存外壳；网络悬住 3.5 秒后先回落（不再等系统级 8 秒超时），后台继续更新缓存。
-- **v40.10.3**：依赖补丁批——undici 8.14.1 / workers-types 2026-12-08 / vite-plugin 1.72.1，`npm audit` 0 漏洞；bump 脚本不再把 package-lock 行数算进跳档。
-- **v40.10.2**：R-14 收官——严格下标豁免 62 → 0 个文件，`src` 全量通过 `noUncheckedIndexedAccess`（0 报错），依旧零 `!` 断言。
-- **v40.10.1**：R-14 分批 #8——严格下标豁免累计 62 → 2 个文件（报错 362 → 65 处），依旧零 `!` 断言。
-- **v40.10.0**：R-14 分批 #7——严格下标豁免累计 62 → 4 个文件（报错 362 → 109 处），依旧零 `!` 断言。
-- **v40.9.0**：R-14 分批 #6——严格下标豁免累计 62 → 10 个文件（报错 362 → 182 处），依旧零 `!` 断言。
-- **v40.8.0**：R-14 分批 #5——严格下标豁免累计 62 → 16 个文件（报错 362 → 239 处），依旧零 `!` 断言。
-- **v40.7.0**：R-14 分批 #4——严格下标豁免累计 62 → 24 个文件（报错 362 → 294 处），依旧零 `!` 断言。
-- **v40.6.0**：R-14 分批 #3——严格下标豁免累计 62 → 30 个文件（报错 362 → 322 处），依旧零 `!` 断言。
-- **v40.5.0**：R-14 分批 #2——严格下标（`noUncheckedIndexedAccess`）豁免 62 → 43 个文件，全部用「局部变量收窄 + 早退」修，没有 `!` 断言。
-- **v40.4.0**：R-15——API 契约（`docs/openapi.json`，87 个 path / 185 个端点）从路由源码生成，CI 用 `check:api` 校验，文档不再漂。
-- **v40.3.1**：预览换行与编辑器、导出统一——单换行保留为 `<br>`（不再折叠成空格），三处同一套观感。
-- **v40.3.0**：R-09 收尾——`bootstrap` / 全量配置读取不再下发明文 WebDAV / AI / 备份口令，一律空串占位；AI 设置打开时按需单条取回，凭据暴露面从「每次进站一次全给」缩到「打开设置且逐条定向取」。
-- **v40.2.3**：导出内容与编辑器一致——单换行保留为 `<br>`（不再揉成一行），摘要态补不到全文就明确报错、不再导出前 200 字残篇；PDF 的 SVG 容器补回字体/边距并修掉底部裁切。
-- **v40.2.2**：修复「导出 PDF 仍弹打印框」根因——html2canvas 内部 `document.write` 被本站 CSP Trusted Types 拦截；改用 SVG foreignObject 渲染 + jsPDF 分页，失败如实报错、不再回退打印对话框。
-- **v40.2.1**：CI 浏览器审计自愈——runner 新镜像上 Chrome 偶发起不来，`auditEnv` 的 `openBrowser` 改为最多 3 次启动重试（单次轮询 20s），不再靠手动重跑赌运气。
-- **v40.2.0**：「导出 PDF」直接生成并下载 .pdf 文件（html2canvas + jsPDF A4 分页，CJK 零字体配置），失败时回退打印对话框；jspdf/html2canvas 及全部传递依赖走懒块，首屏顺带瘦回 855.9/270.5 KB。
-- **v40.1.1**：修复「笔记导出 PDF 没反应」——先挂 iframe load 监听再赋 blob src，CSP `frame-src` 放行 `blob:`，并补超时/错误提示。
-- **v40.1.0**：站点密码改为按需取——bootstrap / 列表只回 `hasPassword`，复制密码或打开设置时才走 `GET /api/sites/secret/{id}`；设置弹窗在密码取回前保存不会用空串覆盖原密码。
-- **v40.0.0**：自托管迁移前自动 `VACUUM INTO` 快照 + 迁移后结构自检；新增真实 Chrome 20 轮跨组拖拽回归（`npm run dnd:e2e`）；分享鉴权 SQL 收进 API 层；图标默认不再请求第三方服务，设置预览与卡片共用同一状态机；CSP `connect-src` 收紧为同源；新增 `/metrics`、`backup:drill`、`bundle:report`。
-- **v39.18.8**：通过 `overrides` 把 `cross-spawn` / `glob` / `minimatch` 钉到已修复版本，7 条 Dependabot 告警（1 critical、2 high、4 medium）全部清零；清理 9 个过期的 Dependabot PR。
-- **v39.18.7**：站点更新错误码拆分（404 不存在/无权限、409 密码清空冲突），不再返回 `200 + null`；修复 Windows CRLF 导致的品牌/对比度测试假红。
-- **v39.18.4**：真实账号权限矩阵 40/40（owner / 普通账号 / guest、邀请码、跨账号分组/站点/笔记隔离）；分组越权更新改 404。
-- **v39.18.3**：1480–1591 主行/右栏连续插值，消除 1592 断点约 58px 的几何跳变。
-- **v39.18.0**：版本历史错误态、切笔记请求隔离、恢复前自动保存未提交草稿。
-- **v39.17.2**：修复版本单条读取的 `ambiguous user_id` 与 SQL bind 顺序问题。
+- **v44.9.0**：全面审查 P3（收尾）——兼容基线统一为 `firefox >= 113`（`color-mix()` 全基线内，无需兜底）；`npm run deploy` 对齐 `cf deploy --prebuilt`；`manifest.webmanifest` 图标 URL 随发布版本化；ESLint 类型感知规则覆盖 `src/API` 与 `src/hooks`；继续拆分超长文件；README 与现状对齐。
+- **v44.8.0**：全面审查 P2——社交卡片元信息绝对化（`shared/ogMeta.ts`）、设置中心全量面板审计、未知 `/api` 前缀先回 404、无效分享回 SPA 空态、新增 `/.well-known/security.txt`。
+- **v44.7.0**：全面审查 P1——Cloudflare 明文 HTTP 统一 308 跳 HTTPS、`/api/rum` 按 IP 限流、缺失静态资源 404 一律 `no-store`、启动脚本与 Service Worker URL 版本化绕过 Zone 缓存。
+- **v44.6.0**：设置中心体验修复——外观/数据/账号页签吸顶固定、失效链接检测迁入「站点整理」、无保存项的页签不再显示保存按钮与提示语、账号与安全页签统一。
+- **v44.5.0**：设置中心 P2——密码保险库移到顶栏锁形按钮、站点整理台收进中心内、账号与安全新增 owner 专属「管理」页签。
+- **v44.4.0**：设置中心 P1——备份与恢复四块分层 + WebDAV 已配置摘要折叠、统一「即时生效 / 保存后生效」徽标、左栏恢复轻量分组标题。
+- **v44.3.0**：设置中心 P0 一致性——审计日志换同款吸顶 Tabs、图标与缩略图迁到「搜索与高级」、死链巡检提示归位、AI 切换服务商清理另一家模型 ID。
+- **v44.2.0**：修复 AI 补全仍 502——Workers AI 改 chat `messages` 格式，JSON 解析支持多段输出回退；**v44.1.1** 切换因下线失效的模型；**v44.1.0**「检查更新」改走同源 `GET /api/system/latest-version`。
+- **v44.0.0**：设置中心一致性收尾——账号吸顶头统一、页签选择记忆、左栏搜索直达页签、恢复默认外观、数据与维护保存按钮只在清理页签出现。
 
 ## ✨ 功能总览
 
@@ -61,7 +42,7 @@
 - **卡片信息** — 站点账号密码（加密落库、一键复制）、描述、自动获取图标（图标 API 模板，`{domain}` 占位符）
 - **外观** — 亮/暗/跟随系统、主题色、玻璃效果、清爽模式、背景图 + 蒙版透明度、自定义 CSS
 - **命令面板 / 统计看板** — 访问统计热力图、运营看板（站点所有者）
-- **设置** — 顶栏「设置」（窄屏在底部导航栏「设置」）打开一个统一中心：左栏分组，右侧换面板。设置 → 统计 即访问热力图与运营看板；备份与恢复、回收站、审计日志、全站设置、AI 设置、密码保险库、账号与安全、快捷键与操作帮助等入口都收在这里
+- **设置** — 顶栏「设置」（窄屏在底部导航栏「设置」）打开一个统一中心：左栏分组，右侧换面板。设置 → 统计 即访问热力图与运营看板；外观与搜索、数据与维护（回收站 / 升级 / 离线同步）、备份与恢复、站点整理（失效链接 / 重复站点 / 整理建议）、审计日志、AI 设置、账号与安全、快捷键与操作帮助都收在这里；密码保险库走顶栏锁形按钮。
 
 ### 📓 记事本
 
@@ -126,6 +107,8 @@
 5. 部署完成得到 `https://<worker名>.<你的子域>.workers.dev`，首次登录后**立即改密码**，并给备份设独立口令。
 
 > ⚠️ **用 Workers Builds（连接 GitHub 自动部署）时，`wrangler.jsonc` 的 `name` 必须与 Cloudflare dashboard 上的 Worker 名完全一致**，否则部署失败（`validate that the Worker name matches...`，code 10013）。secret 是按 Worker 存的，换名要重配。
+>
+> ⚠️ **Workers Builds 的部署命令**：项目构建产物在 `.cloudflare/output` 下，Cloudflare CLI 要求 deploy command 为 `npx cf deploy --prebuilt`（preview 为 `npx cf previews deploy`）；直接 `wrangler deploy` 会被拒绝（`Please run cf deploy instead`）。本地等价命令是 `npm run deploy`（构建后执行同一条 `cf deploy --prebuilt`）。
 >
 > 自定义域名：控制台 → 触发器 → 自定义域，按提示配 DNS 即可。
 
@@ -217,7 +200,7 @@ docker compose up -d --build
 
 ## ✅ 质量与验证
 
-- **全量单测**：4466 pass + 1 skip（node:test + jsdom）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
+- **全量单测**：node:test + jsdom（单元 / DOM / 静态守卫，条数随版本变化、不在此复述）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
 - **真实账号矩阵**：`npm run e2e` 覆盖 owner / 普通账号 / guest、邀请码一次性、跨账号数据隔离（40 项）
 - **500 站点压力**：`npm run stress -- 500` 验证懒挂载、搜索与横向溢出
 - **浏览器审计**：a11y / 亮暗对比度 / 视觉回归 / 首屏体感 / 边界探测
@@ -228,7 +211,7 @@ docker compose up -d --build
 - **前端**：React 19 · TypeScript · Material UI 9 · DND Kit · CodeMirror 6 · Vite（rolldown）
 - **后端**：Cloudflare Workers + D1 + KV（云形态）/ Node + SQLite + 文件 KV（自托管形态，`server/` 同一份路由代码）
 - **测试**：node:test + esbuild 单测 / DOM 测试（jsdom）· CDP 真机探针 · a11y / 对比度双审计 · 冒烟
-- **浏览器基线**：chrome >= 111 · edge >= 111 · firefox >= 111 · safari >= 16.4（与 `browserslist` 一致；
+- **浏览器基线**：chrome >= 111 · edge >= 111 · firefox >= 113 · safari >= 16.4（与 `browserslist` 一致；
   CI 只有 Chromium，WebKit 差异靠 `tests/safariApiGuard.test.ts` 的静态守卫兜底，详见
   [`docs/architecture.md` §5.1](docs/architecture.md)）
 
