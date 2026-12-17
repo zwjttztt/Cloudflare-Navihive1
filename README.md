@@ -202,6 +202,7 @@ docker compose up -d --build
 
 - **全量单测**：node:test + jsdom（单元 / DOM / 静态守卫，条数随版本变化、不在此复述）；另有真实 Chrome 20 轮拖拽回归（`npm run dnd:e2e`）
 - **真实账号矩阵**：`npm run e2e` 覆盖 owner / 普通账号 / guest、邀请码一次性、跨账号数据隔离（40 项）
+- **登录后交互回归**：`npm run e2e:auth` —— 真实 Chrome + 临时自托管实例（Node + SQLite）在登录页登录，按用户路径覆盖站点增删改 / 记事本 / WebDAV（本地 mock 网盘）/ AI（测试进程内替换模型上游，产品 SSRF 校验不变）/ 密码保险库（建库 → 重开解锁 → 删除）/ 跨组拖拽（保存并刷新核对持久化）
 - **500 站点压力**：`npm run stress -- 500` 验证懒挂载、搜索与横向溢出
 - **浏览器审计**：a11y / 亮暗对比度 / 视觉回归 / 首屏体感 / 边界探测
 - **双形态 e2e**：Cloudflare Workers（wrangler + D1）与 Docker 自托管（Node + SQLite）共用同一套路由
@@ -246,6 +247,7 @@ npm test          # 全量单测 / DOM 测试
 npm run build     # 构建（tsc -b + vite build）
 npm run smoke     # 真实浏览器冒烟（CDP）
 npm run e2e       # API 端到端
+npm run e2e:auth  # 登录后浏览器交互回归（需先 npm run build && npm run build:server）
 npm run audit:a11y && npm run audit:contrast   # 可访问性 / 对比度审计
 ```
 

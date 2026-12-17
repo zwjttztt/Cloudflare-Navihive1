@@ -330,6 +330,14 @@ jobs:
           NAVIHIVE_STRICT_D1: "1"
         run: npm run smoke:selfhost
 
+      # 登录后的真实浏览器交互回归：临时自托管实例（Node + SQLite）+ 真实 Chrome，
+      # 在登录页用管理员账号登录，走站点增删改 / 记事本 / WebDAV（本地 mock 网盘）/
+      # AI（服务端进程内替换外部模型上游）/ 密码保险库（建库→重开解锁→删除）/ 跨组拖拽。
+      # 它补的是下面几条审计与 dnd:e2e 的盲区：那些跑的是「只读 API 桩 + 未登录」。
+      # 依赖 dist/client（build 步骤）与 dist-server（e2e:share-extra 步骤）——都已就绪。
+      - name: 登录后浏览器交互回归（e2e:auth）
+        run: npm run e2e:auth
+
       # 接口边界探针：往自托管服务打一批畸形 / 超限 / 异常输入，**只找 5xx**。
       # 5xx 是服务端自己崩了，与 4xx（正确地拒绝）性质完全不同 —— 500 会触发告警、
       # 客户端会当故障重试。首次落地实测命中 9 处 500，根因都是同一个形状：

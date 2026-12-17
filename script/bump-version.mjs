@@ -51,8 +51,10 @@ function stagedScope() {
     // 与上面 package.json 的排除同一个理由：版本 diff 要能被人读懂。
     // package-lock.json 也是生成物：一次 `npm install` 动辄几百行，按行数计会把
     // 三个补丁升级判成 major（2026-12-10 踩过）。依赖的真实变化看 package.json。
+    // 登录后浏览器回归脚本（auth-flows-e2e / -preload）同理：它们是纯测试脚手架
+    // （不改产品运行时行为），1200+ 行脚本不该把一次测试补齐顶成 major（2026-12-17）。
     const out = git(
-        'git diff --cached --numstat HEAD -- . ":(exclude)package.json" ":(exclude)package-lock.json" ":(exclude)tests/visual-baseline" ":(exclude)docs/openapi.json"'
+        'git diff --cached --numstat HEAD -- . ":(exclude)package.json" ":(exclude)package-lock.json" ":(exclude)tests/visual-baseline" ":(exclude)docs/openapi.json" ":(exclude)script/auth-flows-e2e.mjs" ":(exclude)script/auth-flows-preload.mjs"'
     );
     let files = 0;
     let lines = 0;

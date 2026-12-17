@@ -12,6 +12,37 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-17 · v44.9.1（补齐：登录后的真实浏览器交互回归）
+
+- `测试` 新增 **登录后真实浏览器交互回归**（`npm run e2e:auth`，`script/auth-flows-e2e.mjs`）：
+  真实 Chrome（CDP）+ 临时自托管实例（Node + SQLite，随机端口 + 临时库），先在 Node 侧
+  走初始密码改密（与 selfhost-smoke 同一套初始化），再在**登录页 UI** 用管理员登录，覆盖
+  六类此前只做过 API / 单测 / 未登录桩审计的流程：
+  - **站点增删改**：UI 新建两个分组、按分组添加四张卡片、打开「网站设置」改名保存、
+    底部删除 + 确认弹窗，API 核对落库（名称/删除/分组归属）。
+  - **记事本**：打开记事本 → 新建空白笔记 → 填标题、CodeMirror 正文真实输入 →
+    Ctrl+S + 等 `data-save-dot=saved` → API 读到正文 → 刷新后重开列表与正文仍在。
+  - **WebDAV**：设置中心「备份与恢复」填 mock 网盘地址/账号/密码 → 展开高级连接设置
+    勾选「允许内网地址」（owner 产品开关）→「测试连接并保存」→「备份到 WebDAV」，
+    mock 网盘收到带 Basic 凭据的 PUT 与文件。
+  - **AI**：设置中心保存 OpenAI 兼容配置（接口地址/密钥/文本与嵌入模型）→ `/api/ai/status`
+    生效 →「测试连接」文本+嵌入均通 → 添加站点弹窗点 AI 补全，名称/描述被回填。
+    外部模型上游由 `script/auth-flows-preload.mjs` 仅在测试服务进程内经
+    `NODE_OPTIONS=--import` 替换 `undici` 的 fetch 响应（测试端点用合法的公网地址
+    `https://1.1.1.1/v1`）；产品代码的 safeFetch / SSRF 校验 / egress dispatcher 全部照常运行。
+  - **密码保险库**：建库（主密码两次 → 恢复码 → 进入保险库）→ 新增条目 → API 确认服务端
+    只存 `ciphertext`、响应不含明文密码 → 关闭后重开必须重新解锁（条目仍在）→ 删除条目
+    并确认服务端条目清零。
+  - **跨组拖拽**：进入站点排序模式，用真实鼠标事件把 A 组卡片拖到 B 组 → 保存并退出排序 →
+    刷新页面核对归属保持；全程断言无 React 运行时错误 / 未捕获异常。
+- `工程` CI 的「构建 + 端到端 + 浏览器审计」job 在 `smoke:selfhost` 后新增
+  `登录后浏览器交互回归（e2e:auth）` 一步；`package.json` 增加 `e2e:auth` 并接入 `ci` 链；
+  `script/bump-version.mjs` 把两个纯测试脚手架脚本排除在版本档位行数统计外（避免 1300+
+  行测试脚本把一次测试补齐顶成 major）；README 补该命令与质量说明。
+- 验证：`npm run e2e:auth` 连续 3 次 27/27（本机 Chrome 1440×950 + 临时自托管实例）；
+  全量单测 4544 pass + 1 skip（含 scriptSyntax / packageScriptsExist / readme 守卫）；
+  typecheck / lint 全绿。
+
 ## 2026-12-17 · v44.9.0（全面审查 P3：兼容基线 / 文档对齐 / 可维护性 / 安全治理）
 
 - `工程` 兼容基线统一：`package.json` 的 browserslist 把 `firefox >= 111` 提到 **`firefox >= 113`**
