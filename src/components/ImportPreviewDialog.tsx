@@ -107,12 +107,26 @@ export default function ImportPreviewDialog({
 
     const total = diff.groupEntries.length + diff.siteEntries.length;
     const removalCount = removals ? removals.groups.length + removals.sites.length : 0;
+    // 真正勾选的条目数（未勾选但被选中卡片引用的已有分组只作为归属上下文随数据带上，
+    // 不算进「导入 N 项」也不在界面里冒充勾选——见 applyImportSelection 的说明）
+    const pickedCount =
+        diff.groupEntries.filter(entry => selected.has(entry.key)).length + preview.sites.length;
 
     const toggle = (key: string) => {
         setSelected(prev => {
             const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
+            if (next.has(key)) {
+                next.delete(key);
+                // 取消分组 = 它下面的卡片一起不导入（已有分组同理：没了分组条目，
+                // 服务端无法给卡片定位归属）
+                if (diff.groupEntries.some(entry => entry.key === key)) {
+                    for (const site of diff.siteEntries) {
+                        if (site.groupKey === key) next.delete(site.key);
+                    }
+                }
+            } else {
+                next.add(key);
+            }
             return next;
         });
     };
@@ -459,14 +473,14 @@ export default function ImportPreviewDialog({
                     disableElevation
                     color={overwrite && removalCount > 0 ? "error" : "primary"}
                     disabled={
-                        (preview.groups.length === 0 && preview.sites.length === 0) ||
+                        pickedCount === 0 ||
                         // 覆盖模式有删除时必须先勾确认：这是唯一的刹车，不能省
                         (overwrite && removalCount > 0 && !removalAcked)
                     }
                 >
                     {overwrite && removalCount > 0
-                        ? `覆盖导入 ${preview.groups.length + preview.sites.length} / ${total} 项（删除 ${removalCount}）`
-                        : `导入 ${preview.groups.length + preview.sites.length} / ${total} 项`}
+                        ? `覆盖导入 ${pickedCount} / ${total} 项（删除 ${removalCount}）`
+                        : `导入 ${pickedCount} / ${total} 项`}
                 </Button>
             </DialogActions>
         </Dialog>

@@ -1,6 +1,6 @@
 // tests/bookmarks.dom.test.tsx
 // 书签 HTML 的解析部分：文件夹归属、伪协议链接、以及整条 planBookmarkImport 链路。
-// 纯判定逻辑在 tests/bookmarks.test.ts，这里只补「DOMParser 那一段」。
+// 纯判定逻辑在 tests/bookmarks.test.ts，这里只补「HTML 解析那一段」。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseBookmarksHtml, planBookmarkImport } from "../src/utils/bookmarks";
@@ -91,4 +91,33 @@ test("planBookmarkImport 在没有现有库时全部算新增", () => {
     const plan = planBookmarkImport(HTML, []);
     // 少了「已存在」那两条，但文件内部的重复（示例 / 示例另一份）照样只留一处
     assert.deepEqual(plan.stats, { total: 5, added: 3, duplicate: 1, invalid: 1 });
+});
+
+/**
+ * 2026-12-18 真实 Chrome 回归抓到的线上缺陷：站内 CSP 开了
+ * `require-trusted-types-for 'script'`，`DOMParser#parseFromString("text/html")`
+ * 是 Trusted Types 的脚本 sink —— 真实浏览器点「导入浏览器书签」直接抛
+ * TypeError 被错误边界拦成「这个功能没能打开」。jsdom 不执行 CSP 所以单测一直绿。
+ * 这里把 DOMParser 替换成一调用就抛错的桩，钉住解析路径不再碰这个 sink。
+ */
+test("严格 Trusted Types 环境不调用 DOMParser HTML sink（书签解析走节点 API）", () => {
+    const original = DOMParser.prototype.parseFromString;
+    DOMParser.prototype.parseFromString = () => {
+        throw new TypeError("This document requires 'TrustedHTML' assignment.");
+    };
+    try {
+        const groups = parseBookmarksHtml(HTML);
+        assert.deepEqual(
+            groups.map(g => g.folder),
+            ["工具栏", "开发"]
+        );
+        assert.deepEqual(
+            groups.flatMap(g => g.items.map(i => i.title)),
+            ["示例", "云设", "GitHub"]
+        );
+        const plan = planBookmarkImport(HTML, existing);
+        assert.deepEqual(plan.stats, { total: 5, added: 2, duplicate: 2, invalid: 1 });
+    } finally {
+        DOMParser.prototype.parseFromString = original;
+    }
 });

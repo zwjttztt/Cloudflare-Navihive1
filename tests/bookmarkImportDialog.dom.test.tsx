@@ -6,7 +6,8 @@
 // **导入前的体检**（新增 / 重复 / 无效三类），判错的后果不是报错，而是
 // 把库里已有的卡片再复制一份、或者把 javascript: 书签脚本导成点不动的卡。
 //
-// 夹具用真的 Netscape 书签 HTML：collectRaw 里走 DOMParser，嵌套与并列两种
+// 夹具用真的 Netscape 书签 HTML：collectRaw 里走节点 API 搭的惰性树（不再用 DOMParser，
+// 线上 CSP 的 Trusted Types 会拦它 —— 见 tests/bookmarks.dom.test.tsx 的守卫），嵌套与并列两种
 // 文件夹写法都要覆盖（见 utils/bookmarks.ts 的 folderOf 注释 —— 只认并列写法时
 // Chrome/Edge/Firefox 的导出会整份落进兜底分组，之前就是这样）。
 import { test, afterEach } from "node:test";

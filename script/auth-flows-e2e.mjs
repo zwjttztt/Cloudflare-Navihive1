@@ -11,10 +11,15 @@
 //     2. 记事本（新建笔记 → 写标题与正文 → 保存 → 刷新后重新打开）
 //     3. WebDAV（设置里配连接 → 测试连接并保存 → 备份到 WebDAV，mock 网盘收到文件）
 //     4. AI（AI 设置保存 → 测试连接 → 添加站点时 AI 补全回填名称与描述）
-//     5. 密码保险库（建库 → 新增条目 → 关闭重开解锁 → 删除条目；核对服务端只存密文）
+//     5. 密码保险库（建库 → 新增条目 → 关闭重开解锁 → 改主密码 → 恢复码重置 → 删除条目）
 //     6. 跨组拖拽（真实指针事件把一个站点拖到另一分组 → 保存 → 刷新后归属保持）
-//     7. 账号与安全（账号管理里再次改密 → 恢复密钥生成与端点核对 → 登录设备踢下线 /
-//        退出其它设备 → 邀请码生成 → 退出登录 → 邀请码注册新账号 → 权限差异核对）
+//     7. 回收站（删除站点 → 数据与维护 → 回收站还原 / 清空回收站）
+//     8. 书签导入（恢复 / 导入页 → 选书签 HTML → 新增/重复预览 → 提交）
+//     9. 备份导出与恢复（下载本地备份 JSON → 删除站点 → 恢复页合并导入预览 → 确认恢复）
+//    10. 记事本深水区（版本历史恢复 / 附件上传与删除 / 笔记分享 / 删除→回收站→还原→彻底删除）
+//    11. 分组分享（创建分享链接 → 公开接口可读 → 撤销后失效）
+//    12. AI 标签建议（标签管理 → 建议勾选应用）与语义搜索（建索引 → 开关 → 结果）
+//    13. 账号与安全（再次改密 / 恢复密钥 / 登录设备 / 邀请码注册）
 //
 // 边界说明：
 //   - AI 上游不真的连外网：测试进程通过 NODE_OPTIONS=--import 预加载
@@ -77,10 +82,25 @@ const AI_EMBED_MODEL = "mock-embed-model";
 const AI_SITE_NAME = "AI 补全站点";
 
 const VAULT_PW = "Vault-master-123";
+const VAULT_PW2 = "Vault-master-456";
+const VAULT_PW3 = "Vault-master-789";
 const VAULT_TITLE = "回归保险库条目";
 const VAULT_USER = "vault-user";
 // 值里带 mock 字样：避免 gitleaks 的 generic-api-key 高熵规则把测试常量当真实密钥
 const VAULT_SECRET = "vault-mock-secret-123";
+
+const RECYCLE_SITE_RESTORE = "回收站还原站点";
+const RECYCLE_SITE_CLEAR_A = "回收站清空站点甲";
+const RECYCLE_SITE_CLEAR_B = "回收站清空站点乙";
+const BOOKMARK_GROUP = "书签导入回归";
+const BACKUP_SITE = "备份恢复站点";
+const DEEP_NOTE_TITLE = "笔记深水区";
+const DEEP_NOTE_BODY_V1 = "深水区正文-第一版";
+const DEEP_NOTE_BODY_V2 = "深水区正文-第二版";
+const DEEP_NOTE_TRASH_TITLE = "回收站笔记";
+const ATTACH_NAME = "回归附件.txt";
+const ATTACH_CONTENT = "回归附件正文-auth-e2e";
+const AI_SUGGEST_TAG = "AI整理";
 
 const DIST_SERVER = path.join(ROOT, "dist-server", "entry.mjs");
 const PRELOAD = path.join(ROOT, "script", "auth-flows-preload.mjs");
@@ -323,7 +343,7 @@ async function changePasswordViaAccountPanel(currentPw, nextPw) {
  * 登录后 UI 提示去改密，写操作被 403 拦下；改完密码会退出登录，需用新密码重登。
  */
 async function stepFirstLoginForcedChange() {
-    console.log("\n[0/8] 首次登录强制改密（初始密码 UI 登录 → 提示 → 账号与安全改密 → 新密码重登）");
+    console.log("\n[0/14] 首次登录强制改密（初始密码 UI 登录 → 提示 → 账号与安全改密 → 新密码重登）");
     await loginThroughUi(OLD_PW, ADMIN, "首次登录：浏览器 UI 用初始密码登录成功");
 
     let hintOk = false;
@@ -557,6 +577,76 @@ async function bodyText() {
     return browser.evaluate("document.body?.innerText || ''");
 }
 
+/** 在当前最上层的指定弹窗里往隐藏的文件选择框塞一个内存文件（避免命中下层弹窗的同名 input） */
+async function setInputFileInDialog(dialogText, { name, mime = "text/plain", content }) {
+    const expr = `(() => {
+        const dlg = Array.from(document.querySelectorAll('[role=dialog]'))
+            .filter(d => d.getClientRects().length > 0)
+            .reverse()
+            .find(d => (d.innerText || "").includes(${JSON.stringify(dialogText)}));
+        const el = dlg && dlg.querySelector('input[type=file]');
+        if (!el) return { ok: false, reason: "not-found" };
+        const dt = new DataTransfer();
+        dt.items.add(new File([${JSON.stringify(content)}], ${JSON.stringify(name)}, { type: ${JSON.stringify(mime)} }));
+        el.files = dt.files;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        return { ok: true, files: el.files.length };
+    })()`;
+    return browser.evaluate(expr);
+}
+
+/** 往隐藏的文件选择框塞一个内存文件（DataTransfer + change，走页面真实 onChange） */
+async function setInputFile(selector, { name, mime = "text/plain", content }) {
+    const expr = `(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el) return { ok: false, reason: "not-found" };
+        const dt = new DataTransfer();
+        dt.items.add(new File([${JSON.stringify(content)}], ${JSON.stringify(name)}, { type: ${JSON.stringify(mime)} }));
+        el.files = dt.files;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        return { ok: true, files: el.files.length };
+    })()`;
+    return browser.evaluate(expr);
+}
+
+/** 通过 CDP 发一次真实按键（给聚焦元素用，如标签输入回车 / 关抽屉） */
+async function pressKey(key, code, vk) {
+    await browser.send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key,
+        code,
+        windowsVirtualKeyCode: vk,
+        nativeVirtualKeyCode: vk,
+    });
+    await browser.send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key,
+        code,
+        windowsVirtualKeyCode: vk,
+        nativeVirtualKeyCode: vk,
+    });
+}
+
+async function pressEnter() {
+    await pressKey("Enter", "Enter", 13);
+}
+
+async function pressEscape() {
+    await pressKey("Escape", "Escape", 27);
+}
+
+/** 等某个下载目录出现指定前缀/后缀的新文件（排除已见过的文件名） */
+async function waitDownloadedFile(predicate, { timeoutMs = 10000 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const files = fs.existsSync(downloadsDir) ? fs.readdirSync(downloadsDir) : [];
+        const hit = files.find(predicate);
+        if (hit) return path.join(downloadsDir, hit);
+        await sleep(150);
+    }
+    return "";
+}
+
 async function goto(pathname, { readyExpr = null, timeoutMs = 25000, label = "" } = {}) {
     await browser.send("Page.navigate", { url: BASE + pathname });
     await sleep(300);
@@ -759,7 +849,7 @@ async function openSiteSettings(siteName) {
 // 1) 站点增删改
 // ---------------------------------------------------------------------------
 async function stepSiteCrud() {
-    console.log("\n[1/8] 站点增删改（新建分组 / 添加卡片 / 编辑 / 删除）");
+    console.log("\n[1/14] 站点增删改（新建分组 / 添加卡片 / 编辑 / 删除）");
     await createGroup(GROUP_A);
     await createGroup(GROUP_B);
     check("通过 UI 新建两个分组", true, `${GROUP_A} / ${GROUP_B}`);
@@ -828,7 +918,7 @@ async function openNotes() {
 }
 
 async function stepNotes() {
-    console.log("\n[2/8] 记事本（新建 → 写正文 → 保存 → 刷新重开）");
+    console.log("\n[2/14] 记事本（新建 → 写正文 → 保存 → 刷新重开）");
     await openNotes();
     const created = await clickAria("新建笔记");
     if (!created?.ok) throw new Error("找不到「新建笔记」按钮：" + JSON.stringify(created));
@@ -963,7 +1053,7 @@ async function openSettingsPanel(navId, readyExpr, label) {
 }
 
 async function stepWebdav() {
-    console.log("\n[3/8] WebDAV（配置连接 → 测试并保存 → 备份到 mock 网盘）");
+    console.log("\n[3/14] WebDAV（配置连接 → 测试并保存 → 备份到 mock 网盘）");
     await openSettingsPanel(
         "backup",
         '(document.body.innerText || "").includes("WebDAV 地址")',
@@ -1050,7 +1140,7 @@ async function pickProvider(optionText) {
 }
 
 async function stepAi() {
-    console.log("\n[4/8] AI（保存设置 → 测试连接 → 添加站点时 AI 补全）");
+    console.log("\n[4/14] AI（保存设置 → 测试连接 → 添加站点时 AI 补全）");
     await openSettingsPanel(
         "ai",
         '(document.body.innerText || "").includes("启用 AI 助手")',
@@ -1159,7 +1249,7 @@ async function stepAi() {
 // 5) 密码保险库
 // ---------------------------------------------------------------------------
 async function stepVault() {
-    console.log("\n[5/8] 密码保险库（建库 → 新增条目 → 密文核对 → 重开解锁 → 删除）");
+    console.log("\n[5/14] 密码保险库（建库 → 新增条目 → 密文核对 → 重开解锁 → 改主密码 → 恢复码重置 → 删除）");
     const open = await clickAria("打开密码保险库");
     if (!open?.ok) throw new Error("找不到「打开密码保险库」按钮：" + JSON.stringify(open));
     await waitFor(
@@ -1167,12 +1257,14 @@ async function stepVault() {
         { timeoutMs: 10000, label: "保险库弹窗打开" }
     );
     await waitFor(
-        '(document.body.innerText || "").includes("创建保险库") || (document.body.innerText || "").includes("解锁密码保险库")',
+        'Array.from(document.querySelectorAll("[role=dialog]")).some(d => (d.innerText || "").includes("创建保险库")) || Boolean(window.__nhE2E.findField(document, "主密码"))',
         { timeoutMs: 15000, label: "保险库状态探测完成" }
     );
     const initialText = await bodyText();
-    if (initialText.includes("主密码（至少 8 位）")) {
-        // 首次使用：建库
+    let vaultPw = VAULT_PW;
+    let vaultRecoveryCode = "";
+    if (initialText.includes("创建保险库")) {
+        // 首次使用：建库（先捕获只展示一次的恢复码，后面恢复码重置要用）
         const p1 = await setField("主密码（至少 8 位）", VAULT_PW);
         if (!p1.ok) throw new Error("找不到建库主密码输入框");
         const p2 = await setField("再输一次主密码", VAULT_PW);
@@ -1183,7 +1275,16 @@ async function stepVault() {
             timeoutMs: 25000,
             label: "建库完成并展示恢复码",
         });
-        check("保险库建库成功（展示一次性恢复码）", true);
+        vaultRecoveryCode = await browser.evaluate(`(() => {
+            const d = Array.from(document.querySelectorAll("[role=dialog]")).filter(x => x.getClientRects().length > 0).pop();
+            const m = (d ? (d.innerText || "") : "").match(/[0-9A-F]{5}(?:-[0-9A-F]{5}){5,}/);
+            return m ? m[0] : "";
+        })()`);
+        check(
+            "保险库建库成功并展示一次性恢复码",
+            /^[0-9A-F]{5}(?:-[0-9A-F]{5}){5,}$/.test(vaultRecoveryCode),
+            vaultRecoveryCode ? `${vaultRecoveryCode.slice(0, 5)}…` : "未抓到恢复码"
+        );
         const savedRecovery = await clickButton("我已保存，进入保险库");
         if (!savedRecovery?.ok) throw new Error("找不到「我已保存，进入保险库」按钮");
     } else {
@@ -1232,13 +1333,89 @@ async function stepVault() {
         '(document.body.innerText || "").includes("解锁密码保险库") && Boolean(window.__nhE2E.findField(document, "主密码"))',
         { timeoutMs: 15000, label: "保险库重开后进入解锁态" }
     );
-    const pw = await setField("主密码", VAULT_PW);
+    const pw = await setField("主密码", vaultPw);
     if (!pw.ok) throw new Error("重开后找不到主密码输入框");
     const unlock = await clickButton("解锁");
     if (!unlock?.ok) throw new Error("重开后找不到解锁按钮");
     await waitFor('(document.body.innerText || "").includes("已解锁")', { timeoutMs: 25000, label: "重新解锁成功" });
     await waitText(VAULT_TITLE, 8000);
     check("关闭重开后解锁，条目仍在", true);
+
+    // ---- 改主密码：旧主密码立即失效，新主密码可解锁且条目仍可解密 ----
+    const changeBtn = await clickButton("修改主密码");
+    if (!changeBtn?.ok) throw new Error("找不到「修改主密码」按钮：" + JSON.stringify(changeBtn));
+    await waitFor('(document.body.innerText || "").includes("确认修改")', { label: "改主密码内联表单" });
+    const np1 = await setField("新主密码（至少 8 位）", VAULT_PW2);
+    if (!np1.ok) throw new Error("找不到新主密码输入框");
+    const np2 = await setField("再输一次新主密码", VAULT_PW2);
+    if (!np2.ok) throw new Error("找不到新主密码确认输入框");
+    await sleep(250);
+    const confirmCh = await clickButton("确认修改");
+    if (!confirmCh?.ok) throw new Error("找不到「确认修改」按钮：" + JSON.stringify(confirmCh));
+    await waitFor('!(document.body.innerText || "").includes("确认修改")', {
+        timeoutMs: 15000,
+        label: "主密码修改完成（表单收起）",
+    });
+    const lock1 = await clickButton("立即锁定");
+    if (!lock1?.ok) throw new Error("找不到「立即锁定」按钮：" + JSON.stringify(lock1));
+    await waitFor(
+        '(document.body.innerText || "").includes("解锁密码保险库") && Boolean(window.__nhE2E.findField(document, "主密码"))',
+        { timeoutMs: 10000, label: "锁定后回到解锁态" }
+    );
+    await setField("主密码", vaultPw);
+    await clickButton("解锁");
+    await waitFor('(document.body.innerText || "").includes("主密码不正确")', {
+        timeoutMs: 15000,
+        label: "旧主密码解锁被拒",
+    });
+    check("修改主密码后旧主密码不能再解锁", true);
+    await setField("主密码", VAULT_PW2);
+    const ok2 = await clickButton("解锁");
+    if (!ok2?.ok) throw new Error("找不到解锁按钮");
+    await waitFor('(document.body.innerText || "").includes("已解锁")', { timeoutMs: 25000, label: "新主密码解锁成功" });
+    await waitText(VAULT_TITLE, 8000);
+    check("新主密码解锁成功且已有条目仍可解密", true);
+    vaultPw = VAULT_PW2;
+
+    // ---- 恢复码重置：忘记主密码时用恢复码设新主密码并解锁 ----
+    if (vaultRecoveryCode) {
+        const lock2 = await clickButton("立即锁定");
+        if (!lock2?.ok) throw new Error("找不到「立即锁定」按钮");
+        await waitFor('(document.body.innerText || "").includes("解锁密码保险库")', { label: "再次锁定" });
+        const r1 = await setField("恢复码", vaultRecoveryCode);
+        if (!r1.ok) throw new Error("找不到恢复码输入框");
+        const r2 = await setField("新主密码（至少 8 位）", VAULT_PW3);
+        if (!r2.ok) throw new Error("找不到恢复码重置的新主密码输入框");
+        await sleep(200);
+        const rec = await clickButton("用恢复码重置并解锁");
+        if (!rec?.ok) throw new Error("找不到「用恢复码重置并解锁」按钮：" + JSON.stringify(rec));
+        await waitFor('(document.body.innerText || "").includes("已解锁")', {
+            timeoutMs: 25000,
+            label: "恢复码重置并解锁成功",
+        });
+        await waitText(VAULT_TITLE, 8000);
+        check("恢复码重置主密码成功且条目仍可解密", true);
+
+        // 重置后：上一枚主密码失效，恢复码设的新主密码可解锁
+        const lock3 = await clickButton("立即锁定");
+        if (!lock3?.ok) throw new Error("找不到「立即锁定」按钮");
+        await waitFor('(document.body.innerText || "").includes("解锁密码保险库")', { label: "重置后锁定" });
+        await setField("主密码", vaultPw);
+        await clickButton("解锁");
+        await waitFor('(document.body.innerText || "").includes("主密码不正确")', {
+            timeoutMs: 15000,
+            label: "重置后旧主密码被拒",
+        });
+        await setField("主密码", VAULT_PW3);
+        const ok3 = await clickButton("解锁");
+        if (!ok3?.ok) throw new Error("找不到解锁按钮");
+        await waitFor('(document.body.innerText || "").includes("已解锁")', { timeoutMs: 25000, label: "恢复码新主密码解锁成功" });
+        await waitText(VAULT_TITLE, 8000);
+        check("恢复码重置后新主密码可解锁、旧主密码失效", true);
+        vaultPw = VAULT_PW3;
+    } else {
+        check("恢复码重置主密码（恢复码缺失，跳过）", false, "未捕获建库恢复码");
+    }
 
     // 删除条目并核对服务端清零
     const del = await clickAria("删除");
@@ -1320,7 +1497,7 @@ async function dragCard(fromId, toId) {
 }
 
 async function stepDnd() {
-    console.log("\n[6/8] 跨组拖拽（真实指针 → 保存 → 刷新后归属保持）");
+    console.log("\n[6/14] 跨组拖拽（真实指针 → 保存 → 刷新后归属保持）");
     await goto("/", { readyExpr: HOME_READY, label: "返回首页" });
     await waitFor('document.querySelectorAll("[data-group-anchor]").length >= 2', { label: "两个分组" });
     await waitFor('document.querySelectorAll("[data-site-id]").length >= 3', { label: "三张站点卡片" });
@@ -1383,10 +1560,953 @@ async function stepDnd() {
 }
 
 // ---------------------------------------------------------------------------
-// 7) 账号与安全（改密 / 恢复密钥 / 登录设备 / 邀请码注册）
+// 7) 回收站（删除站点 → 还原 / 清空）
+// ---------------------------------------------------------------------------
+async function deleteSiteThroughUi(name) {
+    await openSiteSettings(name);
+    const del = await clickButton("删除");
+    if (!del?.ok) throw new Error(`找不到「${name}」网站设置里的「删除」按钮：` + JSON.stringify(del));
+    await waitFor(`(document.body.innerText || "").includes("删除这个网站？")`, { label: "删除站点确认弹窗" });
+    const confirmed = await clickButtonInDialog("删除这个网站？", "删除");
+    if (!confirmed?.ok) throw new Error("确认删除站点失败：" + JSON.stringify(confirmed));
+    await waitFor(
+        `!Array.from(document.querySelectorAll("[data-site-id]")).some(c => (c.innerText || "").includes(${JSON.stringify(name)}))`,
+        { timeoutMs: 10000, label: "删除后卡片消失" }
+    );
+    await sleep(350);
+}
+
+async function openRecycleSection() {
+    await openSettingsPanel(
+        "config-data",
+        `(document.body.innerText || "").includes("回收站") || (document.body.innerText || "").includes("数据与维护")`,
+        "数据与维护面板加载"
+    );
+    const tab = await clickTab("清理");
+    if (!tab?.ok) throw new Error("找不到「清理」页签：" + JSON.stringify(tab));
+    await waitFor(
+        `Boolean([...document.querySelectorAll("[role=dialog]")].find(d => d.getClientRects().length > 0 && (d.innerText || "").includes("回收站")))`,
+        { timeoutMs: 15000, label: "回收站小节" }
+    );
+    await sleep(400);
+}
+
+async function stepRecycle() {
+    console.log("\n[7/14] 回收站（删除站点 → 还原 / 清空回收站）");
+
+    // ---- 还原链路 ----
+    await addSiteInGroup(GROUP_A, RECYCLE_SITE_RESTORE, "https://recycle-restore.example");
+    await deleteSiteThroughUi(RECYCLE_SITE_RESTORE);
+    let sites = listOf((await api("GET", "sites")).json, "sites");
+    let recycle = listOf((await api("GET", "recycle")).json, "items");
+    check(
+        "删除站点进入回收站（站点列表消失 + 回收站出现该条目）",
+        !sites.some(s => s.name === RECYCLE_SITE_RESTORE) &&
+            recycle.some(r => String(r.name || "").includes(RECYCLE_SITE_RESTORE)),
+        `recycle=${recycle.length}`
+    );
+
+    await openRecycleSection();
+    await waitFor(
+        `(document.body.innerText || "").includes(${JSON.stringify(RECYCLE_SITE_RESTORE)})`,
+        { timeoutMs: 15000, label: "回收站列出被删站点" }
+    );
+    const restored = await browser.evaluate(`(() => {
+        const norm = s => (s || "").replace(/\\s+/g, " ").trim();
+        const row = Array.from(document.querySelectorAll("[role=dialog] li")).find(li =>
+            norm(li.innerText || "").includes(${JSON.stringify(RECYCLE_SITE_RESTORE)})
+        );
+        const btn = row && Array.from(row.querySelectorAll("button")).find(b => norm(b.textContent) === "还原");
+        if (!btn) return { ok: false, rows: Array.from(document.querySelectorAll("[role=dialog] li")).length };
+        btn.click();
+        return { ok: true };
+    })()`);
+    if (!restored?.ok) throw new Error("回收站里找不到目标站点的「还原」按钮：" + JSON.stringify(restored));
+    await sleep(500);
+    await waitFor(
+        `!Array.from(document.querySelectorAll("[role=dialog]")).some(d => (d.getClientRects().length > 0 && (d.innerText || "").includes(${JSON.stringify(RECYCLE_SITE_RESTORE)})))`,
+        { timeoutMs: 10000, label: "还原后条目从回收站消失" }
+    );
+    sites = listOf((await api("GET", "sites")).json, "sites");
+    recycle = listOf((await api("GET", "recycle")).json, "items");
+    check(
+        "回收站还原站点（重新出现在站点列表、回收站条目消失）",
+        sites.some(s => s.name === RECYCLE_SITE_RESTORE) &&
+            !recycle.some(r => String(r.name || "").includes(RECYCLE_SITE_RESTORE))
+    );
+
+    // ---- 清空回收站 ----
+    const closed = await closeTopDialog();
+    if (closed?.ok) await waitDialogClosed();
+    await sleep(300);
+    await addSiteInGroup(GROUP_A, RECYCLE_SITE_CLEAR_A, "https://recycle-clear-a.example");
+    await addSiteInGroup(GROUP_A, RECYCLE_SITE_CLEAR_B, "https://recycle-clear-b.example");
+    await deleteSiteThroughUi(RECYCLE_SITE_CLEAR_A);
+    await deleteSiteThroughUi(RECYCLE_SITE_CLEAR_B);
+    recycle = listOf((await api("GET", "recycle")).json, "items");
+    check(
+        "两个待清空站点进入回收站",
+        recycle.some(r => String(r.name || "").includes(RECYCLE_SITE_CLEAR_A)) &&
+            recycle.some(r => String(r.name || "").includes(RECYCLE_SITE_CLEAR_B))
+    );
+
+    await openRecycleSection();
+    await waitFor(
+        `(document.body.innerText || "").includes(${JSON.stringify(RECYCLE_SITE_CLEAR_A)}) && (document.body.innerText || "").includes(${JSON.stringify(RECYCLE_SITE_CLEAR_B)})`,
+        { timeoutMs: 15000, label: "回收站列出两个待清空站点" }
+    );
+    const clearBtn = await clickButton("清空回收站");
+    if (!clearBtn?.ok) throw new Error("找不到「清空回收站」按钮：" + JSON.stringify(clearBtn));
+    await waitFor(`(document.body.innerText || "").includes("将永久删除回收站里的全部条目")`, {
+        label: "清空回收站确认弹窗",
+    });
+    const clearConfirm = await clickButtonInDialog("清空回收站", "清空");
+    if (!clearConfirm?.ok) throw new Error("找不到清空确认按钮：" + JSON.stringify(clearConfirm));
+    await waitFor(
+        `(document.body.innerText || "").includes("已清空回收站") || (document.body.innerText || "").includes("回收站是空的")`,
+        { timeoutMs: 10000, label: "清空回收站完成" }
+    );
+    await sleep(400);
+    recycle = listOf((await api("GET", "recycle")).json, "items");
+    sites = listOf((await api("GET", "sites")).json, "sites");
+    check(
+        "清空回收站：回收站条目清空且站点不再恢复",
+        recycle.length === 0 &&
+            !sites.some(s => [RECYCLE_SITE_CLEAR_A, RECYCLE_SITE_CLEAR_B].includes(s.name)),
+        `recycle=${recycle.length}`
+    );
+    const closed2 = await closeTopDialog();
+    if (closed2?.ok) await waitDialogClosed();
+    await sleep(350);
+}
+
+// ---------------------------------------------------------------------------
+// 8) 书签导入（恢复 / 导入页 → 书签 HTML → 预览 → 提交）
+// ---------------------------------------------------------------------------
+async function stepBookmarkImport() {
+    console.log("\n[8/14] 书签导入（恢复 / 导入页 → 书签 HTML → 新增/重复预览 → 提交）");
+    await openSettingsPanel(
+        "backup",
+        `(document.body.innerText || "").includes("下载备份文件") || (document.body.innerText || "").includes("恢复 / 导入")`,
+        "备份与恢复面板加载"
+    );
+    const tab = await clickTab("恢复 / 导入");
+    if (!tab?.ok) throw new Error("找不到「恢复 / 导入」页签：" + JSON.stringify(tab));
+    await waitFor(
+        `Boolean([...document.querySelectorAll("button")].find(b => (b.textContent || "").includes("导入浏览器书签")))`,
+        { label: "恢复 / 导入页" }
+    );
+    const openImport = await clickButton("导入浏览器书签", { contains: true });
+    if (!openImport?.ok) throw new Error("找不到「导入浏览器书签」按钮：" + JSON.stringify(openImport));
+    await waitFor(
+        `Array.from(document.querySelectorAll('[role=dialog]')).some(d => d.getClientRects().length > 0 && (d.innerText || "").includes("在浏览器书签管理器里选"))`,
+        { timeoutMs: 15000, label: "书签导入弹窗" }
+    );
+
+    const bookmarkHtml = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3 ADD_DATE="1700000000">${BOOKMARK_GROUP}</H3>
+    <DL><p>
+        <DT><A HREF="https://bookmark-a.example/">书签甲</A>
+        <DT><A HREF="https://bookmark-b.example/">书签乙</A>
+        <DT><A HREF="${SITE_URL_1}">已存在站点</A>
+    </DL><p>
+</DL><p>`;
+    const picked = await setInputFileInDialog("在浏览器书签管理器里选", {
+        name: "bookmarks-e2e.html",
+        mime: "text/html",
+        content: bookmarkHtml,
+    });
+    if (!picked?.ok) throw new Error("书签文件选择失败：" + JSON.stringify(picked));
+    await waitFor(`(document.body.innerText || "").includes("共 3 条链接")`, {
+        timeoutMs: 10000,
+        label: "书签导入预览统计",
+    });
+    const previewText = await browser.evaluate(`(() => {
+        const d = Array.from(document.querySelectorAll("[role=dialog]")).filter(x => x.getClientRects().length > 0).pop();
+        return d ? (d.innerText || "") : "";
+    })()`);
+    const importBtnState = await browser.evaluate(`(() => {
+        const dlg = Array.from(document.querySelectorAll("[role=dialog]")).filter(x => x.getClientRects().length > 0)
+            .find(x => (x.innerText || "").includes("在浏览器书签管理器里选"));
+        const btn = dlg && Array.from(dlg.querySelectorAll("button")).find(b => (b.textContent || "").trim() === "导入 2 个");
+        return { ok: !!btn && !btn.disabled };
+    })()`);
+    check(
+        "书签导入预览：新增 2 / 重复 1，分组文件夹可见，提交按钮只计 2 个",
+        previewText.includes("新增 2") &&
+            previewText.includes("重复 1") &&
+            previewText.includes(BOOKMARK_GROUP) &&
+            !!importBtnState?.ok,
+        importBtnState?.ok ? "" : JSON.stringify(importBtnState)
+    );
+    const groupsBefore = listOf((await api("GET", "groups")).json, "groups");
+    check("预览阶段尚未写库（分组列表还没有书签文件夹）", !groupsBefore.some(g => g.name === BOOKMARK_GROUP));
+
+    const importBtn = await clickButton("导入 2 个");
+    if (!importBtn?.ok) throw new Error("找不到书签导入提交按钮：" + JSON.stringify(importBtn));
+    await waitFor(
+        `!Array.from(document.querySelectorAll("[role=dialog]")).some(d => d.getClientRects().length > 0 && (d.innerText || "").includes("在浏览器书签管理器里选"))`,
+        { timeoutMs: 15000, label: "书签导入完成并关闭弹窗" }
+    );
+    await sleep(500);
+    const groups = listOf((await api("GET", "groups")).json, "groups");
+    const importedGroup = groups.find(g => g.name === BOOKMARK_GROUP);
+    const sites = listOf((await api("GET", "sites")).json, "sites");
+    const importedSites = sites
+        .filter(s => importedGroup && Number(s.group_id) === Number(importedGroup.id))
+        .map(s => s.name);
+    check(
+        "书签导入提交成功（新建分组 + 2 条站点，重复链接未重复建）",
+        !!importedGroup &&
+            importedSites.includes("书签甲") &&
+            importedSites.includes("书签乙") &&
+            importedSites.length === 2,
+        importedGroup ? `group=${importedGroup.id} sites=${importedSites.length}` : "未建分组"
+    );
+    const closed = await closeTopDialog();
+    if (closed?.ok) await waitDialogClosed();
+    await sleep(350);
+}
+
+// ---------------------------------------------------------------------------
+// 9) 备份导出与恢复（本地下载 → 删除站点 → 恢复预览合并导入）
+// ---------------------------------------------------------------------------
+async function stepBackupRestore() {
+    console.log("\n[9/14] 备份导出与恢复（下载本地备份 → 删除站点 → 恢复预览合并导入）");
+    await addSiteInGroup(GROUP_A, BACKUP_SITE, "https://backup-restore.example");
+    await openSettingsPanel(
+        "backup",
+        `(document.body.innerText || "").includes("下载备份文件") || (document.body.innerText || "").includes("恢复 / 导入")`,
+        "备份与恢复面板加载"
+    );
+    const tab = await clickTab("备份");
+    if (!tab?.ok) throw new Error("找不到「备份」页签：" + JSON.stringify(tab));
+    await waitFor(
+        `Boolean([...document.querySelectorAll("button")].find(b => (b.textContent || "").trim() === "下载备份文件"))`,
+        { label: "备份页就绪" }
+    );
+    const beforeFiles = new Set(fs.existsSync(downloadsDir) ? fs.readdirSync(downloadsDir) : []);
+    const dlBtn = await clickButton("下载备份文件");
+    if (!dlBtn?.ok) throw new Error("找不到「下载备份文件」按钮：" + JSON.stringify(dlBtn));
+    await waitText("备份文件已开始下载", 10000);
+    let backupPath = "";
+    let backupRaw = "";
+    let backupJson = null;
+    const dlDeadline = Date.now() + 10000;
+    while (Date.now() < dlDeadline && !backupJson) {
+        const files = fs.existsSync(downloadsDir) ? fs.readdirSync(downloadsDir) : [];
+        const hit = files.find(
+            f => !beforeFiles.has(f) && f.endsWith(".json") && !f.startsWith("navihive-recovery-key-")
+        );
+        if (hit) {
+            backupPath = path.join(downloadsDir, hit);
+            try {
+                const raw = fs.readFileSync(backupPath, "utf8");
+                const parsed = JSON.parse(raw);
+                if (raw.includes(BACKUP_SITE) && raw.includes(GROUP_A)) {
+                    backupRaw = raw;
+                    backupJson = parsed;
+                }
+            } catch {
+                // 文件可能还没写完：下一轮再读
+            }
+        }
+        if (!backupJson) await sleep(200);
+    }
+    check(
+        "本地备份文件下载成功且包含分组/站点",
+        !!backupJson &&
+            Array.isArray(backupJson.groups) &&
+            Array.isArray(backupJson.sites) &&
+            backupJson.sites.some(s => s.name === BACKUP_SITE),
+        backupPath ? path.basename(backupPath) : "未找到下载文件"
+    );
+    if (!backupJson) throw new Error("备份文件没生成或不是合法 JSON，无法继续恢复验证");
+
+    const closed = await closeTopDialog();
+    if (closed?.ok) await waitDialogClosed();
+    await sleep(300);
+
+    // 备份后删掉临时站点，制造「本地缺失、备份里有」的差异供恢复预览识别
+    await deleteSiteThroughUi(BACKUP_SITE);
+    const sitesAfterDelete = listOf((await api("GET", "sites")).json, "sites");
+    check("备份后删除站点（本地站点列表已无该站点）", !sitesAfterDelete.some(s => s.name === BACKUP_SITE));
+
+    await openSettingsPanel(
+        "backup",
+        `(document.body.innerText || "").includes("下载备份文件") || (document.body.innerText || "").includes("恢复 / 导入")`,
+        "备份与恢复面板加载"
+    );
+    const tab2 = await clickTab("恢复 / 导入");
+    if (!tab2?.ok) throw new Error("找不到「恢复 / 导入」页签：" + JSON.stringify(tab2));
+    await waitFor(
+        `Boolean([...document.querySelectorAll("button")].find(b => (b.textContent || "").trim() === "开始恢复"))`,
+        { label: "恢复页就绪" }
+    );
+    const fileName = path.basename(backupPath);
+    const picked = await setInputFileInDialog("从本地文件恢复", {
+        name: fileName,
+        mime: "application/json",
+        content: backupRaw,
+    });
+    if (!picked?.ok) throw new Error("备份文件选择失败：" + JSON.stringify(picked));
+    await waitFor(
+        `(document.body.innerText || "").includes(${JSON.stringify("已选择：" + fileName)})`,
+        { timeoutMs: 10000, label: "备份文件已选中并解析" }
+    );
+    await waitFor(
+        `(() => { const b = [...document.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "开始恢复"); return !!b && !b.disabled; })()`,
+        { timeoutMs: 10000, label: "开始恢复按钮可用" }
+    );
+    const startRestore = await clickButton("开始恢复");
+    if (!startRestore?.ok) throw new Error("找不到可用的「开始恢复」按钮：" + JSON.stringify(startRestore));
+    await waitFor(
+        `Array.from(document.querySelectorAll("[role=dialog]")).some(d => d.getClientRects().length > 0 && (d.innerText || "").includes("增量合并"))`,
+        { timeoutMs: 15000, label: "导入预览弹窗" }
+    );
+    const previewText = await browser.evaluate(`(() => {
+        const d = Array.from(document.querySelectorAll("[role=dialog]")).filter(x => x.getClientRects().length > 0)
+            .reverse()
+            .find(x => (x.innerText || "").includes("增量合并"));
+        return d ? (d.innerText || "") : "";
+    })()`);
+    check(
+        "恢复预览：增量合并并识别新增 1 张卡片",
+        previewText.includes("增量合并") && previewText.includes("新增 1"),
+        previewText.includes("新增 1") ? "" : previewText.replace(/\s+/g, " ").slice(0, 120)
+    );
+    const confirmInfo = await browser.evaluate(`(() => {
+        const dlg = Array.from(document.querySelectorAll("[role=dialog]")).filter(x => x.getClientRects().length > 0)
+            .find(x => (x.innerText || "").includes("增量合并"));
+        if (!dlg) return { ok: false, reason: "no-dialog" };
+        const btn = Array.from(dlg.querySelectorAll("button")).find(
+            b => !b.disabled && /^导入\\s+\\d+\\s*\\/\\s*\\d+\\s*项$/.test((b.textContent || "").replace(/\\s+/g, " ").trim())
+        );
+        if (!btn) return { ok: false, buttons: Array.from(dlg.querySelectorAll("button")).map(b => (b.textContent || "").trim()) };
+        const text = (btn.textContent || "").replace(/\\s+/g, " ").trim();
+        btn.click();
+        return { ok: true, text };
+    })()`);
+    if (!confirmInfo?.ok) throw new Error("找不到导入预览确认按钮：" + JSON.stringify(confirmInfo));
+    await waitFor(
+        `(document.body.innerText || "").includes("导入完成：") || (document.body.innerText || "").includes("已从本地备份恢复数据")`,
+        { timeoutMs: 20000, label: "恢复完成提示" }
+    );
+    await waitFor(
+        `!Array.from(document.querySelectorAll("[role=dialog]")).some(d => d.getClientRects().length > 0 && (d.innerText || "").includes("增量合并"))`,
+        { timeoutMs: 10000, label: "导入预览关闭" }
+    );
+    await sleep(500);
+    const sitesAfterRestore = listOf((await api("GET", "sites")).json, "sites");
+    const groupsAfterRestore = listOf((await api("GET", "groups")).json, "groups");
+    const restoredSites = sitesAfterRestore.filter(s => s.name === BACKUP_SITE);
+    const restoredGroup =
+        groupsAfterRestore.find(g => Number(g.id) === Number(restoredSites[0]?.group_id)) || null;
+    check(
+        "合并恢复后站点重新落库且不产生重复",
+        restoredSites.length === 1 &&
+            !!restoredGroup &&
+            restoredGroup.name === GROUP_A,
+        `count=${restoredSites.length} gid=${restoredSites[0]?.group_id} group=${restoredGroup?.name}`
+    );
+    const closed2 = await closeTopDialog();
+    if (closed2?.ok) await waitDialogClosed();
+    await sleep(350);
+}
+
+// ---------------------------------------------------------------------------
+// 10) 记事本深水区（版本历史 / 附件 / 只读分享 / 回收站）
+// ---------------------------------------------------------------------------
+async function ctrlSAndWaitSaved() {
+    await browser.send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        modifiers: 2,
+        key: "s",
+        code: "KeyS",
+        windowsVirtualKeyCode: 83,
+    });
+    await browser.send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        modifiers: 2,
+        key: "s",
+        code: "KeyS",
+        windowsVirtualKeyCode: 83,
+    });
+    await waitFor(
+        `(() => { const d = document.querySelector("[data-save-dot]"); return d && d.getAttribute("data-save-dot") === "saved" && d.getAttribute("data-dirty") === "0"; })()`,
+        { timeoutMs: 15000, label: "笔记保存完成（data-save-dot=saved）" }
+    );
+}
+
+async function getNoteByTitle(title) {
+    const notes = listOf((await api("GET", "notes")).json, "notes");
+    const hit = notes.find(n => n.title === title);
+    if (!hit) return null;
+    const full = (await api("GET", "notes/" + hit.id)).json;
+    return full?.data ?? full?.note ?? full;
+}
+
+async function waitNoteContent(title, predicate, { timeoutMs = 10000, label = "笔记内容落库" } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    let note = null;
+    while (Date.now() < deadline) {
+        note = await getNoteByTitle(title);
+        if (note && predicate(String(note.content || ""))) return note;
+        await sleep(300);
+    }
+    return null;
+}
+
+async function createNoteViaUi(title, body) {
+    const created = await clickAria("新建笔记");
+    if (!created?.ok) throw new Error("找不到「新建笔记」按钮：" + JSON.stringify(created));
+    await waitFor(`Boolean(document.querySelector('[data-template="blank"]'))`, { label: "新建笔记模板菜单" });
+    await browser.evaluate(`document.querySelector('[data-template="blank"]').click()`);
+    await waitFor(`Boolean(document.querySelector('[aria-label="笔记标题"]'))`, {
+        timeoutMs: 15000,
+        label: "笔记编辑器打开",
+    });
+    const t = await setField("笔记标题", title);
+    if (!t.ok) throw new Error("找不到笔记标题输入框");
+    const focused = await browser.evaluate(`(() => {
+        const el = document.querySelector(".cm-content");
+        if (!el) return false;
+        el.focus();
+        return true;
+    })()`);
+    if (!focused) throw new Error("编辑器正文区（.cm-content）没挂载");
+    await sleep(300);
+    await browser.send("Input.insertText", { text: body });
+    await sleep(400);
+    await ctrlSAndWaitSaved();
+    return waitNoteContent(title, content => content.includes(body), { label: "新笔记正文落库" });
+}
+
+async function openNotesRow(title) {
+    return browser.evaluate(
+        "(" +
+            function (title) {
+                const row = Array.from(document.querySelectorAll("[data-note-id]")).find(el =>
+                    (el.innerText || "").includes(title)
+                );
+                if (!row) return false;
+                row.click();
+                return true;
+            }.toString() +
+            ")(" +
+            JSON.stringify(title) +
+            ")"
+    );
+}
+
+async function deleteNoteRowViaMenu(title) {
+    const rowOp = await clickAria(`${title} 的操作`);
+    if (!rowOp?.ok) throw new Error(`找不到「${title}」行操作按钮：` + JSON.stringify(rowOp));
+    await waitFor(`Boolean(document.querySelector('[data-row-op="delete"]'))`, { label: "笔记行菜单删除项" });
+    await browser.evaluate(`document.querySelector('[data-row-op="delete"]').click()`);
+    await waitFor(
+        `!Array.from(document.querySelectorAll("[data-note-id]")).some(el => (el.innerText || "").includes(${JSON.stringify(title)}))`,
+        { timeoutMs: 10000, label: `「${title}」从列表消失` }
+    );
+    await sleep(300);
+}
+
+async function stepNotesDeep() {
+    console.log("\n[10/14] 记事本深水区（版本历史恢复 / 附件上传删除 / 只读分享 / 回收站还原与彻底删除）");
+    await openNotes();
+
+    // ---- A. 新建深水区笔记：v1 保存 → 改到 v2 保存 ----
+    const created = await createNoteViaUi(DEEP_NOTE_TITLE, DEEP_NOTE_BODY_V1);
+    if (!created) throw new Error("深水区笔记新建失败");
+    const noteId = created.id;
+    check("深水区笔记创建并保存第一版", !!noteId, `id=${noteId}`);
+
+    // 编辑成第二版：全选 → 输入 → Ctrl+S（改动前内容会被服务端留档成历史版本）
+    await browser.evaluate(`(() => { const el = document.querySelector(".cm-content"); if (!el) return false; el.focus(); return true; })()`);
+    await browser.send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        modifiers: 2,
+        key: "a",
+        code: "KeyA",
+        windowsVirtualKeyCode: 65,
+    });
+    await browser.send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        modifiers: 2,
+        key: "a",
+        code: "KeyA",
+        windowsVirtualKeyCode: 65,
+    });
+    await sleep(200);
+    await browser.send("Input.insertText", { text: DEEP_NOTE_BODY_V2 });
+    await sleep(400);
+    await ctrlSAndWaitSaved();
+    const savedV2 = await waitNoteContent(DEEP_NOTE_TITLE, content => content.includes(DEEP_NOTE_BODY_V2), {
+        label: "第二版正文落库",
+    });
+    check("深水区笔记保存第二版", !!savedV2 && !String(savedV2.content || "").includes(DEEP_NOTE_BODY_V1));
+
+    const revisionsRes = await api("GET", `notes/${noteId}/revisions`);
+    const revisionsBefore = listOf(revisionsRes.json, "revisions");
+    check("改动正文后服务端自动留档历史版本", revisionsBefore.length >= 1, `版本 ${revisionsBefore.length} 个`);
+
+    // 找出正文是第一版的那条历史快照（最早的快照可能是刚建笔记时的空白草稿）
+    let targetRevisionId = null;
+    for (const rev of revisionsBefore) {
+        const detailRes = await api("GET", `notes/${noteId}/revisions/${rev.id}`);
+        const detail = detailRes.json?.data ?? detailRes.json?.revision ?? detailRes.json;
+        if (String(detail?.content ?? "").includes(DEEP_NOTE_BODY_V1)) {
+            targetRevisionId = rev.id;
+            break;
+        }
+    }
+    if (targetRevisionId === null) throw new Error("历史版本里没找到包含第一版正文的快照");
+
+    // ---- B. 版本历史：选旧版本 → 预览 diff → 恢复此版本 ----
+    const revBtnInfo = await browser.evaluate(`(() => {
+        const btn = document.querySelector('[data-tool="revisions"]');
+        if (!btn) return { ok: false, reason: "not-found" };
+        const info = { ok: true, disabled: !!btn.disabled, rects: btn.getClientRects().length };
+        if (!btn.disabled) btn.click();
+        return info;
+    })()`);
+    if (!revBtnInfo?.ok || revBtnInfo.disabled) {
+        throw new Error("无法点击「版本历史」按钮：" + JSON.stringify(revBtnInfo));
+    }
+    await waitFor(`Boolean(document.querySelector("[data-version-history]"))`, {
+        timeoutMs: 15000,
+        label: "版本历史弹窗",
+    });
+    await waitFor(`document.querySelectorAll("[data-version-item]").length >= 1`, {
+        timeoutMs: 10000,
+        label: "历史版本列表加载",
+    });
+    const pickedRev = await browser.evaluate(`(() => {
+        const el = document.querySelector('[data-version-item="${targetRevisionId}"]');
+        if (!el) return { ok: false, items: Array.from(document.querySelectorAll("[data-version-item]")).map(x => x.getAttribute("data-version-item")) };
+        el.click();
+        return { ok: true };
+    })()`);
+    if (!pickedRev?.ok) throw new Error("历史版本列表里没找到目标快照：" + JSON.stringify(pickedRev));
+    await waitFor(`Boolean(document.querySelector("[data-diff-summary]"))`, { label: "版本差异预览" });
+    const restoreVersion = await clickButton("恢复此版本");
+    if (!restoreVersion?.ok) throw new Error("找不到「恢复此版本」按钮：" + JSON.stringify(restoreVersion));
+    await waitFor(
+        `!(document.querySelector("[data-version-history]") && document.querySelector("[data-version-history]").getClientRects().length > 0)`,
+        { timeoutMs: 15000, label: "恢复版本后弹窗关闭" }
+    );
+    const restoredNote = await waitNoteContent(DEEP_NOTE_TITLE, content => content.includes(DEEP_NOTE_BODY_V1), {
+        label: "恢复旧版本后正文落库",
+    });
+    const revisionsAfter = listOf((await api("GET", `notes/${noteId}/revisions`)).json, "revisions");
+    check(
+        "版本历史恢复成功（正文回到旧版 + 当前版已追加为新快照）",
+        !!restoredNote && !String(restoredNote.content || "").includes(DEEP_NOTE_BODY_V2) && revisionsAfter.length >= 2,
+        `版本 ${revisionsAfter.length} 个`
+    );
+
+    // ---- C. 附件：工具栏上传 txt → 正文插入链接并落库 → 附件管理器删除 ----
+    await browser.evaluate(`(() => { const el = document.querySelector(".cm-content"); if (!el) return false; el.focus(); return true; })()`);
+    await sleep(200);
+    const attachPicked = await setInputFile('[data-attach-input="1"]', {
+        name: ATTACH_NAME,
+        mime: "text/plain",
+        content: ATTACH_CONTENT,
+    });
+    if (!attachPicked?.ok) throw new Error("找不到添加附件文件框：" + JSON.stringify(attachPicked));
+    let attachments = [];
+    const attDeadline = Date.now() + 12000;
+    while (Date.now() < attDeadline) {
+        const list = (await api("GET", "notes/attachments/list")).json;
+        attachments = Array.isArray(list) ? list : listOf(list, "attachments");
+        if (attachments.some(a => a.filename === ATTACH_NAME)) break;
+        await sleep(250);
+    }
+    const uploaded = attachments.find(a => a.filename === ATTACH_NAME);
+    check("附件上传成功（附件列表出现该文件）", !!uploaded, uploaded ? `id=${uploaded.id}` : "");
+    if (!uploaded) throw new Error("附件上传后列表里没有该文件");
+    await waitFor(
+        `(document.querySelector(".cm-content")?.innerText || document.querySelector(".cm-content")?.textContent || "").includes(${JSON.stringify(ATTACH_NAME)})`,
+        { timeoutMs: 10000, label: "正文插入附件链接" }
+    );
+    await ctrlSAndWaitSaved();
+    const savedWithAttach = await waitNoteContent(
+        DEEP_NOTE_TITLE,
+        content => content.includes(ATTACH_NAME) && content.includes("/api/notes/attachments/"),
+        { label: "附件链接落库" }
+    );
+    const attContentRes = await api("GET", `notes/attachments/${uploaded.id}`);
+    check(
+        "附件正文可读取且笔记正文已保存附件链接",
+        !!savedWithAttach && attContentRes.status < 400 && attContentRes.text.includes(ATTACH_CONTENT),
+        `status=${attContentRes.status}`
+    );
+
+    // 打开左侧导航「附件」抽屉 → 删除附件（二次确认）→ 服务端清零
+    const openedAtt = await browser.evaluate(`(() => {
+        const el = document.querySelector('[data-nav-attachments="1"]');
+        if (!el || el.getClientRects().length === 0) return { ok: false };
+        el.click();
+        return { ok: true };
+    })()`);
+    if (!openedAtt?.ok) throw new Error("找不到记事本导航里的「附件」入口");
+    await waitFor(
+        `Boolean(document.querySelector("[data-attachment-root]")) && (document.querySelector("[data-attachment-root]")?.innerText || "").includes(${JSON.stringify(ATTACH_NAME)})`,
+        { timeoutMs: 15000, label: "附件管理器列出文件" }
+    );
+    const delAtt = await clickAria(`删除 ${ATTACH_NAME}`);
+    if (!delAtt?.ok) throw new Error("找不到附件删除按钮：" + JSON.stringify(delAtt));
+    await waitFor(`(document.body.innerText || "").includes("删除这个附件？")`, { label: "删除附件确认弹窗" });
+    const confirmDelAtt = await clickButtonInDialog("删除这个附件？", "删除");
+    if (!confirmDelAtt?.ok) throw new Error("找不到删除附件确认按钮：" + JSON.stringify(confirmDelAtt));
+    await waitFor(`(document.body.innerText || "").includes("附件已删除")`, { timeoutMs: 10000, label: "附件已删除提示" });
+    let attLeft = -1;
+    const attDelDeadline = Date.now() + 8000;
+    while (Date.now() < attDelDeadline) {
+        const list = (await api("GET", "notes/attachments/list")).json;
+        const arr = Array.isArray(list) ? list : listOf(list, "attachments");
+        attLeft = arr.filter(a => a.filename === ATTACH_NAME).length;
+        if (attLeft === 0) break;
+        await sleep(250);
+    }
+    check("附件管理器删除附件成功（服务端列表不再含该文件）", attLeft === 0, `剩余 ${attLeft}`);
+    await pressEscape();
+    await waitFor(
+        `(() => { const el = document.querySelector("[data-attachment-root]"); return !el || el.getClientRects().length === 0; })()`,
+        { timeoutMs: 8000, label: "附件抽屉关闭" }
+    );
+    await sleep(300);
+
+    // ---- D. 笔记只读分享：生成链接 → 匿名可读 → 撤销后失效 ----
+    const shareBtn = await browser.evaluate(`(() => {
+        const btn = document.querySelector('[data-tool="share"]');
+        if (!btn) return { ok: false, reason: "not-found" };
+        const info = { ok: true, disabled: !!btn.disabled };
+        if (!btn.disabled) btn.click();
+        return info;
+    })()`);
+    if (!shareBtn?.ok || shareBtn.disabled) throw new Error("无法点击「只读分享」按钮：" + JSON.stringify(shareBtn));
+    await waitFor(`(document.body.innerText || "").includes("生成公开链接")`, { timeoutMs: 10000, label: "笔记分享弹窗" });
+    const genShare = await clickButton("生成公开链接");
+    if (!genShare?.ok) throw new Error("找不到「生成公开链接」按钮：" + JSON.stringify(genShare));
+    await waitFor(`Boolean(document.querySelector('input[aria-label="公开链接"]'))`, {
+        timeoutMs: 10000,
+        label: "笔记公开链接生成",
+    });
+    const noteLink = String((await fieldValue("公开链接")) || "");
+    const noteToken = (noteLink.match(/\/s\/([a-f0-9]{64})/) || [])[1] || "";
+    check("笔记只读分享链接已生成（64 位 token）", !!noteToken, noteLink ? noteLink.replace(noteToken, "…") : "");
+    if (!noteToken) throw new Error("没拿到笔记分享 token");
+    const notePub = await fetch(`${BASE}/api/note-shares/${noteToken}`);
+    const notePubText = await notePub.text();
+    check(
+        "笔记公开接口未登录可读且返回标题与正文",
+        notePub.status === 200 && notePubText.includes(DEEP_NOTE_TITLE) && notePubText.includes(DEEP_NOTE_BODY_V1),
+        `status=${notePub.status}`
+    );
+    const notePage = await fetch(`${BASE}/s/${noteToken}`);
+    const notePageText = await notePage.text();
+    check(
+        "笔记公开页 SPA 路由返回 HTML 200",
+        notePage.status === 200 && /<html/i.test(notePageText),
+        `status=${notePage.status}`
+    );
+    const revokeNote = await clickButton("撤销链接");
+    if (!revokeNote?.ok) throw new Error("找不到「撤销链接」按钮：" + JSON.stringify(revokeNote));
+    await waitFor(`(document.body.innerText || "").includes("撤销这条公开链接？")`, { label: "撤销笔记分享确认弹窗" });
+    const confirmRevokeNote = await clickButtonInDialog("撤销这条公开链接？", "撤销链接");
+    if (!confirmRevokeNote?.ok) throw new Error("找不到撤销链接确认按钮：" + JSON.stringify(confirmRevokeNote));
+    await waitFor(`(document.body.innerText || "").includes("链接已撤销")`, { timeoutMs: 10000, label: "链接已撤销提示" });
+    const notePubAfter = await fetch(`${BASE}/api/note-shares/${noteToken}`);
+    const notePubAfterText = await notePubAfter.text();
+    check(
+        "撤销笔记分享后公开接口不再返回正文",
+        notePubAfter.status !== 200 || (!notePubAfterText.includes(DEEP_NOTE_BODY_V1) && !notePubAfterText.includes(DEEP_NOTE_TITLE)),
+        `status=${notePubAfter.status}`
+    );
+    const closedShare = await closeTopDialog();
+    if (!closedShare?.ok) await clickAria("关闭分享弹窗");
+    await waitDialogClosed();
+    await sleep(350);
+
+    // ---- E. 笔记回收站：删除 → 回收站还原 → 再次删除 → 彻底删除 ----
+    const trashCreated = await createNoteViaUi(DEEP_NOTE_TRASH_TITLE, "回收站笔记正文-临时");
+    if (!trashCreated) throw new Error("回收站笔记新建失败");
+    const trashNoteId = trashCreated.id;
+    await deleteNoteRowViaMenu(DEEP_NOTE_TRASH_TITLE);
+    let notes = listOf((await api("GET", "notes")).json, "notes");
+    const recycleNotes = listOf((await api("GET", "recycle?kind=note")).json, "items");
+    check(
+        "删除笔记进入记事本回收站（活动列表消失 + 回收站出现该笔记）",
+        !notes.some(n => n.id === trashNoteId) &&
+            recycleNotes.some(r => String(r.name || "").includes(DEEP_NOTE_TRASH_TITLE) || Number(r.id) === Number(trashNoteId)),
+        `recycle=${recycleNotes.length}`
+    );
+    await browser.evaluate(`document.querySelector('[data-view="trash"]').click()`);
+    await waitFor(
+        `Boolean(document.querySelector("[data-trash-id]")) && (document.body.innerText || "").includes(${JSON.stringify(DEEP_NOTE_TRASH_TITLE)})`,
+        { timeoutMs: 10000, label: "记事本回收站列出笔记" }
+    );
+    const restoreTrash = await clickAria(`还原 ${DEEP_NOTE_TRASH_TITLE}`);
+    if (!restoreTrash?.ok) throw new Error("找不到回收站笔记的还原按钮：" + JSON.stringify(restoreTrash));
+    let restoredBack = null;
+    const restoreDeadline = Date.now() + 10000;
+    while (Date.now() < restoreDeadline && !restoredBack) {
+        notes = listOf((await api("GET", "notes")).json, "notes");
+        // 还原笔记会重新 INSERT，id 会变（reinsertNote 返回新 id）：按标题认
+        restoredBack = notes.find(n => n.title === DEEP_NOTE_TRASH_TITLE) || null;
+        if (!restoredBack) await sleep(300);
+    }
+    check("记事本回收站还原笔记（重新回到活动列表）", !!restoredBack, restoredBack ? `new id=${restoredBack.id}` : "");
+
+    // 再从「全部」视图删除 → 回收站彻底删除
+    await browser.evaluate(`document.querySelector('[data-view="all"]').click()`);
+    await waitFor(
+        `Array.from(document.querySelectorAll("[data-note-id]")).some(el => (el.innerText || "").includes(${JSON.stringify(DEEP_NOTE_TRASH_TITLE)}))`,
+        { timeoutMs: 10000, label: "笔记回到全部视图" }
+    );
+    await openNotesRow(DEEP_NOTE_TRASH_TITLE);
+    await sleep(400);
+    await deleteNoteRowViaMenu(DEEP_NOTE_TRASH_TITLE);
+    await browser.evaluate(`document.querySelector('[data-view="trash"]').click()`);
+    await waitFor(
+        `(document.body.innerText || "").includes(${JSON.stringify(DEEP_NOTE_TRASH_TITLE)})`,
+        { timeoutMs: 10000, label: "笔记再次出现在回收站" }
+    );
+    const purgeBtn = await clickAria(`彻底删除 ${DEEP_NOTE_TRASH_TITLE}`);
+    if (!purgeBtn?.ok) throw new Error("找不到彻底删除按钮：" + JSON.stringify(purgeBtn));
+    await waitFor(`(document.body.innerText || "").includes("彻底删除这篇笔记")`, { label: "彻底删除确认弹窗" });
+    const confirmPurge = await clickButtonInDialog("彻底删除这篇笔记", "彻底删除");
+    if (!confirmPurge?.ok) throw new Error("找不到彻底删除确认按钮：" + JSON.stringify(confirmPurge));
+    await waitFor(
+        `!(document.querySelector("[data-trash-id]") && (document.querySelector("[data-trash-id]")?.innerText || "").includes(${JSON.stringify(DEEP_NOTE_TRASH_TITLE)}))`,
+        { timeoutMs: 10000, label: "彻底删除后回收站不再列出" }
+    );
+    const recycleAfter = listOf((await api("GET", "recycle?kind=note")).json, "items");
+    const notesAfter = listOf((await api("GET", "notes")).json, "notes");
+    check(
+        "笔记彻底删除（活动列表与回收站均无残留）",
+        !notesAfter.some(n => n.id === trashNoteId || n.title === DEEP_NOTE_TRASH_TITLE) &&
+            !recycleAfter.some(r => String(r.name || "").includes(DEEP_NOTE_TRASH_TITLE) || Number(r.id) === Number(trashNoteId))
+    );
+
+    const back = await clickAria("返回导航站");
+    if (!back?.ok) throw new Error("找不到「返回导航站」按钮");
+    await waitFor(HOME_READY, { timeoutMs: 15000, label: "返回首页" });
+    await sleep(400);
+}
+
+// ---------------------------------------------------------------------------
+// 11) 分组分享（创建 → 匿名可读 → 撤销失效）
+// ---------------------------------------------------------------------------
+async function stepGroupShare() {
+    console.log("\n[11/14] 分组分享（创建分享链接 → 公开接口可读 → 撤销后失效）");
+    await waitFor(HOME_READY, { label: "首页就绪" });
+    const menuOpen = await browser.evaluate(`(() => {
+        const norm = s => (s || "").replace(/\\s+/g, " ").trim();
+        const g = Array.from(document.querySelectorAll("[data-group-anchor]")).find(a =>
+            norm(a.innerText || "").includes(${JSON.stringify(GROUP_A)})
+        );
+        if (!g) return { ok: false, reason: "no-group" };
+        const btn = g.querySelector('[aria-label="更多分组操作"]');
+        if (!btn) return { ok: false, reason: "no-btn" };
+        btn.click();
+        return { ok: true };
+    })()`);
+    if (!menuOpen?.ok) throw new Error("找不到分组「" + GROUP_A + "」的更多操作按钮：" + JSON.stringify(menuOpen));
+    await waitFor(`Boolean(document.querySelector('[data-group-share-entry="1"]'))`, {
+        label: "分组菜单项「分享分组」",
+    });
+    await browser.evaluate(`document.querySelector('[data-group-share-entry="1"]').click()`);
+    await waitFor(
+        `Array.from(document.querySelectorAll("[role=dialog]")).some(d => d.getClientRects().length > 0 && (d.innerText || "").includes(${JSON.stringify("分享分组「" + GROUP_A + "」")}))`,
+        { timeoutMs: 10000, label: "分组分享弹窗" }
+    );
+    await sleep(400);
+    const createShare = await clickButton("创建分享链接");
+    if (!createShare?.ok) throw new Error("找不到「创建分享链接」按钮：" + JSON.stringify(createShare));
+    await waitFor(`Boolean(document.querySelector('input[aria-label="分享链接"]'))`, {
+        timeoutMs: 10000,
+        label: "分组分享链接生成",
+    });
+    const groupLink = String((await fieldValue("分享链接")) || "");
+    const groupToken = (groupLink.match(/\/sg\/([a-f0-9]{64})/) || [])[1] || "";
+    check("分组分享链接已生成（64 位 token）", !!groupToken, groupLink ? groupLink.replace(groupToken, "…") : "");
+    if (!groupToken) throw new Error("没拿到分组分享 token");
+
+    const pub = await fetch(`${BASE}/api/group-shares/${groupToken}`);
+    const pubText = await pub.text();
+    check(
+        "分组公开接口未登录可读且返回分组名与站点",
+        pub.status === 200 && pubText.includes(GROUP_A) && pubText.includes(SITE_3),
+        `status=${pub.status}`
+    );
+    const groupPage = await fetch(`${BASE}/sg/${groupToken}`);
+    const groupPageText = await groupPage.text();
+    check(
+        "分组公开页 SPA 路由返回 HTML 200",
+        groupPage.status === 200 && /<html/i.test(groupPageText),
+        `status=${groupPage.status}`
+    );
+
+    const revokeShare = await clickButton("撤销分享");
+    if (!revokeShare?.ok) throw new Error("找不到「撤销分享」按钮：" + JSON.stringify(revokeShare));
+    await waitFor(`(document.body.innerText || "").includes("公开链接将立即失效")`, {
+        label: "撤销分组分享确认弹窗",
+    });
+    const confirmRevoke = await clickButtonInDialog("撤销分享", "撤销");
+    if (!confirmRevoke?.ok) throw new Error("找不到撤销分享确认按钮：" + JSON.stringify(confirmRevoke));
+    await waitFor(`(document.body.innerText || "").includes("分享已撤销")`, {
+        timeoutMs: 10000,
+        label: "分享已撤销提示",
+    });
+    const pubAfter = await fetch(`${BASE}/api/group-shares/${groupToken}`);
+    const pubAfterText = await pubAfter.text();
+    check(
+        "撤销分组分享后公开接口不再返回分组内容",
+        pubAfter.status !== 200 || (!pubAfterText.includes(GROUP_A) && !pubAfterText.includes('"status":"ok"')),
+        `status=${pubAfter.status}`
+    );
+    const closed = await closeTopDialog();
+    if (!closed?.ok) await clickAria("关闭");
+    await waitDialogClosed();
+    await sleep(350);
+}
+
+// ---------------------------------------------------------------------------
+// 12) AI 标签建议与语义搜索
+// ---------------------------------------------------------------------------
+async function stepAiDeep() {
+    console.log("\n[12/14] AI 标签建议（标签管理 → 勾选应用）与语义搜索（建索引 → 开关 → 结果）");
+
+    // ---- A. 先给一个站点加普通标签，让首页出现标签筛选栏 ----
+    await openSiteSettings(SITE_1_EDITED);
+    const tagField = await setField("添加标签", "回归标签");
+    if (!tagField.ok) throw new Error("找不到网站设置里的标签输入框");
+    await pressEnter();
+    await waitFor(
+        `Array.from(document.querySelectorAll(".MuiChip-root")).some(c => (c.textContent || "").trim() === "回归标签")`,
+        { timeoutMs: 8000, label: "站点标签 chip 出现" }
+    );
+    const saveSite = await clickButton("保存");
+    if (!saveSite?.ok) throw new Error("找不到网站设置「保存」按钮：" + JSON.stringify(saveSite));
+    await waitDialogClosed();
+    await sleep(500);
+
+    await waitFor(`Boolean(document.querySelector(".nav-tag-bar"))`, { timeoutMs: 10000, label: "首页标签筛选栏" });
+    const openedTagMgr = await browser.evaluate(`(() => {
+        const chip = Array.from(document.querySelectorAll(".nav-tag-bar .MuiChip-root")).find(
+            c => (c.textContent || "").trim() === "管理"
+        );
+        if (!chip) return { ok: false, chips: Array.from(document.querySelectorAll(".nav-tag-bar .MuiChip-root")).map(c => (c.textContent || "").trim()) };
+        chip.click();
+        return { ok: true };
+    })()`);
+    if (!openedTagMgr?.ok) throw new Error("找不到标签筛选栏的「管理」入口：" + JSON.stringify(openedTagMgr));
+    await waitFor(`(document.body.innerText || "").includes("标签管理")`, { label: "标签管理弹窗" });
+    const aiSuggestBtn = await clickButton("用 AI 整理标签");
+    if (!aiSuggestBtn?.ok) throw new Error("找不到「用 AI 整理标签」按钮：" + JSON.stringify(aiSuggestBtn));
+    await waitFor(`(document.body.innerText || "").includes("AI 标签建议")`, { timeoutMs: 10000, label: "AI 标签建议弹窗" });
+    await waitFor(`(document.body.innerText || "").includes("共 1 条建议")`, {
+        timeoutMs: 15000,
+        label: "AI 标签建议列表加载",
+    });
+    const suggestText = await bodyText();
+    check(
+        "AI 标签建议返回候选（含建议标签 chip）",
+        suggestText.includes("AI 标签建议") && suggestText.includes(AI_SUGGEST_TAG),
+        suggestText.includes(AI_SUGGEST_TAG) ? "" : "未见建议标签"
+    );
+    const applySuggest = await clickButton("应用 1 条");
+    if (!applySuggest?.ok) throw new Error("找不到「应用 1 条」按钮：" + JSON.stringify(applySuggest));
+    await waitFor(`(document.body.innerText || "").includes("已按 AI 建议给 1 个网站加上标签")`, {
+        timeoutMs: 10000,
+        label: "应用标签建议成功提示",
+    });
+    let persistedTags = "";
+    const tagDeadline = Date.now() + 5000;
+    while (Date.now() < tagDeadline) {
+        persistedTags = await browser.evaluate(
+            `Object.keys(localStorage).filter(k => k.includes("tags")).map(k => localStorage.getItem(k) || "").join("\\n")`
+        );
+        if (String(persistedTags).includes(AI_SUGGEST_TAG)) break;
+        await sleep(200);
+    }
+    const tagBarText = await bodyText();
+    check(
+        "AI 标签建议应用成功（标签写入本机存储并出现在标签栏）",
+        String(persistedTags).includes(AI_SUGGEST_TAG) && tagBarText.includes(AI_SUGGEST_TAG)
+    );
+    const closedTagMgr = await clickAria("关闭标签管理");
+    if (!closedTagMgr?.ok) throw new Error("找不到关闭标签管理按钮：" + JSON.stringify(closedTagMgr));
+    await waitDialogClosed();
+    await sleep(300);
+
+    // ---- B. 语义搜索：开开关 → 引导建索引 → 现在生成 → 结果出现 ----
+    const querySet = await browser.evaluate(`(() => {
+        const el = document.querySelector('input[aria-label="搜索网站"]');
+        if (!el) return false;
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        el.focus();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(el, "看图的工具");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+    })()`);
+    if (!querySet) throw new Error("找不到顶栏搜索输入框");
+    await waitFor(
+        `(() => { const b = document.querySelector('button[aria-label="语义搜索"]'); return !!b && !b.disabled; })()`,
+        { timeoutMs: 10000, label: "语义搜索按钮可用" }
+    );
+    const semOn = await clickAria("语义搜索");
+    if (!semOn?.ok) throw new Error("找不到语义搜索开关：" + JSON.stringify(semOn));
+    await waitFor(`Boolean(document.querySelector('button[aria-label="语义搜索"][aria-pressed="true"]'))`, {
+        label: "语义搜索开关已打开",
+    });
+    await waitFor(`(document.body.innerText || "").includes("语义搜索要先给站点建一次索引")`, {
+        timeoutMs: 8000,
+        label: "语义索引引导提示",
+    });
+    // 刚打开开关时 semanticBusy 会短暂处于「搜索中」（400ms 防抖窗口），先等「现在生成」可点
+    await waitFor(
+        `(() => { const b = [...document.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "现在生成"); return !!b && !b.disabled; })()`,
+        { timeoutMs: 8000, label: "语义索引「现在生成」按钮可点" }
+    );
+    const buildIdx = await clickButton("现在生成");
+    if (!buildIdx?.ok) throw new Error("找不到「现在生成」索引按钮：" + JSON.stringify(buildIdx));
+    await waitFor(`(document.body.innerText || "").includes("建好语义索引")`, {
+        timeoutMs: 20000,
+        label: "语义索引生成成功提示",
+    });
+    let embedded = -1;
+    const statusRes = await api("GET", "ai/status");
+    embedded = Number(statusRes.json?.embedded ?? -1);
+    check("语义索引生成成功（/api/ai/status embedded > 0）", embedded > 0, `embedded=${embedded}`);
+
+    // 关键词本身（看图的工具）匹配不到任何站点；语义命中后应出现站点卡片
+    await waitFor(`document.querySelectorAll("[data-site-id]").length > 0`, {
+        timeoutMs: 15000,
+        label: "语义搜索结果出现",
+    });
+    const semText = await bodyText();
+    check(
+        "语义搜索返回站点结果（未提示语义没找到）",
+        !semText.includes("语义上没找到很像的站点") && semText.includes(SITE_1_EDITED)
+    );
+    const clearSearch = await clickAria("清空搜索");
+    if (!clearSearch?.ok) throw new Error("找不到「清空搜索」按钮：" + JSON.stringify(clearSearch));
+    await sleep(400);
+}
+
+// ---------------------------------------------------------------------------
+// 13) 账号与安全（改密 / 恢复密钥 / 登录设备 / 邀请码注册）
 // ---------------------------------------------------------------------------
 async function stepAccountSecurity() {
-    console.log("\n[7/8] 账号与安全（再次改密 → 恢复密钥 → 登录设备 → 邀请码生成 → 注册新账号）");
+    console.log("\n[13/14] 账号与安全（再次改密 → 恢复密钥 → 登录设备 → 邀请码生成 → 注册新账号）");
 
     // ---- A. 账号管理里再次改密（当前密码 → CHANGED_PW）----
     await openAccountPanel();
@@ -1685,6 +2805,12 @@ try {
     await stepAi();
     await stepVault();
     await stepDnd();
+    await stepRecycle();
+    await stepBookmarkImport();
+    await stepBackupRestore();
+    await stepNotesDeep();
+    await stepGroupShare();
+    await stepAiDeep();
     await stepAccountSecurity();
 
     // 页面运行期错误：React 崩溃/未捕获异常为零

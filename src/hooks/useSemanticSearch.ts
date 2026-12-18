@@ -121,8 +121,13 @@ export function useSemanticSearch({
             const note = res.data.length === 0 ? "语义上没找到很像的站点，下面是关键词结果" : "";
             setSemanticHits(res.data);
             setSemanticNote(note);
-            // 成功才写缓存：失败（!res.ok）不写，下次还会重试模型
-            lruSet(semanticCache.current, trimmedQuery, { hits: res.data, note });
+            // 成功才写缓存：失败（!res.ok）不写，下次还会重试模型。
+            // 空结果也不写：可能只是还没建索引（「现在生成」完成后，同一个查询要能
+            // 立刻重新问到结果；缓存了空结果会一直停在「语义上没找到」——2026-12-18
+            // 真实浏览器回归抓到）。
+            if (res.data.length > 0) {
+                lruSet(semanticCache.current, trimmedQuery, { hits: res.data, note });
+            }
         }, SEMANTIC_DEBOUNCE_MS);
         return () => {
             cancelled = true;

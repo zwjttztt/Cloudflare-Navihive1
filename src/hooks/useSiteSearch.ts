@@ -166,14 +166,35 @@ export function useSiteSearch({
      * 语义搜索的结果叠加。
      * 只在「开关开着且真的有命中」时生效：命中列表为空就原样保留关键词结果 ——
      * AI 没帮上忙不该变成「什么都看不到」。
+     *
+     * ⚠️ 2026-12-18 真实浏览器回归抓到：以前这里是叠在 `filteredGroups`（关键词过滤后的结果）
+     * 之上的 —— 于是用户搜「看图的工具」时关键词一条都没命中，`filteredGroups` 是空数组，
+     * 语义命中（明明有 7 条）也被乘成了空，界面一直提示「没有找到匹配的网站」，
+     * 和「按意思搜也能找到没写这几个字的站点」的产品承诺彻底相反。
+     * 语义命中必须从**全部站点**里挑（高级语法 group:/tag:/url:/is: 与 -排除词仍照常生效）。
      */
     const semanticGroups = useMemo(() => {
         if (!semanticSearch || semanticHits.length === 0) return filteredGroups;
         const order = new Map(semanticHits.map((hit, idx) => [String(hit.id), idx]));
-        return filteredGroups
+        const hasAdvanced = hasAdvancedSyntax(query);
+        return groups
             .map(group => {
                 const sites = (group.sites ?? [])
-                    .filter(site => order.has(String(site.id)))
+                    .filter(site => {
+                        if (!order.has(String(site.id))) return false;
+                        const own = tags[String(site.id)] ?? [];
+                        if (
+                            hasAdvanced &&
+                            !matchesAdvanced(site, group.name, advancedQuery, {
+                                tags: own,
+                                starred: starred.includes(site.id as number),
+                                dead: Boolean(deadLinks[normalizeKey(site.url ?? "")]),
+                            })
+                        ) {
+                            return false;
+                        }
+                        return !matchesExcludes(site, group.name, advancedQuery.excludes);
+                    })
                     .slice()
                     .sort(
                         (a, b) =>
@@ -182,7 +203,17 @@ export function useSiteSearch({
                 return { ...group, sites };
             })
             .filter(group => group.sites.length > 0);
-    }, [semanticSearch, semanticHits, filteredGroups]);
+    }, [
+        semanticSearch,
+        semanticHits,
+        filteredGroups,
+        groups,
+        query,
+        advancedQuery,
+        tags,
+        starred,
+        deadLinks,
+    ]);
 
     // 星标 / 标签筛选：在搜索结果之上再叠一层。
     // 标签取交集（同时带「工具」「AI」两个标签才命中），星标是独立的开关。

@@ -299,6 +299,29 @@ test("语义命中：只留命中的卡片，并按相似度重排", async () =>
     cleanup();
 });
 
+test("语义命中跨关键词：关键词一条都没命中时，语义命中仍从全部站点返回卡片（按意思搜）", async () => {
+    // 2026-12-18 真实浏览器回归抓到：以前语义命中叠在关键词过滤后的结果上，
+    // 搜「看图的工具」这种没写进站点文本的描述词时关键词结果为空 → 语义命中被乘成空。
+    const log: Log = { history: [], opened: [] };
+    mount(
+        <Harness
+            params={baseParams({
+                semanticSearch: true,
+                semanticHits: [{ id: 20, score: 0.93 }, { id: 10, score: 0.81 }],
+            })}
+            log={log}
+            initial={{ ...initial, searchQuery: "看图的工具" }}
+        />
+    );
+    await flush();
+    assert.equal(text("matched"), "2", "关键词零命中时语义命中仍应有 2 张卡");
+    assert.deepEqual(JSON.parse(text("groups")), [
+        ["开发工具", [10]],
+        ["设计", [20]],
+    ]);
+    cleanup();
+});
+
 test("标签筛选取交集：同时带两个标签才命中", async () => {
     const log: Log = { history: [], opened: [] };
     mount(

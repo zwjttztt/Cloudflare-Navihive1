@@ -74,15 +74,24 @@ globalThis.__NAVIHIVE_AI_MOCK_FETCH__ = async (input, init) => {
     if (url.endsWith("/chat/completions")) {
         const messages = Array.isArray(payload.messages) ? payload.messages : [];
         const promptText = messages.map(m => String(m?.content ?? "")).join("\n");
-        // ai/test 的探针提示词是「只回复两个字：OK」；其余（站点补全）返回结构化补全 JSON。
         const content = promptText.includes("只回复两个字")
-            ? "OK"
-            : JSON.stringify({
-                  name: "AI 补全站点",
-                  description: "由本地 mock 模型补全的站点描述",
-                  group: "",
-                  tags: ["回归"],
-              });
+            ? // ai/test 的探针提示词是「只回复两个字：OK」
+              "OK"
+            : promptText.includes("请给每个网站建议标签")
+              ? // ai/suggest-tags 的批量标签建议：给列表里第一个站点返回一个固定建议标签
+                JSON.stringify({
+                    sites: (() => {
+                        const ids = [...promptText.matchAll(/- id=(\d+)/g)].map(m => Number(m[1]));
+                        return ids.slice(0, 1).map(id => ({ id, tags: ["AI整理"], group: "" }));
+                    })(),
+                })
+              : // 其余（站点补全）返回结构化补全 JSON
+                JSON.stringify({
+                    name: "AI 补全站点",
+                    description: "由本地 mock 模型补全的站点描述",
+                    group: "",
+                    tags: ["回归"],
+                });
         return jsonResponse({
             id: "chatcmpl-auth-e2e",
             object: "chat.completion",

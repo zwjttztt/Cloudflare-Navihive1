@@ -1298,6 +1298,11 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
                     onError("该版本已不存在");
                     return null;
                 }
+                // 恢复也是一次写入（服务端会递增 rev）：rev 底账必须同步更新，
+                // 否则紧接着的下一次保存仍带着恢复前的旧 rev → 409 冲突弹窗
+                // （2026-12-18 真实浏览器回归抓到：恢复版本后继续编辑必冲突）。
+                if (typeof note.rev === "number") revById.current.set(noteId, note.rev);
+                else revById.current.delete(noteId);
                 setNotes(prev => prev.map(n => (n.id === noteId ? note : n)));
                 return note;
             } catch (error) {

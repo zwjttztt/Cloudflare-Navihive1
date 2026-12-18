@@ -306,17 +306,27 @@ export function applyImportSelection(
         diff.groupEntries.filter(entry => entry.status === "added").map(entry => entry.key)
     );
 
-    const groups = (data.groups ?? []).filter(
-        (_group, index) => groupKeys.has(diff.groupEntries[index]?.key ?? "")
-    );
-    const sites = (data.sites ?? []).filter((_site, index) => {
+    // ⚠️ 2026-12-18 真实浏览器回归抓到的缺陷：选中一张挂在「已有且无变化」分组下的卡片时，
+    // 必须把它的归属分组条目一起带上。服务端 importData 是按 incoming.groups 的 id→name
+    // 建 groupIdMap 再给站点找归属的 —— 只带站点不带分组，站点会被当成「分组不存在」，
+    // 落进兜底分组「导入的站点」（合并恢复把删掉的卡片恢复错位置）。
+    // 新增分组仍遵守上一段规则：分组没勾，它下面的卡片先被过滤掉，也就不会把它带回来。
+    const keptSites: Site[] = [];
+    const neededGroupKeys = new Set(groupKeys);
+    (data.sites ?? []).forEach((site, index) => {
         const entry = diff.siteEntries[index];
-        if (!entry || !selected.has(entry.key)) return false;
+        if (!entry || !selected.has(entry.key)) return;
         if (entry.groupKey && addedGroupKeys.has(entry.groupKey) && !groupKeys.has(entry.groupKey)) {
-            return false;
+            return;
         }
-        return true;
+        keptSites.push(site);
+        if (entry.groupKey) neededGroupKeys.add(entry.groupKey);
     });
+
+    const groups = (data.groups ?? []).filter((_group, index) =>
+        neededGroupKeys.has(diff.groupEntries[index]?.key ?? "")
+    );
+    const sites = keptSites;
 
     // 勾掉一部分之后，这份数据已经不是文件里原来那份了，文件自带的摘要自然对不上。
     // 这里必须把 integrity 摘掉：否则导入时校验必然失败，

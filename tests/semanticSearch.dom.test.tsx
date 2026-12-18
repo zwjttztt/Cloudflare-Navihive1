@@ -48,7 +48,10 @@ function makeAi(opts: {
     let releaseSearch: (() => void) | null = null;
     let hangLeft = opts.hangSearch ? 1 : 0;
     // 可变开关：一条用例里要先成功再失败，光靠构造参数做不到
-    const state = { fail: opts.fail ?? false };
+    const state = {
+        fail: opts.fail ?? false,
+        hits: opts.hits as { id: number; score: number }[] | undefined,
+    };
 
     const ai = {
         status: null,
@@ -75,12 +78,22 @@ function makeAi(opts: {
             if (state.fail) return { ok: false as const, message: "模型服务超时" };
             // 命中里带上查询词长度：这样「上一次请求回来晚了」会写成可区分的值，
             // 否则两次搜索返回一样的数据，取消逻辑写没写都看不出来
-            return { ok: true as const, data: opts.hits ?? [{ id: q.length, score: 0.9 }] };
+            return { ok: true as const, data: state.hits ?? [{ id: q.length, score: 0.9 }] };
         },
         test: async () => ({ ok: true as const, data: { text: true, embedding: true } }),
     } as unknown as AiAssistant;
 
-    return { ai, log, release: () => releaseSearch?.(), setFail: (v: boolean) => { state.fail = v; } };
+    return {
+        ai,
+        log,
+        release: () => releaseSearch?.(),
+        setFail: (v: boolean) => {
+            state.fail = v;
+        },
+        setHits: (v: { id: number; score: number }[] | undefined) => {
+            state.hits = v;
+        },
+    };
 }
 
 const groups: GroupWithSites[] = [
@@ -401,5 +414,36 @@ test("aiSuggestSites 最多送 40 个站点（跟 aiMeta 的 MAX_SUGGEST_SITES �
     );
     const sites = JSON.parse(text("suggest-sites")) as unknown[];
     assert.equal(sites.length, 40);
+    cleanup();
+});
+
+test("空结果不缓存：建好索引后同一个查询要重新问模型并拿到结果", async () => {
+    // 2026-12-18 真实浏览器回归抓到：语义搜索在还没建索引时先搜一次 → 空命中被写进缓存；
+    // 用户按提示点「现在生成」建好索引后，同一个查询命中空缓存直接返回，界面一直停在
+    // 「语义上没找到很像的站点」。
+    const { ai, log, setHits } = makeAi({ hits: [] });
+    const notify = makeNotify(log);
+    mount(
+        <Harness
+            log={log}
+            deps={{ ai, groups, tags: {}, applyTagOps: () => {}, notify }}
+            initialQuery="看图"
+        />
+    );
+    await run(() => s().setSemanticSearch(true));
+    await advance(500);
+    assert.equal(log.searches.length, 1);
+    assert.deepEqual(JSON.parse(text("hits")), []);
+    assert.match(text("note"), /语义上没找到/);
+
+    // 索引建好后的新一轮搜索应返回命中——不能再吃上一次的空缓存
+    setHits([{ id: 10, score: 0.93 }]);
+    await setQuery("");
+    await advance(50);
+    await setQuery("看图");
+    await advance(500);
+    assert.equal(log.searches.length, 2, "相同查询在空结果之后应能重新请求");
+    assert.deepEqual(JSON.parse(text("hits")), [{ id: 10, score: 0.93 }]);
+    assert.equal(text("note"), "");
     cleanup();
 });

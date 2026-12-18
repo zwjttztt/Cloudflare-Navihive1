@@ -114,6 +114,21 @@ test("合并导入：老分组下内容有改动的卡片不会被连带丢掉",
     const selected = defaultSelection(diff);
     const trimmed = applyImportSelection(incoming, diff, selected);
     assert.deepEqual(trimmed.sites.map(s => s.name).sort(), ["新卡片", "示例二（改过）"].sort());
+    // 且它所属的分组条目要一起带上：服务端靠 incoming.groups 的 id 建 groupIdMap 找归属，
+    // 少了这一条，恢复出来的卡片会掉进兜底分组「导入的站点」（2026-12-18 真实浏览器回归抓到）
+    assert.deepEqual(
+        trimmed.groups.map(g => g.name).sort(),
+        ["常用工具", "新增分组"].sort()
+    );
+});
+
+test("裁剪结果里：被选中站点的已有归属分组必须保留（即使分组本身无变化且未勾选）", () => {
+    const diff = computeImportDiff(current, incoming);
+    const selected = defaultSelection(diff);
+    const trimmed = applyImportSelection(incoming, diff, selected);
+    const oldGroup = trimmed.groups.find(g => g.id === 1);
+    assert.ok(oldGroup, "新增/更新的卡片挂在已有分组 id=1 下，裁剪后分组条目不能丢");
+    assert.equal(oldGroup!.name, "常用工具");
 });
 
 test("全都没变化时默认全选（否则用户会以为出错了）", () => {
@@ -149,9 +164,12 @@ test("勾选结果与输出一一对应（顺序不被打乱）", () => {
         trimmed.sites.map(s => s.name),
         ["示例二（改过）", "新卡片"]
     );
-    // 分组只带「新增」的那一个：「常用工具」本身没变化，合并导入时不用重复提交
-    // （它下面的卡片照常导入，靠 group_id 落到已有的分组上）
-    assert.deepEqual(trimmed.groups.map(g => g.name), ["新增分组"]);
+    // 分组带「常用工具」（被选中卡片 示例二（改过）的归属分组，服务端要靠它建 id 映射）
+    // 与「新增分组」（新卡片 的归属）；无变化的卡片本身不重复提交。
+    assert.deepEqual(
+        trimmed.groups.map(g => g.name),
+        ["常用工具", "新增分组"]
+    );
 });
 
 // —— 字段级差异 ——

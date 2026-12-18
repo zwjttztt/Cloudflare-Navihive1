@@ -102,9 +102,103 @@ export function bookmarkInvalidReason(rawUrl: string): string | null {
 /** 待体检的一条书签：判重只需要这三个字段，跟 ParsedBookmark 同形但语义不同 */
 export type BookmarkInput = ParsedBookmark;
 
+/** HTML 实体解码（只处理书签导出里会用到的命名/数字实体；解不了的保留原样） */
+function decodeEntities(text: string): string {
+    return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, entity: string) => {
+        if (entity[0] === "#") {
+            const code =
+                entity[1]?.toLowerCase() === "x"
+                    ? parseInt(entity.slice(2), 16)
+                    : parseInt(entity.slice(1), 10);
+            return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
+        }
+        return (
+            ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " } as Record<string, string>)[
+                entity.toLowerCase()
+            ] ?? whole
+        );
+    });
+}
+
+const VOID_TAGS = new Set([
+    "br",
+    "hr",
+    "img",
+    "input",
+    "meta",
+    "link",
+    "source",
+    "wbr",
+    "area",
+    "base",
+    "embed",
+    "param",
+    "track",
+    "col",
+]);
+/** 这些标签里的内容不当 HTML 解析（避免脚本/样式里的伪 <A> 被当成书签） */
+const SKIP_CONTENT_TAGS = new Set(["script", "style", "noscript", "template"]);
+
+/**
+ * 用节点 API 搭一棵惰性 HTML 树（不挂到当前页面）。
+ *
+ * ⚠️ 不能用 `new DOMParser().parseFromString(html, "text/html")`：它是 Trusted Types 的
+ * 脚本 sink，而站内 CSP 开了 `require-trusted-types-for 'script'` —— 真实 Chrome 里
+ * 会直接抛 `TypeError: This document requires 'TrustedHTML' assignment`，
+ * 整个「导入浏览器书签」弹窗被错误边界拦成「这个功能没能打开」（2026-12-18 真实浏览器
+ * 回归抓到的线上缺陷；jsdom 单测不执行 CSP 所以一直没暴露）。
+ * 与 utils/htmlToMarkdown 的 pastedHtmlTree 同一手法：只保留解析要用到的 href 属性。
+ */
+function inertHtmlTree(html: string): Document {
+    const doc = document.implementation.createHTMLDocument("");
+    const stack: Element[] = [doc.body];
+    let skipping: string | null = null;
+    const tokenRe =
+        /<!--[\s\S]*?(?:-->|$)|<![^>]*>|<\/?[a-z](?:[^>"']|"[^"]*"|'[^']*')*>|[^<]+|</gi;
+    for (const match of html.matchAll(tokenRe)) {
+        const token = match[0];
+        if (token.startsWith("<!")) continue;
+        const end = /^<\/\s*([a-z][\w:-]*)\s*>$/i.exec(token);
+        if (skipping) {
+            if (end && end[1]?.toLowerCase() === skipping) skipping = null;
+            continue;
+        }
+        if (end) {
+            const tag = (end[1] || "").toLowerCase();
+            let index = stack.length - 1;
+            while (index > 0 && stack[index]?.tagName.toLowerCase() !== tag) index--;
+            if (index > 0) stack.length = index;
+            continue;
+        }
+        const start = /^<([a-z][\w:-]*)([\s\S]*?)\/?\s*>$/i.exec(token);
+        if (!start) {
+            stack[stack.length - 1]?.appendChild(doc.createTextNode(decodeEntities(token)));
+            continue;
+        }
+        const tag = (start[1] ?? "").toLowerCase();
+        if (SKIP_CONTENT_TAGS.has(tag)) {
+            if (!token.endsWith("/>")) skipping = tag;
+            continue;
+        }
+        if (tag === "html" || tag === "head" || tag === "body") continue;
+        const element = doc.createElement(tag);
+        for (const attr of (start[2] ?? "").matchAll(
+            /([a-z][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi
+        )) {
+            const name = (attr[1] ?? "").toLowerCase();
+            if (name === "href") {
+                element.setAttribute("href", decodeEntities(attr[2] ?? attr[3] ?? attr[4] ?? ""));
+            }
+        }
+        stack[stack.length - 1]?.appendChild(element);
+        if (!VOID_TAGS.has(tag) && !token.endsWith("/>")) stack.push(element);
+    }
+    return doc;
+}
+
 /** 把 HTML 里所有带 href 的链接拎出来，先不判断好坏 */
 function collectRaw(html: string): BookmarkInput[] {
-    const doc = new DOMParser().parseFromString(html, "text/html");
+    const doc = inertHtmlTree(html);
     const anchors = Array.from(doc.querySelectorAll("a[href]"));
     return anchors.map(a => {
         const url = (a.getAttribute("href") || "").trim();
