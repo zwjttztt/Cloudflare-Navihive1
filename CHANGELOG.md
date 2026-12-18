@@ -12,6 +12,30 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-18 · v44.13.1（第 2 批：e2e:auth 账号与安全回归）
+
+- `工程` **e2e:auth 第二批「账号与安全」**（计划表第 2 批，真实 Chrome + 临时自托管 Node/SQLite）：
+  `script/auth-flows-e2e.mjs` 扩为 8 步，新增两条完整链路：
+  - **首次登录强制改密**：初始密码在登录页 UI 登录 → 看到「请先到『设置 → 账号与安全』修改密码」
+    提示、写操作被服务端 403（`请先修改管理员密码`）拦下 → 在设置中心「账号与安全 → 账号信息」
+    填当前密码与新密码保存（自动退出到登录页）→ 旧密码 API 登录 401、新密码 API 登录
+    `mustChangePassword` 已解除且角色 owner → 新密码浏览器 UI 重登。原「API 先改密」的
+    `prepareAdmin` 前置被移除，初始改密改走真实 UI。
+  - **账号与安全后续链路**：再次改密（旧密码失效/新密码重登/Node 会话 valid）→ 恢复密钥身份确认
+    弹窗（当前账号密码）→ 真实 WebCrypto 生成并把私钥文件**真实下载**到临时下载目录（读取 JSON
+    核对 `v/alg/publicKey/privateKey`）→ `auth/recovery-status` 变 `configured=true` → 登录设备
+    （自造带自定义 User-Agent 的其它设备会话：列表含「（当前设备）」；单台「踢下线」后该会话 401、
+    浏览器仍 200；再建会话点「退出其它设备」后其它会话含脚本会话全 401、浏览器仍 200）→ 所有者在
+    「管理」页签生成 8 位邀请码 → 设置中心退出登录 → 登录页注册（账号名/密码/确认密码/邀请码）
+    自动登录 → `/api/auth/me` 与 API 登录均为 `role=user`、`/api/users` 落库、同一邀请码重复注册 400
+    → 普通账号界面没有「管理」页签/邀请码入口但有「注销当前账号」。
+- `工程` 浏览器下载固定到本次临时目录（`Browser.setDownloadBehavior`，失败回退
+  `Page.setDownloadBehavior`），恢复私钥不再落到用户真实下载目录；新增 3 条断言（提示/403、
+  私钥文件落盘、设备会话吊销），e2e:auth 共 50 项断言全部通过。
+- `文档` README 的 e2e:auth 覆盖清单同步。
+- 验证：typecheck / lint / 全量单测 4552 pass + 1 skip / build / check:budget / smoke /
+  audit:a11y / audit:contrast / strict-idx 全绿；e2e:auth 本地连续 3 次 50/50。
+
 ## 2026-12-18 · v44.13.0（修复：记事本自动保存成功后状态卡在「保存中」）
 
 - `修复` **记事本保存点卡在「保存中」**（生产受控登录验收发现）：保存已成功落库（`PUT /api/notes/:id` 200），

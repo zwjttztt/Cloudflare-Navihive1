@@ -6,12 +6,15 @@
 //   不需要登录、也不能写数据；它们覆盖不到「登录之后点出来的流程」。
 //   这个脚本把临时自托管实例真起起来，用管理员账号在**登录页 UI**里登录，
 //   然后按用户操作顺序走一遍：
+//     0. 首次登录强制改密（旧密码登录 → 提示去「设置 → 账号与安全」→ UI 改密 → 新密码重登）
 //     1. 站点增删改（新建分组 / 添加卡片 / 编辑网站名称 / 删除站点）
 //     2. 记事本（新建笔记 → 写标题与正文 → 保存 → 刷新后重新打开）
 //     3. WebDAV（设置里配连接 → 测试连接并保存 → 备份到 WebDAV，mock 网盘收到文件）
 //     4. AI（AI 设置保存 → 测试连接 → 添加站点时 AI 补全回填名称与描述）
 //     5. 密码保险库（建库 → 新增条目 → 关闭重开解锁 → 删除条目；核对服务端只存密文）
 //     6. 跨组拖拽（真实指针事件把一个站点拖到另一分组 → 保存 → 刷新后归属保持）
+//     7. 账号与安全（账号管理里再次改密 → 恢复密钥生成与端点核对 → 登录设备踢下线 /
+//        退出其它设备 → 邀请码生成 → 退出登录 → 邀请码注册新账号 → 权限差异核对）
 //
 // 边界说明：
 //   - AI 上游不真的连外网：测试进程通过 NODE_OPTIONS=--import 预加载
@@ -42,7 +45,12 @@ import { pickPort, startMockWebDav } from "./e2eEnv.mjs";
 const ADMIN = "root";
 const OLD_PW = "auth-e2e-old-pass-1";
 const NEW_PW = "auth-e2e-new-pass-2";
+const CHANGED_PW = "auth-e2e-changed-pass-3";
+const REG_USER = "e2e-reg-user";
+const REG_PW = "auth-e2e-register-pass-4";
 const AUTH_SECRET = "auth-e2e-secret-".padEnd(48, "x");
+/** 当前管理员密码（随两次改密更新；给 Node API 断言与后续 UI 登录用） */
+let adminPassword = OLD_PW;
 
 const GROUP_A = "回归分组A";
 const GROUP_B = "回归分组B";
@@ -109,6 +117,8 @@ let serverLog = "";
 let dav = null;
 let browser = null;
 let BASE = "";
+/** 恢复私钥下载目录（临时目录内，跑完随 scratch 一起清掉；避免落到用户真实下载目录） */
+let downloadsDir = "";
 
 async function bootSelfhost() {
     const port = await pickPort("AUTH_E2E_PORT");
@@ -221,28 +231,148 @@ function listOf(json, key) {
     return [];
 }
 
-async function prepareAdmin() {
-    const first = await api("POST", "login", { username: ADMIN, password: OLD_PW });
-    if (first.status >= 400 || first.json?.success === false) {
-        throw new Error(`初始登录失败：${first.status} ${first.text.slice(0, 200)}`);
-    }
-    check("初始管理员登录成功（first-run）", true, `mustChangePassword=${String(first.json?.mustChangePassword)}`);
-    // 改密（与 selfhost-smoke / webdav-e2e 相同的字段名：username/password/currentPassword）
-    const changed = await api("PUT", "auth/credentials", {
-        username: ADMIN,
-        password: NEW_PW,
-        currentPassword: OLD_PW,
-    });
-    if (changed.status >= 400) {
-        throw new Error(`改初始密码失败：${changed.status} ${changed.text.slice(0, 200)}`);
-    }
-    // 改密会让旧 token 失效，必须重新登录拿新 cookie
+/** 用当前管理员密码做一次 Node API 登录，刷新 nodeCookie（改密/批量踢下线后重拿会话） */
+async function nodeLogin(password, username = ADMIN) {
     nodeCookie = "";
-    const second = await api("POST", "login", { username: ADMIN, password: NEW_PW });
-    if (second.status >= 400 || second.json?.success === false) {
-        throw new Error(`改密后重新登录失败：${second.status} ${second.text.slice(0, 200)}`);
+    const res = await api("POST", "login", { username, password });
+    if (res.status >= 400 || res.json?.success === false) {
+        throw new Error(`管理员 API 登录失败：${res.status} ${res.text.slice(0, 200)}`);
     }
-    check("管理员改密并重新登录成功", true);
+    return res;
+}
+
+/** 独立 Node 会话（可指定 User-Agent，用于登录设备列表区分）；不影响全局 nodeCookie */
+async function rawLogin(username, password, userAgent = "") {
+    const headers = { "Content-Type": "application/json" };
+    if (userAgent) headers["User-Agent"] = userAgent;
+    const res = await fetch(`${BASE}/api/login`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ username, password }),
+    });
+    const text = await res.text();
+    let json = null;
+    try {
+        json = JSON.parse(text);
+    } catch {
+        // 非 JSON
+    }
+    const cookies = (res.headers.getSetCookie?.() ?? [])
+        .map(raw => raw.split(";")[0])
+        .filter(pair => pair.startsWith("navihive_token="));
+    return { status: res.status, json, text, cookie: cookies.join("; ") };
+}
+
+/** 用指定 cookie 调一个 GET API（核对某台设备会话是否已被吊销） */
+async function apiWithCookie(cookie, apiPath) {
+    const res = await fetch(`${BASE}/api/${apiPath}`, {
+        headers: cookie ? { Cookie: cookie } : {},
+    });
+    return { status: res.status };
+}
+
+/** 公开注册入口（用于核对邀请码只能使用一次） */
+async function rawRegister(body) {
+    const res = await fetch(`${BASE}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    let json = null;
+    try {
+        json = JSON.parse(text);
+    } catch {
+        // 非 JSON
+    }
+    return { status: res.status, json, text };
+}
+
+async function openAccountPanel() {
+    await openSettingsPanel(
+        "account",
+        `(document.querySelectorAll("[role=dialog] [role=tab]").length > 0 && (document.body.innerText || "").includes("账号与安全"))`,
+        "账号与安全面板加载"
+    );
+}
+
+/** 设置 → 账号与安全 → 账号信息：填当前密码 + 新密码并保存（成功后服务端踢回登录页） */
+async function changePasswordViaAccountPanel(currentPw, nextPw) {
+    const tab = await clickTab("账号信息");
+    if (!tab?.ok) throw new Error("找不到「账号信息」页签：" + JSON.stringify(tab));
+    await waitFor(
+        `Boolean(window.__nhE2E.findField(null, "当前密码")) && Boolean(window.__nhE2E.findField(null, "新密码"))`,
+        { label: "账号与密码表单" }
+    );
+    const cur = await setField("当前密码", currentPw);
+    if (!cur.ok) throw new Error("找不到当前密码输入框");
+    const nxt = await setField("新密码", nextPw);
+    if (!nxt.ok) throw new Error("找不到新密码输入框");
+    await sleep(250);
+    const save = await clickButton("保存账号与密码");
+    if (!save?.ok) throw new Error("找不到可用的「保存账号与密码」按钮：" + JSON.stringify(save));
+    await waitFor(
+        `Boolean(document.querySelector('input[type="password"]')) && !document.querySelector('[aria-label="设置"]')`,
+        { timeoutMs: 15000, label: "改密后退出到登录页" }
+    );
+    await sleep(300);
+}
+
+/**
+ * 步骤 0：首次部署的初始管理员密码来自部署变量（等同半公开）——
+ * 登录后 UI 提示去改密，写操作被 403 拦下；改完密码会退出登录，需用新密码重登。
+ */
+async function stepFirstLoginForcedChange() {
+    console.log("\n[0/8] 首次登录强制改密（初始密码 UI 登录 → 提示 → 账号与安全改密 → 新密码重登）");
+    await loginThroughUi(OLD_PW, ADMIN, "首次登录：浏览器 UI 用初始密码登录成功");
+
+    let hintOk = false;
+    try {
+        await waitText("请先到「设置 → 账号与安全」修改密码", 8000);
+        hintOk = true;
+    } catch {
+        // 没看到提示：由断言报出，继续往下走看是否还有别的拦法
+    }
+    check("首次登录 UI 提示去「设置 → 账号与安全」修改密码", hintOk);
+
+    const blocked = await browser.evaluate(`fetch("/api/groups", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "must-change-blocked" }),
+    }).then(async r => ({ status: r.status, body: await r.text() })).catch(e => ({ status: 0, body: String(e) }))`);
+    check(
+        "强制改密期间写操作被服务端 403 拦下",
+        blocked.status === 403 && blocked.body.includes("请先修改管理员密码"),
+        `status=${blocked.status}`
+    );
+
+    await dismissFirstRunGuide();
+    await openAccountPanel();
+    await changePasswordViaAccountPanel(OLD_PW, NEW_PW);
+    check("UI 账号改密成功并退出到登录页", true);
+
+    const oldTry = await rawLogin(ADMIN, OLD_PW);
+    check(
+        "改密后旧密码不能再登录",
+        oldTry.status >= 400 || oldTry.json?.success === false,
+        `status=${oldTry.status}`
+    );
+
+    adminPassword = NEW_PW;
+    const node = await nodeLogin(NEW_PW);
+    const me = await api("GET", "auth/me");
+    check(
+        "新密码 API 登录成功且强制改密状态已解除",
+        node.json?.mustChangePassword !== true &&
+            me.status === 200 &&
+            me.json?.username === ADMIN &&
+            me.json?.role === "owner",
+        `status=${me.status} role=${me.json?.role}`
+    );
+
+    await loginThroughUi(NEW_PW, ADMIN, "新密码浏览器 UI 重新登录成功");
+    await dismissFirstRunGuide();
 }
 
 // ---------------------------------------------------------------------------
@@ -352,6 +482,15 @@ function installHelpers() {
             hit.click();
             return { ok: true };
         },
+        clickTab(root, text) {
+            const scope = rootOf(root);
+            const target = norm(text);
+            const tabs = Array.from(scope.querySelectorAll("[role=tab]")).filter(visible);
+            const hit = tabs.find(el => norm(el.textContent) === target);
+            if (!hit) return { ok: false, tabs: tabs.map(el => norm(el.textContent)).slice(0, 20) };
+            hit.click();
+            return { ok: true };
+        },
         clickButtonInDialog(dialogText, buttonText) {
             const dialogs = Array.from(document.querySelectorAll("[role=dialog]")).filter(visible);
             const dlg = dialogs.reverse().find(d => norm(d.innerText).includes(norm(dialogText)));
@@ -411,6 +550,7 @@ const fieldValue = (label, root = null) => act("fieldValue", root, label);
 const clickButton = (text, opts = {}) => act("clickButton", null, text, opts);
 const clickAria = (label, opts = {}) => act("clickAria", null, label, opts);
 const clickMenuItem = text => act("clickMenuItem", null, text);
+const clickTab = text => act("clickTab", null, text);
 const clickButtonInDialog = (dialogText, buttonText) => act("clickButtonInDialog", dialogText, buttonText);
 const closeTopDialog = () => act("closeTopDialog");
 async function bodyText() {
@@ -481,15 +621,15 @@ async function dumpState(tag = "") {
 // 页面流程
 // ---------------------------------------------------------------------------
 
-async function loginThroughUi() {
+async function loginThroughUi(password = adminPassword, username = ADMIN, label = "浏览器 UI 登录成功（管理员）") {
     await goto("/", {
         readyExpr:
             'Boolean(document.querySelector("input")) && (document.body.innerText || "").includes("登录")',
         label: "登录页渲染",
     });
-    const u = await setField("账号", ADMIN);
+    const u = await setField("账号", username);
     if (!u.ok) throw new Error("找不到账号输入框");
-    const p = await setField("密码", NEW_PW);
+    const p = await setField("密码", password);
     if (!p.ok) throw new Error("找不到密码输入框");
     const submit = await browser.evaluate(`(() => {
         const form = document.querySelector("form");
@@ -500,7 +640,7 @@ async function loginThroughUi() {
     })()`);
     if (!submit?.ok) throw new Error("找不到登录提交按钮（或仍处于禁用态：字段未填上）");
     await waitFor(HOME_READY, { timeoutMs: 20000, label: "登录成功并进入首页" });
-    check("浏览器 UI 登录成功（管理员）", true);
+    check(label, true);
 }
 
 async function dismissFirstRunGuide() {
@@ -619,7 +759,7 @@ async function openSiteSettings(siteName) {
 // 1) 站点增删改
 // ---------------------------------------------------------------------------
 async function stepSiteCrud() {
-    console.log("\n[1/6] 站点增删改（新建分组 / 添加卡片 / 编辑 / 删除）");
+    console.log("\n[1/8] 站点增删改（新建分组 / 添加卡片 / 编辑 / 删除）");
     await createGroup(GROUP_A);
     await createGroup(GROUP_B);
     check("通过 UI 新建两个分组", true, `${GROUP_A} / ${GROUP_B}`);
@@ -688,7 +828,7 @@ async function openNotes() {
 }
 
 async function stepNotes() {
-    console.log("\n[2/6] 记事本（新建 → 写正文 → 保存 → 刷新重开）");
+    console.log("\n[2/8] 记事本（新建 → 写正文 → 保存 → 刷新重开）");
     await openNotes();
     const created = await clickAria("新建笔记");
     if (!created?.ok) throw new Error("找不到「新建笔记」按钮：" + JSON.stringify(created));
@@ -823,7 +963,7 @@ async function openSettingsPanel(navId, readyExpr, label) {
 }
 
 async function stepWebdav() {
-    console.log("\n[3/6] WebDAV（配置连接 → 测试并保存 → 备份到 mock 网盘）");
+    console.log("\n[3/8] WebDAV（配置连接 → 测试并保存 → 备份到 mock 网盘）");
     await openSettingsPanel(
         "backup",
         '(document.body.innerText || "").includes("WebDAV 地址")',
@@ -910,7 +1050,7 @@ async function pickProvider(optionText) {
 }
 
 async function stepAi() {
-    console.log("\n[4/6] AI（保存设置 → 测试连接 → 添加站点时 AI 补全）");
+    console.log("\n[4/8] AI（保存设置 → 测试连接 → 添加站点时 AI 补全）");
     await openSettingsPanel(
         "ai",
         '(document.body.innerText || "").includes("启用 AI 助手")',
@@ -1019,7 +1159,7 @@ async function stepAi() {
 // 5) 密码保险库
 // ---------------------------------------------------------------------------
 async function stepVault() {
-    console.log("\n[5/6] 密码保险库（建库 → 新增条目 → 密文核对 → 重开解锁 → 删除）");
+    console.log("\n[5/8] 密码保险库（建库 → 新增条目 → 密文核对 → 重开解锁 → 删除）");
     const open = await clickAria("打开密码保险库");
     if (!open?.ok) throw new Error("找不到「打开密码保险库」按钮：" + JSON.stringify(open));
     await waitFor(
@@ -1180,7 +1320,7 @@ async function dragCard(fromId, toId) {
 }
 
 async function stepDnd() {
-    console.log("\n[6/6] 跨组拖拽（真实指针 → 保存 → 刷新后归属保持）");
+    console.log("\n[6/8] 跨组拖拽（真实指针 → 保存 → 刷新后归属保持）");
     await goto("/", { readyExpr: HOME_READY, label: "返回首页" });
     await waitFor('document.querySelectorAll("[data-group-anchor]").length >= 2', { label: "两个分组" });
     await waitFor('document.querySelectorAll("[data-site-id]").length >= 3', { label: "三张站点卡片" });
@@ -1243,12 +1383,281 @@ async function stepDnd() {
 }
 
 // ---------------------------------------------------------------------------
+// 7) 账号与安全（改密 / 恢复密钥 / 登录设备 / 邀请码注册）
+// ---------------------------------------------------------------------------
+async function stepAccountSecurity() {
+    console.log("\n[7/8] 账号与安全（再次改密 → 恢复密钥 → 登录设备 → 邀请码生成 → 注册新账号）");
+
+    // ---- A. 账号管理里再次改密（当前密码 → CHANGED_PW）----
+    await openAccountPanel();
+    await changePasswordViaAccountPanel(adminPassword, CHANGED_PW);
+    check("账号与安全面板再次改密成功并退出到登录页", true);
+
+    const oldReject = await rawLogin(ADMIN, adminPassword);
+    check(
+        "再次改密后旧密码失效",
+        oldReject.status >= 400 || oldReject.json?.success === false,
+        `status=${oldReject.status}`
+    );
+
+    adminPassword = CHANGED_PW;
+    await loginThroughUi(CHANGED_PW, ADMIN, "再次改密后用新密码重新登录成功");
+    await dismissFirstRunGuide();
+    await nodeLogin(adminPassword);
+    const me = await api("GET", "auth/me");
+    check(
+        "再次改密后 Node API 会话有效（owner）",
+        me.status === 200 && me.json?.username === ADMIN && me.json?.role === "owner",
+        `status=${me.status}`
+    );
+
+    // ---- B. 恢复密钥：身份确认弹窗 → 生成并下载私钥 → 服务端公钥已配置 ----
+    await openAccountPanel();
+    const infoTab = await clickTab("账号信息");
+    if (!infoTab?.ok) throw new Error("找不到「账号信息」页签：" + JSON.stringify(infoTab));
+    await waitFor(`(document.body.innerText || "").includes("恢复密钥")`, { label: "恢复密钥小节" });
+    const statusBefore = await api("GET", "auth/recovery-status");
+    const preConfigured = statusBefore.json?.configured === true;
+    const genLabel = preConfigured ? "重新生成并下载私钥" : "生成并下载私钥";
+    const gen = await clickButton(genLabel);
+    if (!gen?.ok) throw new Error(`找不到「${genLabel}」按钮：` + JSON.stringify(gen));
+    await waitFor(`(document.body.innerText || "").includes("验证身份后生成恢复私钥")`, {
+        label: "恢复密钥身份确认弹窗",
+    });
+    const rp = await setField("当前账号密码", adminPassword);
+    if (!rp.ok) throw new Error("找不到当前账号密码输入框");
+    await sleep(200);
+    const confirmKey = await clickButtonInDialog("验证身份后生成恢复私钥", "确认并下载私钥");
+    if (!confirmKey?.ok) throw new Error("找不到「确认并下载私钥」按钮：" + JSON.stringify(confirmKey));
+    await waitFor(`(document.body.innerText || "").includes("私钥已下载为")`, {
+        timeoutMs: 15000,
+        label: "恢复私钥生成成功提示",
+    });
+    const statusAfter = await api("GET", "auth/recovery-status");
+    check(
+        "恢复密钥生成成功（界面提示已下载 + 服务端已配置公钥）",
+        statusAfter.json?.configured === true &&
+            (await bodyText()).includes("已配置"),
+        `configured=${String(statusAfter.json?.configured)}`
+    );
+    // 私钥文件确实由浏览器下载落盘（固定到临时下载目录）：读取核对确实是本地生成的密钥对
+    let downloadedFile = "";
+    const dlDeadline = Date.now() + 8000;
+    while (Date.now() < dlDeadline) {
+        const files = fs.existsSync(downloadsDir)
+            ? fs.readdirSync(downloadsDir).filter(f => f.startsWith("navihive-recovery-key-") && f.endsWith(".json"))
+            : [];
+        if (files.length) {
+            downloadedFile = path.join(downloadsDir, files[0]);
+            break;
+        }
+        await sleep(150);
+    }
+    let downloadedKey = null;
+    try {
+        downloadedKey = downloadedFile ? JSON.parse(fs.readFileSync(downloadedFile, "utf8")) : null;
+    } catch {
+        downloadedKey = null;
+    }
+    check(
+        "恢复私钥文件真实下载到本地（仅本机生成，含公钥/私钥）",
+        !!downloadedKey &&
+            downloadedKey.v === 1 &&
+            typeof downloadedKey.publicKey === "string" &&
+            downloadedKey.publicKey.length > 20 &&
+            typeof downloadedKey.privateKey === "string" &&
+            downloadedKey.privateKey.length > 20,
+        downloadedKey ? `alg=${downloadedKey.alg}` : "未发现下载文件"
+    );
+
+    // ---- C. 登录设备：单台踢下线 + 退出其它设备 ----
+    const other = await rawLogin(ADMIN, adminPassword, "E2E-Kick-Me/1.0");
+    check("额外设备会话登录成功", other.status === 200 && !!other.cookie, `status=${other.status}`);
+    const closed = await closeTopDialog();
+    if (closed?.ok) await waitDialogClosed();
+    await sleep(300);
+    await openAccountPanel();
+    await clickTab("账号信息");
+    await waitFor(
+        `(document.body.innerText || "").includes("登录设备") && (document.body.innerText || "").includes("E2E-Kick-Me/1.0")`,
+        { timeoutMs: 15000, label: "登录设备列表含其它设备" }
+    );
+    const deviceText = await bodyText();
+    check(
+        "登录设备小节列出当前设备（当前设备）与其它设备",
+        deviceText.includes("登录设备") && deviceText.includes("（当前设备）") && deviceText.includes("退出其它设备")
+    );
+
+    const kicked = await browser.evaluate(`(() => {
+        const norm = s => (s || "").replace(/\\s+/g, " ").trim();
+        const btns = Array.from(document.querySelectorAll("[role=dialog] button")).filter(
+            b => b.getClientRects().length > 0 && norm(b.textContent) === "踢下线"
+        );
+        const hit = btns.find(b => norm((b.parentElement && b.parentElement.innerText) || "").includes("E2E-Kick-Me/1.0"));
+        if (!hit) return { ok: false, count: btns.length };
+        hit.click();
+        return { ok: true };
+    })()`);
+    if (!kicked?.ok) throw new Error("找不到目标设备的「踢下线」按钮：" + JSON.stringify(kicked));
+    await waitText("已将该设备踢下线", 10000);
+    await waitFor(`!(document.body.innerText || "").includes("E2E-Kick-Me/1.0")`, {
+        timeoutMs: 10000,
+        label: "被踢设备从列表消失",
+    });
+    const kickedCheck = await apiWithCookie(other.cookie, "groups");
+    const browserAlive = await browser.evaluate(
+        `fetch("/api/groups", { credentials: "include" }).then(r => r.status)`
+    );
+    check(
+        "单台设备踢下线：该会话令牌立即失效，当前浏览器会话不受影响",
+        kickedCheck.status === 401 && browserAlive === 200,
+        `other=${kickedCheck.status} browser=${browserAlive}`
+    );
+
+    const bulk = await rawLogin(ADMIN, adminPassword, "E2E-Bulk-Other/1.0");
+    if (bulk.status !== 200 || !bulk.cookie) {
+        throw new Error(`第二批设备会话登录失败：${bulk.status}`);
+    }
+    const closed2 = await closeTopDialog();
+    if (closed2?.ok) await waitDialogClosed();
+    await sleep(300);
+    await openAccountPanel();
+    await clickTab("账号信息");
+    await waitFor(`(document.body.innerText || "").includes("E2E-Bulk-Other/1.0")`, {
+        timeoutMs: 15000,
+        label: "第二批设备出现在登录设备列表",
+    });
+    const bulkBtn = await clickButton("退出其它设备");
+    if (!bulkBtn?.ok) throw new Error("找不到「退出其它设备」按钮：" + JSON.stringify(bulkBtn));
+    await waitFor(
+        `(document.body.innerText || "").includes("已退出") && (document.body.innerText || "").includes("台其它设备")`,
+        { timeoutMs: 10000, label: "退出其它设备成功提示" }
+    );
+    const bulkCheck = await apiWithCookie(bulk.cookie, "groups");
+    const nodeCheck = await apiWithCookie(nodeCookie, "groups");
+    const browserAlive2 = await browser.evaluate(
+        `fetch("/api/groups", { credentials: "include" }).then(r => r.status)`
+    );
+    check(
+        "退出其它设备：其它会话（含脚本会话）全部失效，当前浏览器仍可用",
+        bulkCheck.status === 401 && nodeCheck.status === 401 && browserAlive2 === 200,
+        `bulk=${bulkCheck.status} node=${nodeCheck.status} browser=${browserAlive2}`
+    );
+    await nodeLogin(adminPassword); // 批量下线把脚本会话也踢了，重新登录供后续按账号断言
+
+    // ---- D. 邀请码生成（所有者专属「管理」页签）----
+    const mgmtTab = await clickTab("管理");
+    if (!mgmtTab?.ok) throw new Error("找不到「管理」页签：" + JSON.stringify(mgmtTab));
+    await waitFor(
+        `(document.body.innerText || "").includes("邀请码") && Boolean(Array.from(document.querySelectorAll("[role=dialog] button")).find(b => (b.textContent || "").trim() === "生成邀请码"))`,
+        { label: "邀请码小节" }
+    );
+    const inv = await clickButton("生成邀请码");
+    if (!inv?.ok) throw new Error("找不到「生成邀请码」按钮：" + JSON.stringify(inv));
+    let inviteCode = "";
+    const invDeadline = Date.now() + 10000;
+    while (Date.now() < invDeadline) {
+        inviteCode = await browser.evaluate(`(() => {
+            const el = Array.from(document.querySelectorAll("[role=dialog] code")).find(e => e.getClientRects().length > 0);
+            return el ? (el.textContent || "").trim() : "";
+        })()`);
+        if (/^[A-Z0-9]{8}$/.test(inviteCode)) break;
+        await sleep(200);
+    }
+    check(
+        "所有者生成邀请码并显示在界面",
+        /^[A-Z0-9]{8}$/.test(inviteCode),
+        inviteCode ? `${inviteCode.slice(0, 2)}****${inviteCode.slice(-2)}` : "未出现"
+    );
+    if (!/^[A-Z0-9]{8}$/.test(inviteCode)) throw new Error("没拿到邀请码，后续注册无法继续");
+
+    // ---- E. 设置中心退出登录 → 登录页注册新账号（仅凭邀请码）----
+    const logoutItem = await browser.evaluate(`(() => {
+        const el = document.querySelector('[data-workspace-nav="logout"]');
+        if (!el || el.getClientRects().length === 0) return { ok: false };
+        el.click();
+        return { ok: true };
+    })()`);
+    if (!logoutItem?.ok) throw new Error("找不到设置中心「退出登录」入口");
+    await waitFor(`(document.body.innerText || "").includes("退出后要重新登录")`, {
+        label: "退出登录二次确认弹窗",
+    });
+    const confirmed = await clickButtonInDialog("退出后要重新登录", "退出登录");
+    if (!confirmed?.ok) throw new Error("找不到退出登录确认按钮：" + JSON.stringify(confirmed));
+    await waitFor(
+        `Boolean(document.querySelector('input[type="password"]')) && (document.body.innerText || "").includes("注册")`,
+        { timeoutMs: 15000, label: "退出登录后回到登录页" }
+    );
+    check("设置中心退出登录回到登录页", true);
+
+    const regEntry = await clickButton("注册");
+    if (!regEntry?.ok) throw new Error("找不到登录页「注册」按钮：" + JSON.stringify(regEntry));
+    await waitFor(`(document.body.innerText || "").includes("注册并登录")`, { label: "注册表单" });
+    const ru = await setField("账号名", REG_USER);
+    if (!ru.ok) throw new Error("找不到注册账号名输入框");
+    const rp1 = await setField("密码", REG_PW);
+    if (!rp1.ok) throw new Error("找不到注册密码输入框");
+    const rp2 = await setField("确认密码", REG_PW);
+    if (!rp2.ok) throw new Error("找不到注册确认密码输入框");
+    const rc = await setField("邀请码", inviteCode);
+    if (!rc.ok) throw new Error("找不到邀请码输入框");
+    await sleep(250);
+    const regBtn = await clickButton("注册并登录");
+    if (!regBtn?.ok) throw new Error("找不到可用的「注册并登录」按钮：" + JSON.stringify(regBtn));
+    await waitFor(HOME_READY, { timeoutMs: 20000, label: "注册并自动登录进入首页" });
+    check("用邀请码注册新账号并自动登录", true);
+
+    const regMe = await browser.evaluate(
+        `fetch("/api/auth/me", { credentials: "include" }).then(r => r.json()).catch(() => null)`
+    );
+    check(
+        "注册后浏览器会话身份为普通账号（role=user）",
+        regMe?.username === REG_USER && regMe?.role === "user",
+        JSON.stringify(regMe ? { u: regMe.username, r: regMe.role } : null)
+    );
+    const regLogin = await rawLogin(REG_USER, REG_PW);
+    check(
+        "新账号 API 登录成功且角色为 user",
+        regLogin.status === 200 && regLogin.json?.role === "user",
+        `status=${regLogin.status} role=${regLogin.json?.role}`
+    );
+    const usersRes = await api("GET", "users");
+    const users = listOf(usersRes.json, "users");
+    const regRecord = users.find(u => u.username === REG_USER);
+    check(
+        "服务端账号清单包含新注册账号（落库核对）",
+        !!regRecord && regRecord.role === "user",
+        regRecord ? `id=${regRecord.id} role=${regRecord.role}` : "未找到"
+    );
+
+    const reuse = await rawRegister({ username: `${REG_USER}-2`, password: REG_PW, inviteCode });
+    check(
+        "邀请码只能使用一次（重复注册被拒）",
+        reuse.status === 400 && reuse.json?.success !== true,
+        `status=${reuse.status}`
+    );
+
+    // 普通账号：账号与安全面板没有所有者专属「管理」页签 / 邀请码入口，但有注销入口
+    await openAccountPanel();
+    await sleep(500);
+    const tabs = await browser.evaluate(
+        `Array.from(document.querySelectorAll('[role=dialog] [role=tab]')).filter(e => e.getClientRects().length > 0).map(e => (e.textContent || "").trim())`
+    );
+    const panelText = await bodyText();
+    check(
+        "普通账号看不到「管理」页签与邀请码入口",
+        !tabs.includes("管理") && !panelText.includes("生成邀请码"),
+        JSON.stringify(tabs)
+    );
+    check("普通账号账号与安全面板有「注销当前账号」入口", panelText.includes("注销当前账号"));
+}
+
+// ---------------------------------------------------------------------------
 // 主流程
 // ---------------------------------------------------------------------------
 try {
     console.log("启动临时自托管实例（真实 Node + SQLite）…");
     await bootSelfhost();
-    await prepareAdmin();
 
     dav = await startMockWebDav({ username: DAV_USER, password: DAV_PASS });
     console.log(`mock WebDAV: ${dav.url}`);
@@ -1256,15 +1665,27 @@ try {
     browser = await openBrowser({ cdpPort: Number(process.env.AUTH_E2E_CDP_PORT || 9555), windowSize: "1440,950" });
     console.log(`Chrome: ${browser.chromePath}\n页面: ${BASE}\n`);
 
-    await loginThroughUi();
-    await dismissFirstRunGuide();
+    // 把浏览器下载固定到临时目录：恢复私钥文件由真实下载产生，别放进用户的真实下载目录
+    downloadsDir = path.join(scratch, "downloads");
+    fs.mkdirSync(downloadsDir, { recursive: true });
+    try {
+        await browser.send("Browser.setDownloadBehavior", {
+            behavior: "allow",
+            downloadPath: downloadsDir,
+            eventsEnabled: true,
+        });
+    } catch {
+        await browser.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: downloadsDir });
+    }
 
+    await stepFirstLoginForcedChange();
     await stepSiteCrud();
     await stepNotes();
     await stepWebdav();
     await stepAi();
     await stepVault();
     await stepDnd();
+    await stepAccountSecurity();
 
     // 页面运行期错误：React 崩溃/未捕获异常为零
     const errors = browser.getErrors();
