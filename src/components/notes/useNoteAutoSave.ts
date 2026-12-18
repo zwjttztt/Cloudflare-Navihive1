@@ -102,6 +102,26 @@ export function useNoteAutoSave(deps: NoteAutoSaveDeps) {
      */
     const cycleRef = useRef<{ noteId?: number; draft: unknown }>({ noteId, draft });
 
+    /**
+     * 最新一版 `{ dirty, draft, noteId }`（渲染时同步写入，与 useNotesEditor 的
+     * attachmentTargets 同一手法）。
+     *
+     * ⚠️ 2026-12-18 线上回归：外层保存（`useNotes.runUpdate`）是**乐观更新** ——
+     * 发请求前就 `setNotes` 把 active 同步成草稿内容，于是 `dirty` 立刻由 true 变 false
+     * → 本 effect 重跑、旧闭包 `live = false`；而真正的保存结果要等网络回来才拿到。
+     * 若完成回调只认 `live`，成功也会被 `if (!live) return` 吞掉 → 界面永远停在
+     * 「保存中」（saving），绿勾永远不出现。这里靠 latestRef 判断：仍是同一条笔记、
+     * 草稿没换过、且外层已经不脏了（= 存的正是这一版），那这次结果就仍然作数。
+     */
+    const latestRef = useRef({ dirty, draft, noteId });
+    latestRef.current = { dirty, draft, noteId };
+    /**
+     * 正在进行的那次保存存的是「哪条笔记的哪一版草稿」。
+     * 切到干净笔记（dirty=false）时用它区分：是自己在飞的那笔（保持 saving，
+     * 等结果回来落成 saved/pending），还是上一页遗留的 saving（直接落回 idle）。
+     */
+    const savingOwnerRef = useRef<{ noteId?: number; draft: unknown } | null>(null);
+
     useEffect(() => {
         if (cycleRef.current.noteId !== noteId || cycleRef.current.draft !== draft) {
             cycleRef.current = { noteId, draft };
@@ -110,7 +130,15 @@ export function useNoteAutoSave(deps: NoteAutoSaveDeps) {
         }
         // 还没拿到 id 的新笔记不能存（onCreate 是异步的，那一瞬间 id 还是空的）
         if (!dirty || !noteId) {
-            setSaveState(cur => (cur === "pending" ? "idle" : cur));
+            const owner = savingOwnerRef.current;
+            const sameOwner = !!owner && owner.noteId === noteId && owner.draft === draft;
+            // pending → idle；saving 只有在「不是自己在飞的那笔」时才复位
+            //（否则乐观更新把 dirty 提前变 false 时会把转圈提前抹掉，见 latestRef 注释）
+            setSaveState(cur => {
+                if (cur === "pending") return "idle";
+                if (cur === "saving" && !sameOwner) return "idle";
+                return cur;
+            });
             return;
         }
         // ⚠️ 失败时状态停在 pending（SaveDot 的灰点「有改动」）—— **不落回 saved**，
@@ -142,19 +170,35 @@ export function useNoteAutoSave(deps: NoteAutoSaveDeps) {
             );
         };
 
+        /**
+         * 这次保存的结果还应不应该反映到界面：
+         *   · `live` —— 本次 effect 没被清理（常规路径）；
+         *   · 或者旧闭包已作废，但 latestRef 显示仍是同一条笔记、草稿没变、且外层已经
+         *     不脏（乐观更新把 dirty 提前同步成 false 的竞态，见 latestRef 注释）。
+         * 换了笔记 / 草稿又改了 → false：结果属于上一版，交给新的 effect 去处理。
+         */
+        const stillOwned = () => {
+            if (live) return true;
+            const cur = latestRef.current;
+            return cur.noteId === noteId && cur.draft === draft && !cur.dirty;
+        };
+
         const attempt = async () => {
             setSaveState("saving");
             inFlightRef.current = true;
+            savingOwnerRef.current = { noteId, draft };
             const ok = await saveRef.current();
             inFlightRef.current = false;
+            savingOwnerRef.current = null;
+            if (ok) {
+                if (stillOwned()) markSaved();
+                return;
+            }
             if (!live) return;
-            if (ok) markSaved();
-            else {
-                markFailed();
-                // 还没到上限：隔一个防抖周期再试一次（不再是「等用户再敲一个字」）
-                if (failuresRef.current < MAX_SAVE_RETRIES) {
-                    timer = setTimeout(() => void attempt(), autosaveMs);
-                }
+            markFailed();
+            // 还没到上限：隔一个防抖周期再试一次（不再是「等用户再敲一个字」）
+            if (failuresRef.current < MAX_SAVE_RETRIES) {
+                timer = setTimeout(() => void attempt(), autosaveMs);
             }
         };
         // 连续失败到上限的那一串：**不再**自己排定时器（再排就是无声的无限重试）。
@@ -173,11 +217,17 @@ export function useNoteAutoSave(deps: NoteAutoSaveDeps) {
             }
             clearTimeout(timer);
             inFlightRef.current = true;
+            savingOwnerRef.current = { noteId, draft };
             void saveRef.current().then(ok => {
                 inFlightRef.current = false;
+                savingOwnerRef.current = null;
+                if (ok) {
+                    // 失焦落盘同样受乐观更新影响（dirty 先变 false 让 live 作废），判据同上
+                    if (stillOwned()) markSaved();
+                    return;
+                }
                 if (!live) return;
-                if (ok) markSaved();
-                else markFailed();
+                markFailed();
             });
         };
         const onVisibility = () => {

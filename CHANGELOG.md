@@ -12,6 +12,22 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-18 · v44.13.0（修复：记事本自动保存成功后状态卡在「保存中」）
+
+- `修复` **记事本保存点卡在「保存中」**（生产受控登录验收发现）：保存已成功落库（`PUT /api/notes/:id` 200），
+  但头部 `SaveDot` 一直停在 `saving`/`pending`，绿勾「已保存」不出现。根因是 `useNotes.runUpdate`
+  的**乐观更新**：请求还没回来就 `setNotes` 把 active 同步成草稿 → `dirty` 提前由 true 变 false →
+  `useNoteAutoSave` 的保存 effect 重跑、旧闭包 `live = false`；保存成功返回后 `if (!live) return`
+  把 `markSaved()` 吞掉，而新 effect 的 `!dirty` 分支只复位 `pending`，`saving` 永久卡住。
+  现在完成回调用 latest ref 判定「仍是同一条笔记、草稿没换、外层已不脏」时照样落 `saved`
+  （失焦落盘同一判据）；切到别的干净笔记时把遗留的 `saving` 复位成 `idle`，不再把转圈带过去。
+- `工程` 新增 `tests/noteAutoSave.dom.test.tsx`（直接驱动 hook 的 3 条竞态用例：乐观更新抢先
+  `dirty=false` 仍落 `saved` / 在飞期间草稿又改不能误标已保存 / 切到干净笔记复位 `saving`）；
+  整页用例在 async act 里提交被攒到最后，复现不出该交错，故不放在 `notes.dom.test.tsx`。
+  变异验证：还原旧版 hook 时第 1、3 条转红，修复后 3/3 通过。
+- 验证：typecheck / lint / 全量单测 4552 pass + 1 skip / build / check:budget / smoke /
+  audit:a11y / audit:contrast / strict-idx 全绿。
+
 ## 2026-12-18 · v44.12.0（第 1 批：历史凭据确认 + 生产登录 500 修复）
 
 - `安全` **历史明文凭据最终确认**（第 1 批第 1 项）：从 `git log -S AUTH_PASSWORD` 命中的 6 个早期提交
