@@ -110,6 +110,8 @@ NaviHive 是**单实例自托管**项目：一套代码、两种形态（Cloudfl
 
 ## 相关文档
 
+- 历史明文凭据核查结论（2026-12-18：两站旧值已实测失效，决定保留历史不重写）：
+  [`docs/archive/credential-rotation-check-2026-12-18.md`](docs/archive/credential-rotation-check-2026-12-18.md)
 - 部署与运行时密钥清单：[`deploy/selfhost.md`](deploy/selfhost.md) 第三节
 - 密钥与信任开关的逐条说明（含默认值）：根 [`README.md`](README.md) 的「🔐 密钥说明」
 - 踩过的坑（包含多起安全相关的静默失效）：[`docs/pitfalls.md`](docs/pitfalls.md)

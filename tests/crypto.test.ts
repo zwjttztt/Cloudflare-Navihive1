@@ -19,6 +19,8 @@ import {
     decryptBytes,
     validatePasswordStrength,
     verifyPasswordAgainstDummyHash,
+    isPbkdf2IterationLimitError,
+    fallbackPbkdf2Iterations,
     constantTimeEqual,
     constantTimeEqualString,
 } from "../src/API/crypto";
@@ -125,6 +127,21 @@ test("verifyPasswordAgainstDummyHash：假哈希可重复调用且永不应验�
     await assert.doesNotReject(() => verifyPasswordAgainstDummyHash("whatever-password"));
     // ② 第二次调用走的是缓存的那把假哈希（isolate 内只生成一次），同样不抛
     await assert.doesNotReject(() => verifyPasswordAgainstDummyHash("another-try"));
+});
+
+test("Workers PBKDF2 迭代上限：只对「超限」错误降级，其它错误照常抛出", () => {
+    // 2026-12-18 生产 bug 回归：CF Workers 的 WebCrypto 限制 100,000 次迭代，
+    // 而假哈希在 Worker 里误判为 Node 时仍用 600,000 → 不存在的用户名登录 500。
+    // 这里钉住降级判据本身（纯函数，不依赖 mock crypto）：
+    const limitError = new Error(
+        "Pbkdf2 failed: iteration counts above 100000 are not supported (requested 600000)."
+    );
+    assert.equal(isPbkdf2IterationLimitError(limitError), true);
+    assert.equal(fallbackPbkdf2Iterations(600_000, limitError), 100_000);
+    // 未超限 / 其它错误一律不降级（不掩盖真故障）
+    assert.equal(fallbackPbkdf2Iterations(100_000, limitError), null);
+    assert.equal(fallbackPbkdf2Iterations(600_000, new Error("network down")), null);
+    assert.equal(fallbackPbkdf2Iterations(600_000, "not an error"), null);
 });
 
 // ---- 多重加密的历史脏值要能自愈 ----

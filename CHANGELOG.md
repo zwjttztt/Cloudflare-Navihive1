@@ -12,6 +12,30 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-18 · v44.12.0（第 1 批：历史凭据确认 + 生产登录 500 修复）
+
+- `安全` **历史明文凭据最终确认**（第 1 批第 1 项）：从 `git log -S AUTH_PASSWORD` 命中的 6 个早期提交
+  提取真实配置/脚本里的 `AUTH_USERNAME` / `AUTH_PASSWORD` 候选（4 个账号 / 2 个密码），**不回显值**，
+  对两站用真实用户名实测登录；home 与 myhp 全部 `401` / `success=false`（后续触发登录限速 `429`，
+  无一次成功）。两站的 `users.password_hash` / `auth.password` 均为 `pbkdf2$…` 哈希（myhp 为
+  `pbkdf2$100000$…`），VPS 容器 env 里的种子密码也已不能登录。
+  **书面决定：保留 Git 历史、不重写**（force-push 打断协作且 GitHub 对丢弃对象不保证回收；
+  旧凭据已失效，CI gitleaks 工作区扫描 + 每周历史扫描覆盖增量）。核查快照见
+  `docs/archive/credential-rotation-check-2026-12-18.md`，现状指引见 `SECURITY.md`。
+- `修复` **myhp 不存在用户名登录 500**（第 1 批核查中发现的真实生产缺陷）：Cloudflare Workers
+  的 WebCrypto 对 PBKDF2 迭代数有硬上限（100,000），而 `hashPassword()` 在 Worker 里因运行时探测
+  误判为 Node 时仍请求 600,000 → 防枚举假哈希路径抛错 → `POST /api/login` 回 500；
+  真实用户名因为存量哈希写着 100,000 而正常回 401，所以只读冒烟没发现。
+  `src/API/crypto.ts` 的 `pbkdf2()` 现在只对「迭代数超限」这一类确定性错误降级到 Workers 上限
+  重试（其它错误照常抛出，不掩盖真故障）；新增纯函数判据 `isPbkdf2IterationLimitError` /
+  `fallbackPbkdf2Iterations` 与 3 组回归断言（超限 / 未超限 / 非超限错误）。
+- `文档` `docs/README.md` 归档表补核查报告，`SECURITY.md` 加指向。
+- 第 1 批未完成项：**两站生产受控登录验收**（UI 登录 → 站点增删改 → 记事本建删 → 保险库条目增删 →
+  AI「测试连接」；核对 Set-Cookie / HSTS / SW 版本化；清理测试数据）。需要一组可清理的测试账号
+  或管理员临时凭据——没有凭据时不猜密码、不读 `password_hash`，此项留待凭据到位后执行。
+- 验证：全量单测 4549 pass + 1 skip；typecheck / lint / build / budget / smoke / audit:a11y /
+  audit:contrast / strict-idx / docsIndex / docsFreshness 全绿。
+
 ## 2026-12-17 · v44.11.0（补齐：手机端记事本导航入口 / 移动端附件抽屉审计面 / 线上冒烟部署一致性）
 
 - `修复` 手机断点记事本缺导航入口（v44.10.0 记录的产品缺口）：`NotesListPane` 列表头新增

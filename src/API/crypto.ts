@@ -298,12 +298,53 @@ async function pbkdf2(
         false,
         ["deriveBits"]
     );
+    try {
+        return await derivePbkdf2Bits(key, salt, iterations, length);
+    } catch (error) {
+        // 2026-12-18 生产 bug：CF Workers 的 WebCrypto 对 PBKDF2 迭代数有硬上限
+        // （100,000），而 `hashPassword()` 在 Worker 里因运行时探测误判为 Node
+        // 时仍会用 600,000 → 不存在的用户名走「防枚举假哈希」时直接 500
+        // （真实用户名 401 正常，因为存量哈希里写着 100,000）。
+        // 这里只对「迭代数超限」这一种确定性错误降级到 Workers 上限重试：
+        // 其它错误（密钥无效 / 平台异常）照原样抛出，不掩盖真故障。
+        const fallback = fallbackPbkdf2Iterations(iterations, error);
+        if (fallback !== null) {
+            return await derivePbkdf2Bits(key, salt, fallback, length);
+        }
+        throw error;
+    }
+}
+
+async function derivePbkdf2Bits(
+    key: CryptoKey,
+    salt: Uint8Array,
+    iterations: number,
+    length: number
+): Promise<Bytes> {
     const bits = await crypto.subtle.deriveBits(
         { name: "PBKDF2", salt: asBytes(salt), iterations, hash: "SHA-256" },
         key,
         length * 8
     );
     return new Uint8Array(bits);
+}
+
+/** 只认 Workers / WebCrypto 的「迭代数超限」错误，避免把其它异常误判成可降级 */
+export function isPbkdf2IterationLimitError(error: unknown): boolean {
+    if (!(error instanceof Error)) return false;
+    return /iteration counts? above \d+ are not supported/i.test(error.message);
+}
+
+/**
+ * 给定「实际请求迭代数」与「平台上限」，算出出错后该降级到多少。
+ * 只有确实超限、且错误是迭代数限制时才降级；否则返回 null（照常抛错）。
+ */
+export function fallbackPbkdf2Iterations(
+    requested: number,
+    error: unknown,
+    ceiling = WORKERS_PBKDF2_MAX_ITERS
+): number | null {
+    return requested > ceiling && isPbkdf2IterationLimitError(error) ? ceiling : null;
 }
 
 // ---------------- 密钥环 + 凭据静态加密 (AES-GCM) ----------------
