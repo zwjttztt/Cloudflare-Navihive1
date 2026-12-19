@@ -121,7 +121,7 @@ export function useSiteActions(deps: SiteActionsDeps) {
 
     // 更新站点：保存成功后直接用（本地这份 + 服务端回显）更新本地状态，界面即时生效，不再刷新页面
     const handleSiteUpdate = useCallback(
-        async (siteInput: Site) => {
+        (siteInput: Site) => {
             // 空名称在编辑这条路上也拦下（新增对话框有「名称和URL不能为空」，
             // 这里以前漏了 —— 服务端现在同样拒绝，但前端先拦能给出即时反馈）
             if (!siteInput.name || !siteInput.name.trim()) {

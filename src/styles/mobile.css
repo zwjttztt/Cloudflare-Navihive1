@@ -1,0 +1,96 @@
+/* src/styles/mobile.css — 小屏（手机）底部面板、键盘遮挡与安全区
+   由 src/index.css 按域拆分（原 L1762–L1855）；加载顺序由 src/index.css 的 @import 决定。 */
+
+/* ============================================================
+   小屏（手机）：底部面板、键盘遮挡、安全区
+   （触控目标守卫已上提到上方「真触屏」段；这里只留真正跟
+   「屏宽」有关的部分 —— 弹窗贴底、320px 内边距、safe-area 让位）
+   ============================================================ */
+/* 宽度档位来自 src/theme/mediaQueries.ts 的 QUERY_BELOW_600（= MUI down('sm')，
+   599.95 那个 `.95` 尾巴是 MUI 生成的边界，别改成 `.98`） */
+@media (max-width: 599.95px) {
+    /* M4：44px 尺寸守卫按「视口宽度」再来一份。
+       上面那段挂在 (hover:none) and (pointer:coarse) 上，真机生效但桌面窄窗、
+       模拟器和无头基线都拿不到保护；宽度与触控能力是两件正交的事，窄屏就该
+       有大热区。这里只管尺寸，nav-touch 的显隐仍在设备口径段里。 */
+    .MuiDialog-root .MuiButton-root,
+    .MuiDialogActions-root .MuiButton-root,
+    .nav-bulk-bar .MuiButton-root,
+    .nav-mobile-tabbar .MuiButtonBase-root,
+    header .MuiButtonBase-root {
+        min-height: var(--touch-min);
+    }
+
+    /* 设置 / 编辑类弹窗在小屏走底部面板：
+       拇指够得到，也比居中弹窗少一次「抬头找按钮」。
+       MUI 的 Dialog 容器是 flex 居中，改成贴底即可，不用换组件。
+
+       ⚠️ 选择器必须带前缀（0,2,0），不能只用单类（0,1,0）：
+       MUI 的组件样式由 emotion 在运行时注入到 <head> 末尾，排在 index.css 之后。
+       同权重下后插入的胜出 —— 这段就曾经这么静默失效过：样式在构建产物里明明
+       存在，375×800 实测纸面仍是「居中卡片」，上下各留 32px、宽 301px。
+       提到 0,2,0 才能稳定压过 emotion，与加载顺序无关。 */
+    .MuiDialog-root .MuiDialog-container {
+        align-items: flex-end;
+    }
+    .MuiDialog-container .MuiDialog-paper:not(.MuiDialog-paperFullScreen) {
+        margin: 0;
+        width: 100%;
+        max-width: 100%;
+        /* align-self 再兜一手：容器是 flex（横向），align-self 优先于容器的
+           align-items，就算哪天容器被别处覆写，贴底照样成立 */
+        align-self: flex-end;
+        /* dvh 而不是 vh：软键盘弹出时视口真的会变矮，vh 不跟着变，
+           dvh 会 —— 弹窗跟着收，提交按钮就不会被键盘顶到屏幕外 */
+        max-height: 92dvh;
+        border-radius: var(--card-radius) var(--card-radius) 0 0;
+    }
+    /* 底部操作区粘在可视区底边：正文能滚，确定 / 保存始终露在外面 */
+    .MuiDialog-container .MuiDialog-paper .MuiDialogActions-root {
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+        background: inherit;
+    }
+
+    /* iPhone 底部那道横条：底栏和批量条都要让开 */
+    .nav-mobile-tabbar {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .nav-bulk-bar {
+        bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    /* 320px 宽（iPhone SE 一类）：再收一层内边距，别让内容顶到边上
+       （选择器带前缀的理由同上：压过 emotion 运行时注入的同名单类样式） */
+    @media (max-width: 359.98px) {
+        /* 超窄屏档位：src/theme/mediaQueries.ts 的 QUERY_BELOW_360 */
+        .MuiDialog-container .MuiDialog-paper {
+            padding-left: 0;
+            padding-right: 0;
+        }
+        .MuiDialog-container .MuiDialogContent-root {
+            padding-left: 12px;
+            padding-right: 12px;
+        }
+        .nav-bulk-bar {
+            gap: 2px;
+            padding-left: 4px;
+            padding-right: 4px;
+        }
+    }
+}
+
+/* 横屏矮屏（手机横过来 / 分屏）：弹窗最高只留 88%，正文自己滚。
+   宽度用的是站内「小屏」那一档 899.98（src/theme/mediaQueries.ts 的
+   QUERY_BELOW_900 / QUERY_LANDSCAPE_SHORT）—— 「横屏矮屏」与「底栏出现」
+   必须是同一条线。这里原来写的是 899.95（MUI down('md') 的尾巴），
+   在 899.96~899.98 这 0.03px 的带子上会出现「底栏已经出来、弹窗却还按大屏算高度」。 */
+@media (max-height: 480px) and (max-width: 899.98px) {
+    .MuiDialog-container .MuiDialog-paper:not(.MuiDialog-paperFullScreen) {
+        max-height: 88dvh;
+    }
+    .MuiDialog-container .MuiDialogContent-root {
+        overflow-y: auto;
+    }
+}

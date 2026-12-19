@@ -450,7 +450,7 @@ export default function AttachmentPreviewDialog({
                         <Tooltip title='复制内容'>
                             <IconButton
                                 size='small'
-                                onClick={copyContent}
+                                onClick={() => { void copyContent(); }}
                                 disabled={!text}
                                 aria-label='复制附件内容'
                                 data-att-action='copy'

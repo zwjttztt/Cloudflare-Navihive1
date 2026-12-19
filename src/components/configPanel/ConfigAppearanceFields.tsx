@@ -194,7 +194,7 @@ export default function ConfigAppearanceFields({
                             impact={{ object: "全部外观设置", undoable: false }}
                             confirmText='恢复默认'
                             busyText='恢复中…'
-                            onConfirm={async () => {
+                            onConfirm={() => {
                                 resetAppearanceDefaults();
                             }}
                             onClose={() => setAskResetAppearance(false)}

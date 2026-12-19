@@ -985,7 +985,7 @@ test("滚动条样式必须统一走全局（导航页那套），NotesPage 不�
             "—— 设了标准属性后 Chrome 121+ 会忽略全局那套细圆角条"
     );
     // 全局规则必须真的存在（别哪天把 index.css 那段删了还没人发现）
-    const css = readFileSync(resolve(findProjectDir(), "src/index.css"), "utf-8");
+    const css = readRepoFile("src/index.css");
     assert.ok(
         /\*::-webkit-scrollbar-thumb/.test(css),
         "src/index.css 的全局滚动条规则不见了 —— 各页面的细圆角条全靠它"

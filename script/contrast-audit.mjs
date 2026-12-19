@@ -316,6 +316,20 @@ async function openCenterAndWait() {
  *      产品配色（`index.css` / `AttachmentManager.tsx`）与 `auditEnv.mjs` 的
  *      测量数学 / groupAlpha 一个字节都没动。
  */
+/**
+ * 反复轮询 check 直到返回 true 或超时（毫秒）；返回最后一次结果。
+ * check 是 async（每次 evaluate 都需要一次 CDP 往返）。
+ */
+async function waitUntil(check, limitMs = 6000) {
+    const deadline = Date.now() + limitMs;
+    let last = false;
+    while (Date.now() < deadline) {
+        last = await check();
+        if (last === true) return true;
+    }
+    return last;
+}
+
 async function waitAnimationsSettled(limitMs = 6000) {
     const deadline = Date.now() + limitMs;
     let quiet = 0;
@@ -865,6 +879,14 @@ for (const label of ["亮色", "暗色"]) {
         centerFailed += 1;
     } else {
         for (const id of navIds) {
+            // 切换面板可能挂着懒加载子块：点完立刻量会扫到上一屏（或空 fallback）。
+            // 所以先记下旧正文，点完等 aria-current 切到目标、且面板正文真的变成新内容。
+            const beforeBody = await evaluate(
+                `document.querySelector('[data-workspace-panel-body]')?.innerText || ''`
+            );
+            const wasActive = await evaluate(
+                `document.querySelector('[data-workspace-nav="${id}"]')?.getAttribute('aria-current') === 'true'`
+            );
             const clicked = await evaluate(`(() => {
                 const el = document.querySelector('[data-workspace-nav="${id}"]');
                 if (!el) return false;
@@ -873,6 +895,22 @@ for (const label of ["亮色", "暗色"]) {
             })()`);
             if (clicked !== true) {
                 console.error(`对比度审计：面板 ${id} 打不开，这一面没测到`);
+                centerFailed += 1;
+                continue;
+            }
+            const switched = await waitUntil(async () => {
+                const body = await evaluate(`(() => {
+                    const nav = document.querySelector('[data-workspace-nav="${id}"]');
+                    const el = document.querySelector('[data-workspace-panel-body]');
+                    if (!nav || nav.getAttribute('aria-current') !== 'true' || !el) return '';
+                    return el.innerText || '';
+                })()`);
+                if (typeof body !== "string" || body.trim().length === 0) return false;
+                // 目标本来就是当前屏（默认 stats）时正文不会变，只确认内容还在即可
+                return wasActive === true ? body === beforeBody : body !== beforeBody;
+            });
+            if (switched !== true) {
+                console.error(`对比度审计：面板 ${id} 点开了但正文没切过去（可能懒加载超时），这一面没测到`);
                 centerFailed += 1;
                 continue;
             }

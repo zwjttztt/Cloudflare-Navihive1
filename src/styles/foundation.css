@@ -1,0 +1,584 @@
+/* src/styles/foundation.css — 主题 token / 美化基建（:root、.dark、变量、毛玻璃变量）
+   由 src/index.css 按域拆分（原 L67–L648）；加载顺序由 src/index.css 的 @import 决定。 */
+
+/* ============================================================
+   美化基建
+   - 字体栈、卡片入场动画、毛玻璃变量、关键词高亮、吸顶辅助
+   - 亮/暗两套取值都跟着 .dark 类切换
+   ============================================================ */
+
+:root {
+    --font-sans: Inter, "Inter var", "Segoe UI", system-ui, -apple-system,
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+
+    /* ============================================================
+       设计 tokens —— 所有视觉取值只在这里定义一次
+       组件一律引用语义变量，不再自己写 rgba / px：
+       换主题、换「清爽模式」只需重定义下面这一层。
+       旧的 --glass-* / --accent 保留为兼容别名，全部指向新 token。
+       ============================================================ */
+
+    /* —— 表面（surface）：0 页面底 / 1 面板 / 2 卡片 / 3 抬升（菜单、浮层） —— */
+    --surface-page: transparent;
+    --surface-panel: rgba(255, 255, 255, 0.42);
+    --surface-card: rgba(255, 255, 255, 0.66);
+    --surface-card-hover: rgba(255, 255, 255, 0.82);
+    --surface-raised: rgba(255, 255, 255, 0.9);
+    /* 弹窗/浮层实底色（dialogShell、底部批量条、Snackbar 各自抄过一份 rgba(·,0.94)）
+       与卡片内嵌底（ConfirmDialog 等抄过一份 rgba(15,23,42,0.05)）—— 收敛成一对 token，
+       换肤时改一处即可，不用再逐个弹窗找。 */
+    --surface-modal: rgba(255, 255, 255, 0.94);
+    --surface-inset: rgba(15, 23, 42, 0.05);
+    /* 图标托底板：图标自身明暗差别很大，底板必须压住它又不能糊住它，
+       这两档是调出来的、与主题底色不是一回事，故单列。 */
+    --logo-plate: rgba(255, 255, 255, 0.94);
+    --logo-plate-border: rgba(15, 23, 42, 0.09);
+
+    /* —— 描边（border）：hairline 分隔线 / subtle 面板 / default 卡片 —— */
+    --border-hairline: rgba(15, 23, 42, 0.08);
+    --border-subtle: rgba(255, 255, 255, 0.55);
+    --border-default: rgba(255, 255, 255, 0.6);
+    /* 分隔线 / 卡片描边的**语义别名**。
+       ⚠️ 2026-10-07：记事本的分隔线一直在写 `var(--card-border, rgba(128,128,128,.45))`，
+       而 `--card-border` 从没被定义过 —— 于是每次都落到 fallback 的中性灰，
+       亮色主题下显得又脏又突兀。这里补上定义，线色才跟着主题走。 */
+    --card-border: var(--border-hairline);
+
+    /* —— 圆角（radius）：lg 跟随「外观 → 圆角风格」设置 —— */
+    --radius-xs: 6px;
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-pill: 999px;
+
+    /* —— 间距（spacing）—— */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    /* 触控目标下限：移动端所有可点区域不得小于这个值 */
+    --touch-min: 44px;
+
+    /* —— 动效（duration / easing）—
+       A6 动效规范化（2026-10-22）：全站过渡只准用这里的取值，
+       不再在各处写 0.18s / 0.22s / 0.12s 这种「差不多」的数字 ——
+       同一个 hover 在不同组件里差 40ms 看不出来，但**同一个组件里
+       两处差 40ms 就会显得一顿一顿**（例如卡片边框与阴影各走各的）。
+
+       三档时长，按「这个反馈要等多久才显得跟手」分：
+         --dur-fast  130ms  纯视觉反馈：hover 变色、图标点亮。
+                            再长就显得「黏」，再短会看不出是过渡。
+         --dur-base  220ms  默认档：尺寸/位移/阴影这类**能看出东西在动**的。
+         --dur-slow  320ms  大面积或长距离：抽屉、面板展开、整块淡入。
+                            ⚠️ 超过 320ms 就开始「等界面」，别再往上加。
+
+       两条曲线：
+         --ease-out       cubic-bezier(0.22,1,0.36,1)  进场用：起步快、收尾稳
+                          （元素「到位」而不是「冲过去再弹回来」）。
+         --ease-in-out    cubic-bezier(0.4,0,0.2,1)    来回用：展开/收起这种
+                          同一条路要走两遍的，进场出场对称才不别扭。
+
+       ⚠️ 减弱动效：不用在每条 transition 上各写一遍 —— 文件末尾有全局
+          @media (prefers-reduced-motion: reduce) 把 transition-duration
+          压到 0.001ms。用 token 的好处就在这里：将来调档改一处即可。 */
+    --dur-fast: 130ms;
+    --dur-base: 220ms;
+    --dur-slow: 320ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+    /* —— 三栏背景分层（对齐 inkstone 的 --bg-sunken / --bg-base / --bg-editor）——
+       inkstone 把三栏画成**三个递进的层次**：导航站最沉、笔记列表居中、
+       编辑区最亮（写字的地方要最「平」，不然正文像贴在板上）。
+       我们之前三栏一律透明 + 同一个页面底色，远看是一整块白，
+       少了「这是一块可以写字的板」那种聚焦感。 */
+    --bg-sunken: rgba(15, 23, 42, 0.035);
+    --bg-base: rgba(255, 255, 255, 0.5);
+    --bg-editor: rgba(255, 255, 255, 0.72);
+
+    /* —— 面板高度（对齐 inkstone：header 44 / toolbar 36 / statusbar 26）—— */
+    --statusbar-h: 26px;
+    --panel-header-h: 44px;
+    --toolbar-h: 36px;
+
+    /* —— 阴影（shadow）：1 贴地 / 2 悬浮 / 3 抬起 —— */
+    --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.06);
+    --shadow-2: 0 4px 16px rgba(15, 23, 42, 0.08);
+    --shadow-3: 0 14px 32px rgba(15, 23, 42, 0.16);
+    /* float 悬浮浮层（底部标签栏等）/ chip 小色片（强调色圆点等）。
+       以前这两档在组件里各写一份 rgba(15,23,42,0.18)，深浅两套主题都得手改 —— 收敛成
+       token 后暗色可以整档换成纯黑阴影（暗底上打深色阴影原本几乎看不见）。 */
+    --shadow-float: 0 6px 24px rgba(15, 23, 42, 0.18);
+    --shadow-chip: 0 1px 4px rgba(15, 23, 42, 0.18);
+    --shadow-pop: 0 2px 10px rgba(15, 23, 42, 0.14);
+
+    /* —— 模糊（blur）：sm 局部 / md 卡片 —— */
+    --blur-sm: 8px;
+    --blur-md: 14px;
+
+    /* —— 文字层级（text）—— */
+    --text-primary: rgba(15, 23, 42, 0.92);
+    --text-secondary: rgba(15, 23, 42, 0.68);
+    /* 0.48 → 0.60（2026-11-01）。对比度审计开始**混算前景色自身的 alpha** 之前，
+       这一档按「RGB 当纯黑」算，怎么也过；混完 alpha 之后 0.48 压白底只有 **3.21:1**，
+       小字线 4.5。0.60 实测 **4.70:1**，色相不动、仍明显比 secondary 弱一档。
+       消费者只有 BuildBadge（版本徽标）与 Kbd（快捷键键帽），两处都是「查证用的小字」，
+       压深一档不影响「低调」的设计取向，但真的读得见了。 */
+    --text-muted: rgba(15, 23, 42, 0.6);
+
+    /* —— 语义状态色（success / danger）：diff 增删、保存状态点 ——
+       以前散在组件里写成 `var(--success, #2e7d32)`（带 fallback 说明 token 根本不存在），
+       等于每个组件自己兜一份、暗色下不会跟着变。现在真有这个 token 了。 */
+    --success: #2e7d32;
+    --danger: #d32f2f;
+
+    /* —— 中性灰线（neutral）：亮暗通用的分隔线 / 描边 / 悬停 ——
+       用 128 灰而不是黑或白，是因为同一个值在深底浅底上都看得见，
+       组件里因此攒下了 0.08 / 0.12 / 0.18 / 0.35 四五个 alpha，收敛成三档。*/
+    /* 五档是按组件里实际用到的 17 种 alpha 归并出来的（取各档中点，视觉差在噪声内）：
+         wash 极淡底 / hover 悬停底 / hairline 细分隔线 / border 描边 / strong 明显线 */
+    --neutral-wash: rgba(128, 128, 128, 0.05);
+    --neutral-hover: rgba(128, 128, 128, 0.12);
+    --neutral-hairline: rgba(128, 128, 128, 0.18);
+    --neutral-border: rgba(128, 128, 128, 0.3);
+    --neutral-strong: rgba(128, 128, 128, 0.5);
+
+    /* 遮罩（图片灯箱等全屏浮层）与遮罩上的文字。
+       遮罩恒为深色，所以上面只能配白字 —— 与主题明暗无关，故暗色下不覆盖。 */
+    --scrim: rgba(0, 0, 0, 0.82);
+    --on-scrim: #fff;
+
+    /* 弹窗遮罩（2026-10-25 统一）：抽屉用的 --scrim 是 82%（它盖住整页导航，
+       要让下面的内容彻底退后）；弹窗只盖一层，用 82% 会「闷得看不见底」。
+       所以是两个**语义**而不是两个随手值：抽屉 = --scrim，弹窗 = --scrim-modal。
+       theme 的 MuiBackdrop 取这一个，任何弹窗都别再自己改遮罩色。 */
+    --scrim-modal: rgba(0, 0, 0, 0.52);
+
+    /* 编辑器（CodeMirror）内部高亮：选区 / 搜索命中 / 当前命中。
+       .cm-* 是第三方类名，只能从外面覆盖，颜色因此必须能在主题层调 ——
+       放在这里而不是组件里，暗色才能整体换档。 */
+    --editor-selection: rgba(100, 140, 220, 0.3);
+    --editor-match: rgba(120, 170, 255, 0.28);
+    --editor-match-active: rgba(120, 170, 255, 0.6);
+    --editor-match-ring: rgba(120, 170, 255, 0.9);
+
+    /* 高光：卡片顶部那道极淡的内高光 */
+    --glass-highlight: var(--border-hairline);
+
+    /* 毛玻璃（兼容别名，均指向上面的 token） */
+    --glass-bg: var(--surface-card);
+    --glass-bg-hover: var(--surface-card-hover);
+    --glass-border: var(--border-default);
+    --glass-shadow: var(--shadow-2);
+    --glass-shadow-hover: var(--shadow-3);
+    --glass-blur: var(--blur-md);
+    /* 玻璃面板的边框：单独一档语义 token，因为玻璃压在未知背景上，
+       定界全靠这根线，不能与实色面板共用（实色面板有自己的底色）。见 .dark 里的说明。 */
+    --border-glass: var(--border-subtle);
+    --glass-panel-bg: var(--surface-panel);
+    --glass-panel-border: var(--border-glass);
+
+    /* 自定义主色（默认即 MUI 亮色主题的 primary） */
+    --accent: #1976d2;
+    /* 强调色**底上**的文字（角标、实底按钮）。
+       ⚠️ 必须是独立 token 而不是写死 #fff：暗色主题的 --accent 是浅蓝 #90caf9，
+       白字压上去对比度只有 1.9:1（远低于 4.5:1），角标数字基本看不清。
+       以前 MobileTabBar 的角标就写死 #fff —— 暗色下是真·看不见。 */
+    --on-accent: #fff;
+
+    /* 记事本的**默认**强调色（用户没在「外观 → 强调色」里挑过时用它）。
+       为什么不直接沿用 --accent：记事本的默认是「红棕」家族（与它的纸感背景配套），
+       而不是导航站的蓝。但红棕不能在亮暗两态共用一个值 ——
+       同一个 #b0433a 在暖白底上 4.18:1、在暗底上 3.19:1，两头都不到 AA 的 4.5。
+       所以这里给两个**各自我达标**的取值：
+         亮色 #a03c32 压 #deddda  ≈ 4.85:1
+         暗色 #c96e60 压 #161616 ≈ 5.19:1（配 --on-accent 的深字 ≈ 4.87:1）
+       记事本根节点注入的是 `--accent: var(--notes-accent)`，于是它跟着主题切换，
+       而用户显式挑的颜色仍然直接覆盖 --accent（尊重用户选择，不再做二次加工）。
+       ⚠️ 改这两个值之前先跑 npm run audit:contrast，它量的是记事本的亮/暗两态。
+       ⚠️ 它现在只表示「记号」（选中/标签/双链/置顶星标）；「可点的东西」走 --accent-op，见下面那条。 */
+    --notes-accent: #a03c32;
+
+    /* 操作色（P1-4 方案 B，2026-10-26）：**蓝 = 操作**，与「红棕 = 记号」分工。
+       为什么要有这个变量：记事本根节点把 --accent 改写成了红棕（见 NotesPage 的
+       `"--accent": uiSettings.accent || "var(--notes-accent)"`），于是「点一下会发生事」
+       的东西也全变成红棕了 —— 拖动条、焦点圈、开关、链接、多选按钮。
+       红棕是**记号**（你在哪一篇、哪个标签、哪条双链），不该兼任「这是可点的」。
+       这里不写 var(--accent)：那个值在记事本里已经被覆盖成红棕；也不写 var(--notes-accent)。
+       取值就是导航页的蓝 —— 全站只有一种「操作色」，跨页才读作同一个产品。
+       ⚠️ 用户在外观里挑了自定义强调色时，那个颜色只覆盖 --accent（记号），
+       操作色恒定是这个蓝，不受影响。
+
+       ===== 分工怎么判（P1-4 方案 B 的落地口径）=====
+       一句话：**「关于这篇笔记的身份与状态」→ 红棕；「命令」→ 蓝。**
+       · 红棕（--accent）：选中的笔记行 / 左栏选中的视图 / 标签 chip / [[双链]] /
+         置顶·星标 / 大纲里的当前行 / 「编辑·分栏·预览」段控件的当前档
+         —— 段控件留着红棕是**有意的**：它说的是「这篇笔记现在以什么形态呈现」，
+         属于笔记状态，和列表选中行是同一个语义族；而且设置弹窗里那些档位按钮
+         是「关于整个应用的偏好」，走蓝，两边各自成体系，不会并排比。
+       · 蓝（--accent-op）：焦点环 / 拖拽落点 / 尺寸手柄 / 多选按钮 /
+         面板开合按钮 / 退出专注 / 设置里的开关与档位。
+       交接给未来的自己：**点它会发生事 → 蓝；它只是告诉你「你在哪 / 这是什么」→ 红棕。** */
+    --accent-op: #1976d2;
+
+    /* 压在 --accent-wash（10% 强调色淡底）上的**文字**色。
+       为什么不能复用 --on-accent：那个是「**不透明**强调色底上的字」（亮 #fff / 暗 #0d1b2a），
+       它的前提是底色饱和、需要反向对比；而淡底几乎就是白，要的是「同色相更深」而不是「反色」。
+       为什么亮色不能直接用 --accent-op（#1976d2）：它压 #1976d2 的 10% 淡底（合成 rgb(232,241,250)）
+       实测 **4.04:1**，小字线是 4.5 —— 差 0.46 不合格（2026-10-31 对比度审计量出）。
+       改成 #1565c0 后同底实测 **5.04:1**：色相不动（仍读作「可操作的蓝」），只压明度。
+       ⚠️ 只给**文字**用。同一块里的 3px 指示器仍用 --accent-op：那是图形不是文字，
+       图形线是 3:1 而不是 4.5，而 #1976d2 压同一块淡底是 4.04:1 —— 作为文字差 0.46，
+       作为图形超出线 35%。指示器不需要跟着暗化。
+       暗色下这个 token 直接跟随 --accent-op，见 .dark 里的说明。 */
+    --accent-on-wash: #1565c0;
+
+    /* 压在近白卡片淡底上的**警示文字**色。
+       来历：附件抽屉卡片底部那行「未引用」原来是 `warning.main`（亮色 #ed6c02），
+       10.5px 压 `--neutral-wash` 叠出来的 rgb(249,249,249) 卡片实测 **2.95:1**，
+       小字线 4.5 —— 差 1.55。它绿了很久不是因为它没问题，而是附件抽屉从来不在
+       对比度审计的扫描面上（2026-11-01 把抽屉扫进来后第一次量到）。
+       与 --accent-on-wash 同一个思路：底色几乎是白，要的是「同色相更深」而不是换色。
+       #9a5500 同底实测 **5.41:1**：色相仍是琥珀（不是红），只压明度。
+       ⚠️ 只给**文字**用，别拿去刷图标/描边（图形线是 3:1，那档 warning.main 本来就够）。
+       ⚠️ 全站的**警示文字**已在 24.3.0 逐处量过并换完（AccountDialog / BackupTab ×4 /
+       AttachmentPreviewDialog / ImportPreviewDialog / SearchStatusLine / 附件抽屉 ×2），
+       剩下 2 处 `warning.main` 都不是文字：BackupTab 的勾选框描边、MaintenanceBanner 的
+       淡底，按图形线 3:1 本来就达标，别顺手换掉。新增警示文字仍要**先量底色再选**。 */
+    --warn-on-wash: #9a5500;
+
+    /* 笔记编辑器里「Markdown 结构记号」的颜色 —— 就是 `#`（标题记号）、`-`（列表记号）、
+       `>`（引用记号）这些**语法字符本身**，不是正文。
+       ⚠️ ① 只给结构记号用，别的什么都别拿它染色：正文 / 行内代码 / 链接各有自己的 token。
+       ⚠️ ② 亮色这个 #404740 是从 CodeMirror 的 defaultHighlightStyle 里**原样搬出来**的
+       （@codemirror/language 里那一条 `tag: tags.meta, color: "#404740"`；Markdown 的
+       HeaderMark / ListMark 标的是 processingInstruction —— 它是 meta 的子标签，吃这条色）。
+       ⚠️ 注释里不要写成对的花括号：`tests/designTokens.test.ts` 那个助手用「遇到的第一个
+       右花括号」切块，在这里写一对花括号会把整块截断，让一堆 token 假性缺失（2026-10-31 踩过）。
+       搬出来只为一件事：**让暗色能单独挑值**。所以亮色这档视觉零变化。
+       编辑器侧怎么接的见 src/components/NoteEditor.tsx 的 markHighlight（那里的注册顺序是坑）。
+       ⚠️ ③ 暗色 #9aa79a 的实测对比度写在 .dark 那块里。 */
+    --notes-mark: #404740;
+
+    /* ===== 笔记正文的「块语言」（2026-10-25 笔记美化）=====
+       渲染器（src/utils/markdownToReact.tsx）里的 inline style 全部走这几个变量，
+       亮/暗各一套 —— 以前统一用 rgba(128,128,128,.14) 那种「中灰」，
+       在暖白底上发脏、在暗底上更脏（既不亮也不暗，块边界糊在正文里）。
+       ⚠️ 每个取值在渲染器里都保留了旧值兜底：导出 HTML / 分享页等
+       没有这份 CSS 的上下文里，外观退回改造前，不会变成透明块。 */
+    --md-block-bg: rgba(15, 23, 42, 0.045);
+    --md-block-border: rgba(15, 23, 42, 0.09);
+    --md-inline-code-bg: rgba(15, 23, 42, 0.06);
+    --md-table-head-bg: rgba(15, 23, 42, 0.05);
+    --md-rule: rgba(15, 23, 42, 0.16);
+    --md-quote-border: rgba(15, 23, 42, 0.28);
+    /* 段/块之间的竖向节奏（--space-3）；紧凑密度下收到 8px，见文末密度段 */
+    --md-para-gap: 12px;
+
+    /* ===== 内容块（callout）语义色（UX-3，2026-11-01）=====
+       值 = 渲染层 markdownToReact.tsx 里原本写死的 callout 配色，**纯提取不改观感**。
+       NOTE/TIP/IMPORTANT/WARNING 是「状态语义」而非可换肤的装饰，亮暗通用同一组值；
+       QUOTE / FOLD 共用中性灰（--callout-neutral-* / --callout-fold-*）。
+       渲染层引用时都带旧值兜底（var(--x, 原值)），导出 HTML / 分享页等没有这份
+       CSS 的上下文里外观退回改造前，不会变透明块。 */
+    --callout-note-border: #3b82f6;
+    --callout-note-bg: rgba(59, 130, 246, 0.10);
+    --callout-tip-border: #10b981;
+    --callout-tip-bg: rgba(16, 185, 129, 0.10);
+    --callout-important-border: #8b5cf6;
+    --callout-important-bg: rgba(139, 92, 246, 0.10);
+    --callout-warning-border: #f59e0b;
+    --callout-warning-bg: rgba(245, 158, 11, 0.12);
+    --callout-neutral-border: rgba(128, 128, 128, 0.6);
+    --callout-neutral-bg: rgba(128, 128, 128, 0.08);
+    --callout-fold-border: rgba(128, 128, 128, 0.6);
+    --callout-fold-bg: transparent;
+    /* 高亮黄：`==文本==` 与 `<mark>` 两处，alpha 分档是刻意保留的语义层级 */
+    --md-highlight-bg: rgba(250, 204, 21, 0.38);
+    --md-mark-bg: rgba(250, 204, 21, 0.35);
+
+    /* ===== 行内复制胶囊的配色（clip 语法，2026-11-06）=====
+       渲染层 markdownToReact.tsx 的 CopyChip 全部走这几个变量，亮/暗各一套，
+       引用时都带亮色兜底（导出 HTML / 分享页没有这份 CSS 也不会变透明块）。
+       对比度用 WCAG 相对亮度算，与 script/auditEnv.mjs 的 CONTRAST_CORE 是同一份数学
+       （lin: c<=0.03928 ? c/12.92 : ((c+0.055)/1.055)^2.4；L=0.2126R+0.7152G+0.0722B；
+        比值=(max+0.05)/(min+0.05)）。胶囊字号 0.85em（默认 16px 正文 → 13.6px），
+       按**小字号**判 4.5:1，不给自己大字号豁免：
+         · 静止   #4f46e5 on #eef2ff = 5.62:1  （截图原值，本来就过）
+         · 已复制 #047857 on #ecfdf5 = 5.21:1  （截图给的 #059669 只有 3.58:1，压深一档）
+         · 虚线边框 #6366f1：贴胶囊底 3.99:1、贴纸面 #fffdf8 4.39:1（UI 边界线要 >=3）
+       ⚠️ 边框不能再用截图里的 #a5b4fc：它贴纸面只有 1.96:1，而胶囊底与纸面几乎同色，
+          边界全靠这条虚线 —— 淡到看不见就等于胶囊消失了。
+       ⚠️ 注释里不要写成对的花括号（designTokens / hardcodedColorGuard 那些切块助手会被截断）。 */
+    --md-clip-bg: #eef2ff;
+    --md-clip-fg: #4f46e5;
+    --md-clip-border: #6366f1;
+    --md-clip-done-bg: #ecfdf5;
+    --md-clip-done-fg: #047857;
+    --md-clip-done-border: #059669;
+
+    /* ===== 标签自动配色（用户没给标签手设颜色时按名称取一档）=====
+       ⚠️ 亮态取的是 900 档，不是「压白底够用」的 700 档 —— 2026-10-25 实测：
+       标签会落在**灰底行**上（选中 / 勾选 / hover 后的行底约 rgb(200,199,196)），
+       而不是纯暖白。700 档在那层灰底上只有 3.7–4.5:1，琥珀那条被 audit:contrast 抓了个正着
+       （4.2 / 需 4.5）。900 档压最差底色也有 5.3:1 以上，白底上更高。
+       暗态取 300 档压深底 8:1 以上。
+       ⚠️ 手设颜色永远优先（tagColorByName），这里只补「没设过」的那部分。 */
+    --tag-1-fg: #1e3a8a;
+    --tag-2-fg: #134e4a;
+    --tag-3-fg: #78350f;
+    --tag-4-fg: #881337;
+    --tag-5-fg: #4c1d95;
+    --tag-6-fg: #14532d;
+
+    /* 圆角风格 / 字号档位：由「外观」设置写入，默认圆润 + 标准 */
+    --card-radius: 22px;
+    --radius-lg: var(--card-radius);
+    /* ===== 记事本的圆角阶梯：**派生自 --card-radius**（2026-10-25 视觉对齐）=====
+       以前记事本把圆角写死成 12 / 10 / 8px —— 用户在「外观 → 圆角风格」里切到
+       「直角」（6px）后，导航卡变 6px、记事本还是 12px，同一站点像两个产品。
+       这里按比例派生三档，soft(22) 下分别 ≈12.1 / 7.9 / 9.9（与改造前视觉一致），
+       standard(14) → 7.7 / 5 / 6.3，sharp(6) → 3.3 / 2.2 / 2.7。
+       ⚠️ 具体用途：row = 笔记列表行；chip = 左栏行 / 工具按钮；block = 代码块/引用/内容块。 */
+    --notes-radius-row: calc(var(--card-radius) * 0.55);
+    --notes-radius-chip: calc(var(--card-radius) * 0.36);
+    --notes-radius-block: calc(var(--card-radius) * 0.45);
+    /* ===== 记事本的字号阶梯（P1-2，2026-10-26）：**三档**，别再散着写 =====
+       导航/标题类 12px·600 —— 分组标题、面板标题；
+       元数据类 11px —— 状态栏、分组计数、空状态说明；
+       正文 14px（走 --notes-font-scale 自动缩放，见 .nav-root[data-font-scale]）。
+       为什么补 12 这一档：原来只有 18 / 14 / 11，分组标题和状态栏挤在同一个 11px 上 ——
+       一个是指路的、一个是注脚，却一样大一样淡，于是整页看着「没有层级」。
+       ⚠️ 这两档**故意不吃 --notes-font-scale**：11px 再乘 0.94 就是 10.3px，直接没法读；
+       随档位缩放的只有正文（14px），元数据/导航这两档固定。 */
+    --notes-meta-font: 11px;
+    --notes-label-font: 12px;
+    /* 记事本三栏的**共同头部高度**（2026-10-26 起统一，2026-10-27 再调到 78）。
+       为什么需要：三栏头部原来各长各的（编辑区常量 PANE_HEADER_H=44、左栏标题行 + 搜索框
+       自然堆叠、中栏 pt8 + 标题 + pb4 + 描边 ≈45），实测三栏第一行内容的 y 是 66 / 60 / 53
+       —— 并排看是一条被啃断的线。统一到一个变量之后，改任何一栏都不会再错位。
+       为什么是 78（2026-10-27 用户画线定的）：左栏头部必须容纳两行实体控件 ——
+       上行是标题行（返回站 + 收起列表，30），下行是搜索框。60 的时候搜索框下边停在 60，
+       而编辑区工具栏下边停在 96，两条线差 36px，并排看是断的。用户要「各让一半」：
+       搜索框下边下移到 78、工具栏下边上移到 78 —— 所以这个值从 60 变成 78，
+       左栏多出的 18px 全给了搜索框（标题行仍是 30，不动），
+       编辑区 / 侧栏则从标题行里扣掉同样的 18（60 → 42）。
+       ⚠️ 别把 78 当成「还能再压」的余量：再小回去，编辑区标题行就压到 42 以下，
+       18px 的标题字号会贴边。三栏共用一条线仍是这里的第一目标。 */
+    --notes-header-h: 78px;
+    /* 格式工具栏的最小高度（MarkdownToolbar 的 minHeight）。
+       ⚠️ 2026-10-27：编辑区 / 侧栏的**头部带**现在把工具栏算在内 ——
+       头部总高 78 = 标题行 42 + 工具栏 36。所以这两栏的标题行高度写成
+       calc(var(--notes-header-h) - var(--notes-toolbar-h))，两个值必须一起改，
+       否则工具栏底边又会脱离那条共同线。左栏 / 中栏没有工具栏，直接吃 78。
+       为什么是 78（用户画线指定）：左栏搜索框原本下边停在 60，编辑区工具栏下边停在 96，
+       差 36px 看着是断的；用户要「各让一半」→ 两边都挪到 78。
+       ⚠️ 改这个值会同时影响四处：左栏头部、中栏头部、编辑区标题行、侧栏标题行。 */
+    --notes-toolbar-h: 36px;
+    /* 顶栏控件（搜索框 / 图标按钮 / 返回键）的圆角：全站一套。
+       以前它是 constants.ts 里写死的 "14px" —— 用户把圆角切成直角(6px)后，
+       卡片是 6px、顶栏还是 14px，同一屏两种风格。22 → 14.1（与改造前一致），
+       14 → 9，6 → 3.8。 */
+    --header-radius: calc(var(--card-radius) * 0.64);
+    --font-scale: 1;
+    /* 分组强调色，默认为主色。
+       只用在细线 / 小标记上（宽度由 --group-accent-width 控制），
+       不做整块高饱和背景——那样会压过内容、也破坏明暗两套主题的对比度。 */
+    --group-accent: var(--accent);
+    --group-accent-width: 3px;
+    /* 强调色淡底：选中态 / 当前项的背景染色。
+       以前在 7 个组件里各写一份 rgba(176,67,58,0.08~0.10)（把默认强调色的 RGB 抄死），
+       用户换主色后这块底色不会跟着变 —— 用 color-mix 让它恒等于「当前主色的 10%」。
+       ⚠️ 兼容契约：`color-mix()` 要 Firefox 113 / Chrome 111 / Safari 16.2。
+       基线自 2026-12-17 起统一为 firefox >= 113（见 package.json browserslist 与
+       docs/architecture.md §5.1/§5.2），全文件所有 color-mix() 都在基线内，无需兜底。
+       历史上基线曾写 firefox >= 111：当时受影响的只有 Firefox 111–112 两个过期补丁
+       版本、后果只是少一层淡底，且自定义属性里的未知函数要到 var() 展开才失效
+       （「同一 token 写两遍」的旧 fallback 不管用），所以有意不做 @supports 兜底。
+       基线提到 113 后这条历史取舍已消解；`--accent-wash` 仍是全站首选淡底 token。 */
+    --accent-wash: color-mix(in srgb, var(--accent) 10%, transparent);
+    /* 错误边界兜底页（src/components/ErrorBoundary.tsx）用的**不透明**底色。
+       现有 --surface-* 都是半透明、不能当满屏不透明底——错误页位于 ThemeProvider 之外、
+       body 透明，半透明 token 盖在浏览器白底上仍发灰、暗色下也读不出深色。
+       这两枚是满屏不透明的实底色：亮色对齐 MUI 亮态 background.default 的近似浅灰，
+       暗色对齐 MUI 暗态深底（值见 .dark）。错误页即便在「样式表/主题类未挂载」时
+       也靠 var(--x, #兜底) 降级可读。 */
+    --error-page-bg: #f4f5f7;
+    --error-page-surface: #ffffff;
+}
+
+.dark {
+    --surface-panel: rgba(23, 27, 38, 0.34);
+    --surface-card: rgba(23, 27, 38, 0.58);
+    --surface-card-hover: rgba(30, 35, 48, 0.72);
+    --surface-raised: rgba(30, 35, 48, 0.92);
+    --surface-modal: rgba(23, 27, 38, 0.94);
+    /* 错误边界兜底页的不透明底（亮态定义见 :root）：暗色对齐 MUI 暗态深底，
+       让崩溃页在深色模式下不再透出浏览器白底。 */
+    --error-page-bg: #0f1118;
+    --error-page-surface: #171b26;
+    --surface-inset: rgba(255, 255, 255, 0.08);
+    --logo-plate: rgba(255, 255, 255, 0.09);
+    --logo-plate-border: rgba(255, 255, 255, 0.14);
+
+    --border-hairline: rgba(255, 255, 255, 0.1);
+    --border-subtle: rgba(255, 255, 255, 0.1);
+    --border-default: rgba(255, 255, 255, 0.12);
+    --card-border: var(--border-hairline);
+
+    /* A7 暗色玻璃边界（2026-10-22）：玻璃面板压在**未知**的背景上（可能是深色墙纸、
+       也可能是亮色网页），面板本身又只有 34% 不透明 —— 「面板到哪儿为止」全靠那一根
+       边框说清楚，而暗色下 0.10 的白几乎等于没有：边界糊在背景里，圆角处还会透出一圈
+       更暗的采样边（backdrop-filter 采样补不齐）。
+       ⚠️ 只改语义 token --border-glass 的取值，**不直接覆盖 --glass-panel-border** ——
+       那条别名有两个来源（:root 与 .dark）就会打架，tests/designTokens.test.ts 钉着。 */
+    --border-glass: rgba(255, 255, 255, 0.16);
+
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.42);
+    --shadow-3: 0 14px 32px rgba(0, 0, 0, 0.6);
+    /* 暗底上再打 rgba(15,23,42,·)（近乎黑的深蓝）等于没打阴影，整档换成纯黑 */
+    --shadow-float: 0 6px 24px rgba(0, 0, 0, 0.5);
+    --shadow-chip: 0 1px 4px rgba(0, 0, 0, 0.45);
+    --shadow-pop: 0 2px 10px rgba(0, 0, 0, 0.45);
+
+    --text-primary: rgba(255, 255, 255, 0.92);
+    --text-secondary: rgba(255, 255, 255, 0.7);
+    --text-muted: rgba(255, 255, 255, 0.5);
+
+    /* 暗底上的绿 / 红要提亮，否则 diff 的增删行在深底上发闷 */
+    --success: #66bb6a;
+    --danger: #ef5350;
+
+    /* 编辑器高亮在暗底上要压暗，不然选区会盖过正文 */
+    --editor-selection: rgba(120, 160, 240, 0.32);
+    --editor-match: rgba(120, 170, 255, 0.22);
+    --editor-match-active: rgba(120, 170, 255, 0.5);
+
+    /* 暗色下三栏仍然分层，但方向反过来：越靠里的越亮 */
+    --bg-sunken: rgba(0, 0, 0, 0.22);
+    --bg-base: rgba(255, 255, 255, 0.03);
+    --bg-editor: rgba(255, 255, 255, 0.055);
+
+    --glass-highlight: rgba(255, 255, 255, 0.16);
+
+    --accent: #90caf9;
+    /* 浅蓝底上必须换深字（见 :root 里 --on-accent 的说明） */
+    --on-accent: #0d1b2a;
+    /* 记事本默认强调色（暗色档）：同一色相提亮到在深底上达标，见 :root 的说明 */
+    /* 记事本默认强调色（暗色档）：同一色相提亮到在深底上达标，见 :root 的说明。
+       ⚠️ 2026-10-31 修正：旧值 #c96e60 压「列表选中项 12% 淡底」实测 **4.25:1**，
+       小字线 4.5 不达标（之前暗色扫描主题漂移、量的其实是亮色，一直假绿）。
+       提到 #d18276 后同底实测 **~5.05:1**（选中背景本身就是这枚色的 12% 淡层，
+       提亮时背景也同步变浅，比值仍稳升）。亮色档 #a03c32 不在此列——它压亮纸面是达标的。 */
+    --notes-accent: #d18276;
+
+    /* 操作色（暗态）：与导航页暗态的 --accent 同值，见 :root 里的说明 */
+    --accent-op: #90caf9;
+
+    /* 淡底上的文字（暗态）：**直接跟随 --accent-op**，不需要另挑深色。
+       暗底方向是反的 —— 淡底是「浅蓝 10% 压深纸面」，文字越亮越清楚，
+       而 #90caf9 压上去实测 **8.04:1**（亮色那边换成深蓝才够，原因见 :root 里的说明）。
+       写 var(--accent-op) 而不是重复一遍色值：以后调暗态操作色，这里跟着走。 */
+    --accent-on-wash: var(--accent-op);
+
+    /* 淡底上的警示文字（暗态）：沿用主题里 `warning.main` 的值 #ffa726 —— 它压深纸面
+       （实测 rgb(24,24,24) 的抽屉纸面）是 **9.18:1**，本来就达标，暗色视觉零变化。
+       亮色那档必须单独压深，原因见 :root 里的说明。
+       ⚠️ 写死色值是因为 MUI 的调色板不在 CSS 变量里，没有可跟随的那一枚。
+       要动暗色这档就改这里，别去改主题里的 warning.main（那会顺带改掉十几处别的用法）。 */
+    --warn-on-wash: #ffa726;
+
+    /* Markdown 结构记号（暗态）：亮色那档 #404740 是给白纸挑的，压深纸面只有
+       **1.7:1**（对比度审计实测 1.55:1），14px 的 `#` / `-` 等于看不见 —— 暗态必须单独挑一枚。
+       取 #9aa79a（灰绿，色相跟着纸面的暖灰走，不是刺眼的白）。
+       实测（WCAG 相对亮度 + 对比度，纸面按 DOM 逐层混 alpha 算）：
+         · 纸面 = #121212 上叠 --bg-editor 的 5.5% 白 ≈ rgb(31,31,31) → **6.57:1**
+           （同底旧值 #404740 = 1.72:1）
+         · 再叠激活行那层 --neutral-wash 5% 中灰 ≈ rgb(36,36,36) → **6.19:1**
+           （审计报的那处 1.55:1 就是这一档，它比这两层再亮一点点）
+         · 最坏情况（--bg-base 3% 白也参与）≈ rgb(42,42,42) → **5.70:1**
+       小字线 4.5，要求 ≥4.6 留余量，三档都过。
+       ⚠️ 别为了「更保险」往纯白 / #f5f5f5 上调：结构记号是**辅助信息**，
+       比正文还亮就成了视觉噪音，用户会以为标题符号是重点。 */
+    --notes-mark: #9aa79a;
+
+    /* 笔记正文块（暗色）：改成「提亮叠层」——半透明白压在深底上，
+       比中灰更亮一层、也更能表达「浮在正文之上」，块边界不再糊掉 */
+    --md-block-bg: rgba(255, 255, 255, 0.06);
+    --md-block-border: rgba(255, 255, 255, 0.1);
+    --md-inline-code-bg: rgba(255, 255, 255, 0.08);
+    --md-table-head-bg: rgba(255, 255, 255, 0.07);
+    --md-rule: rgba(255, 255, 255, 0.18);
+    --md-quote-border: rgba(255, 255, 255, 0.3);
+
+    /* ===== 内容块（callout）语义色（UX-3，2026-11-01）：亮暗通用同一组值 =====
+       见 :root 段注释；callout 配色是状态语义，不随主题换值。 */
+    --callout-note-border: #3b82f6;
+    --callout-note-bg: rgba(59, 130, 246, 0.10);
+    --callout-tip-border: #10b981;
+    --callout-tip-bg: rgba(16, 185, 129, 0.10);
+    --callout-important-border: #8b5cf6;
+    --callout-important-bg: rgba(139, 92, 246, 0.10);
+    --callout-warning-border: #f59e0b;
+    --callout-warning-bg: rgba(245, 158, 11, 0.12);
+    --callout-neutral-border: rgba(128, 128, 128, 0.6);
+    --callout-neutral-bg: rgba(128, 128, 128, 0.08);
+    --callout-fold-border: rgba(128, 128, 128, 0.6);
+    --callout-fold-bg: transparent;
+    --md-highlight-bg: rgba(250, 204, 21, 0.38);
+    --md-mark-bg: rgba(250, 204, 21, 0.35);
+
+    /* 行内复制胶囊（暗色）：深底上用 indigo-900 作底、indigo-200 作字。
+       对比度（同一份数学，见 :root 段注释）：
+         · 静止   #c7d2fe on #312e81 = 7.66:1
+         · 已复制 #a7f3d0 on #064e3b = 7.58:1
+         · 虚线边框 #818cf8 贴胶囊底 3.83:1；已复制态 #34d399 贴绿底 5.06:1
+       ⚠️ 胶囊底 #312e81 与深色纸面（约 rgb(31,31,31)）只差 1.44:1 ——
+          边界完全靠这条虚线，别再把它调淡。 */
+    --md-clip-bg: #312e81;
+    --md-clip-fg: #c7d2fe;
+    --md-clip-border: #818cf8;
+    --md-clip-done-bg: #064e3b;
+    --md-clip-done-fg: #a7f3d0;
+    --md-clip-done-border: #34d399;
+
+    /* 标签自动配色（暗色档）：300 档，压深底 8:1 以上 */
+    --tag-1-fg: #93c5fd;
+    --tag-2-fg: #5eead4;
+    --tag-3-fg: #fcd34d;
+    --tag-4-fg: #fda4af;
+    --tag-5-fg: #c4b5fd;
+    --tag-6-fg: #86efac;
+}
+
+/* 关闭毛玻璃（设置 → 全站设置 → 特效开关）：
+   这里不只是把模糊半径调成 0 —— 只要 backdrop-filter 还在（哪怕是 blur(0)），
+   浏览器依然要为该元素单独合成一层、每帧重新采样背后的画面，
+   滚动时这一步最贵，也最容易在圆角边缘漏出一圈暗边。
+   所以关的时候直接把 backdrop-filter 摘掉，同时把底色换成接近不透明的版本，
+   观感上还是「卡片浮在背景上」，只是不再实时取样。 */
+html.nav-no-glass {
+    --surface-card: rgba(255, 255, 255, 0.88);
+    --surface-card-hover: rgba(255, 255, 255, 0.95);
+    --surface-raised: rgba(255, 255, 255, 0.98);
+    --border-default: rgba(255, 255, 255, 0.9);
+    --surface-panel: rgba(255, 255, 255, 0.78);
+    --border-subtle: rgba(255, 255, 255, 0.9);
+}
+html.nav-no-glass.dark {
+    --surface-card: rgba(23, 27, 38, 0.9);
+    --surface-card-hover: rgba(30, 35, 48, 0.95);
+    --surface-raised: rgba(30, 35, 48, 0.96);
+    --border-default: rgba(255, 255, 255, 0.14);
+    --surface-panel: rgba(23, 27, 38, 0.84);
+    --border-subtle: rgba(255, 255, 255, 0.12);
+}
+/* 伪元素上也能写 backdrop-filter，一并关掉 */
+html.nav-no-glass *,
+html.nav-no-glass *::before,
+html.nav-no-glass *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}

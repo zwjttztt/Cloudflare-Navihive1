@@ -33,6 +33,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { readIndexCss } from "./helpers/source";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -52,8 +53,7 @@ function projectDir(): string {
 const SOURCE_PATH = resolve(projectDir(), "src/components/SiteListHeader.tsx");
 const RAW = readFileSync(SOURCE_PATH, "utf8");
 
-const CSS_PATH = resolve(projectDir(), "src/index.css");
-const CSS_RAW = readFileSync(CSS_PATH, "utf8");
+const CSS_RAW = readIndexCss(projectDir());
 
 /**
  * 把注释抹成等长空白（保留换行与索引/行号）。

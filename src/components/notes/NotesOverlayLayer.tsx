@@ -460,14 +460,16 @@ export default function NotesOverlayLayer(props: Pick<NotesPageCtx, "active" | "
                         <MenuItem
                             key={t.id}
                             data-tag-pick={t.id}
-                            onClick={async () => {
-                                const pick = tagPick;
-                                if (!pick || t.id === undefined) return;
-                                const current = notes.find(n => n.id === pick.noteId);
-                                const next = new Set(current ? tagOf(current, noteTags) : []);
-                                if (on) next.delete(t.id);
-                                else next.add(t.id);
-                                await folderTags?.onAssignTags?.(pick.noteId, [...next]);
+                            onClick={() => {
+                                void (async () => {
+                                    const pick = tagPick;
+                                    if (!pick || t.id === undefined) return;
+                                    const current = notes.find(n => n.id === pick.noteId);
+                                    const next = new Set(current ? tagOf(current, noteTags) : []);
+                                    if (on) next.delete(t.id);
+                                    else next.add(t.id);
+                                    await folderTags?.onAssignTags?.(pick.noteId, [...next]);
+                                })();
                             }}
                         >
                             {on ? "✓ " : ""}
@@ -783,14 +785,16 @@ export default function NotesOverlayLayer(props: Pick<NotesPageCtx, "active" | "
                         <Divider />
                         <MenuItem
                             data-active-op='delete'
-                            onClick={async () => {
-                                setActiveMenuAnchor(null);
-                                await onDelete(active);
-                                // ⚠️ 这是用户**主动**清空选择：标记一下，别让自动选中
-                                // 立刻把另一条顶上来（他要的是空状态，自己挑下一条）。
-                                userClearedRef.current = true;
-                                setActiveId(null);
-                                setMobileDetail(false);
+                            onClick={() => {
+                                void (async () => {
+                                    setActiveMenuAnchor(null);
+                                    await onDelete(active);
+                                    // ⚠️ 这是用户**主动**清空选择：标记一下，别让自动选中
+                                    // 立刻把另一条顶上来（他要的是空状态，自己挑下一条）。
+                                    userClearedRef.current = true;
+                                    setActiveId(null);
+                                    setMobileDetail(false);
+                                })();
                             }}
                             sx={{ color: "error.main" }}
                         >

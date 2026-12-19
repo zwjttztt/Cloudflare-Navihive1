@@ -1,0 +1,70 @@
+/* src/styles/print.css — 打印样式：只留分组与站点清单
+   由 src/index.css 按域拆分（原 L1856–L1923）；加载顺序由 src/index.css 的 @import 决定。 */
+
+/* ============================================================
+   打印：只留分组与站点清单
+   屏幕上那些靠 hover / 合成层实现的东西（毛玻璃、阴影、悬浮按钮、
+   背景光晕）印到纸上一律变成灰块或者干脆消失，这里统一处理掉。
+   ============================================================ */
+@media print {
+    /* 顶栏（搜索、视图切换）、锚点栏、底部导航、悬浮控件、弹窗：不进纸面 */
+    header,
+    .nav-aurora,
+    .nav-skip-link,
+    .nav-scroll-progress,
+    .nav-back-to-top,
+    .nav-group-rail,
+    .nav-mobile-tabbar,
+    .nav-card-actions,
+    .nav-settings-btn,
+    .nav-star-btn,
+    .nav-select-mark,
+    .nav-star-badge,
+    .MuiModal-root,
+    .MuiSnackbar-root,
+    .MuiMenu-root,
+    .MuiPopper-root,
+    .MuiTooltip-popper {
+        display: none !important;
+    }
+
+    html,
+    body,
+    .nav-root {
+        background: #fff !important;
+        color: #000 !important;
+    }
+
+    /* 半透明底 + 模糊 + 投影在纸上没有意义，去掉还省一次重绘 */
+    *,
+    *::before,
+    *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+        text-shadow: none !important;
+    }
+
+    /* 面板与卡片：拆掉毛玻璃底色和描边，免得整片印成灰色 */
+    .nav-group-panel,
+    .nav-card-in {
+        background: transparent !important;
+        border-color: transparent !important;
+    }
+
+    /* 卡片别被切到两页去 */
+    .nav-card-in {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    /* 纸上点不动链接，把地址跟在卡片后面，方便照着敲 */
+    .MuiCardActionArea-root::after {
+        content: " " attr(href);
+        display: block;
+        font-size: 10px;
+        line-height: 1.3;
+        color: #555;
+        word-break: break-all;
+    }
+}

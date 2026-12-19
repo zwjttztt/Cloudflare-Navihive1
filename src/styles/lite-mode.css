@@ -1,0 +1,67 @@
+/* src/styles/lite-mode.css — 清爽模式与 QQ 浏览器安全档
+   由 src/index.css 按域拆分（原 L649–L713）；加载顺序由 src/index.css 的 @import 决定。 */
+
+/* ============================================================
+   清爽模式（设置 → 全站设置 → 外观 → 清爽模式）：给低端设备一个「全关」档
+   - 关毛玻璃只是换合成方式，柔光背景那层 blur(48px)、几百张卡片的入场
+     动画、悬停抬升的阴影补间一样在烧 GPU，所以这里一次性全摘。
+   - 只关装饰，不关功能性过渡（对话框出现、焦点环、菜单展开照旧，
+     只是不再位移/缩放），也不会动布局。
+   ============================================================ */
+html.nav-lite {
+    --shadow-1: none;
+    --shadow-2: none;
+    --shadow-3: none;
+    --blur-sm: 0px;
+    --blur-md: 0px;
+    --surface-panel: rgba(255, 255, 255, 0.86);
+    --surface-card: rgba(255, 255, 255, 0.92);
+    --surface-card-hover: rgba(255, 255, 255, 0.98);
+    --surface-raised: #fff;
+    --border-subtle: rgba(15, 23, 42, 0.1);
+    --border-default: rgba(15, 23, 42, 0.12);
+    --card-border: var(--border-hairline);
+}
+html.nav-lite.dark {
+    --surface-panel: rgba(23, 27, 38, 0.82);
+    --surface-card: rgba(23, 27, 38, 0.9);
+    --surface-card-hover: rgba(30, 35, 48, 0.96);
+    --surface-raised: #1b1f2c;
+    --border-subtle: rgba(255, 255, 255, 0.12);
+    --border-default: rgba(255, 255, 255, 0.14);
+    --card-border: var(--border-hairline);
+}
+html.nav-lite *,
+html.nav-lite *::before,
+html.nav-lite *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    /* 装饰性位移/缩放一律取消：悬停抬升、分组面板 hover 放大 */
+    transition-property: opacity, background-color, border-color, color !important;
+    animation: none !important;
+}
+/* 柔光背景是整屏 blur(48px)，清爽模式下直接不画 */
+html.nav-lite .nav-aurora {
+    display: none;
+}
+
+/* QQ 浏览器安全档（自动，仅对 QQ 浏览器生效，Chrome 等不受影响）：
+   其合成器扛不住极光层的 blur + 无限动画叠加大量 backdrop-filter 每帧重采样，
+   会闪/出白块。摘掉极光 + 关掉毛玻璃模糊后，surface 仍是可读的半透明静态面板。 */
+html.nav-qqbrowser .nav-aurora {
+    display: none;
+}
+html.nav-qqbrowser *,
+html.nav-qqbrowser *::before,
+html.nav-qqbrowser *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+html.nav-lite .nav-card-in,
+html.nav-lite .nav-group-panel {
+    animation: none !important;
+}
+html.nav-lite .nav-card-in:hover,
+html.nav-lite .nav-group-panel:hover {
+    transform: none !important;
+}

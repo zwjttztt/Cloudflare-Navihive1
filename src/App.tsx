@@ -1541,8 +1541,8 @@ function App() {
         starFilter,
         railCollapsed,
         recordVisit,
-        runUndo,
-        runRedo,
+        runUndo: () => { void runUndo(); },
+        runRedo: () => { void runRedo(); },
         setViewMode,
         setDensity,
         toggleTheme,
@@ -1695,8 +1695,8 @@ function App() {
         setActiveResult,
         openResult,
         currentGroupSites,
-        runUndo,
-        runRedo,
+        runUndo: () => { void runUndo(); },
+        runRedo: () => { void runRedo(); },
         setOpenShortcuts,
         setCommandOpen,
         focusCardByDirection,
@@ -1784,7 +1784,7 @@ function App() {
                 <LoginScreen
                     theme={theme}
                     brandName={brandTitle(configs["site.title"])}
-                    onLogin={handleLogin}
+                    onLogin={(username, password, remember) => { void handleLogin(username, password, remember); }}
                     loading={loginLoading}
                     error={loginError}
                     onRecover={handleRecover}
@@ -1830,8 +1830,10 @@ function App() {
         clearVisits,
         fetchData,
         notify,
-        runLinkCheck,
-        handleSaveConfig,
+        runLinkCheck: () => { void runLinkCheck(); },
+        handleSaveConfig: async () => {
+            await handleSaveConfig();
+        },
         tempConfigs,
         setTempConfigs,
         handleConfigInputChange,
@@ -1918,7 +1920,7 @@ function App() {
         setNavCenterOpen,
         setDeleteAccountOpen,
         canInstall,
-        handleInstallApp,
+        handleInstallApp: () => { void handleInstallApp(); },
         handleLogout,
         handleAccountActivate,
     };
@@ -2105,8 +2107,8 @@ function App() {
                                 <HeaderActionsSlot
                                     sortMode={sortMode}
                                     onOpenVault={() => setVaultOpen(true)}
-                                    onSaveGroupOrder={handleSaveGroupOrder}
-                                    onSaveSiteSort={handleSaveSiteSort}
+                                    onSaveGroupOrder={() => { void handleSaveGroupOrder(); }}
+                                    onSaveSiteSort={() => { void handleSaveSiteSort(); }}
                                     onCancelSort={cancelSort}
                                     onQuickAdd={handleQuickAdd}
                                     addTargetName={quickAddTargetName}
@@ -2209,11 +2211,11 @@ function App() {
                                 draggingSite={draggingSite}
                                 darkMode={darkMode}
                                 onSiteUpdate={handleSiteUpdate}
-                                onSiteDelete={handleSiteDelete}
-                                onSaveSiteOrder={handleSaveSiteOrder}
+                                onSiteDelete={siteId => { void handleSiteDelete(siteId); }}
+                                onSaveSiteOrder={(groupId, sites) => { void handleSaveSiteOrder(groupId, sites); }}
                                 onStartSiteSort={startSiteSort}
                                 onAddSite={handleOpenAddSite}
-                                onGroupUpdate={handleGroupUpdate}
+                                onGroupUpdate={group => { void handleGroupUpdate(group); }}
                                 onShareGroup={handleShareGroup}
                                 onGroupDelete={handleGroupDelete}
                                 displayedGroups={displayedGroups}
@@ -2221,7 +2223,7 @@ function App() {
                                 reduceEntryAnimation={reduceEntryAnimation}
                                 currentSortingGroupId={currentSortingGroupId}
                                 configs={configs}
-                                onGroupAccentChange={handleGroupAccentChange}
+                                onGroupAccentChange={(groupId, color) => { void handleGroupAccentChange(groupId, color); }}
                                 selectMode={multiSelect}
                                 selectedIds={selectedIds}
                                 onToggleSelect={toggleSelect}
@@ -2270,7 +2272,7 @@ function App() {
                             group={null}
                             mode='create'
                             onClose={handleCloseAddGroup}
-                            onSave={group => handleCreateGroup(group.name)}
+                            onSave={group => { void handleCreateGroup(group.name); }}
                         />
                     </ChunkBoundary>
 
@@ -2289,7 +2291,7 @@ function App() {
                             aiBusy={aiBusyNew}
                             aiMessage={aiMessageNew}
                             aiMessageError={aiMessageErrorNew}
-                            onAiComplete={handleAiCompleteNew}
+                            onAiComplete={() => { void handleAiCompleteNew(); }}
                         />
                     </ChunkBoundary>
                     {/* 「设置」统一中心（2026-10-29）：桌面顶栏按钮与移动端底栏
@@ -2532,7 +2534,7 @@ function App() {
                         allTags: allTags,
                         onStar: bulkStar,
                         onTag: bulkTag,
-                        onMove: bulkMove,
+                        onMove: groupId => { void bulkMove(groupId); },
                         onNormalizeUrls: () => void runBulkMaintenance("normalize"),
                         onRecheck: () => void runBulkMaintenance("recheck"),
                         onMarkAlive: () => void runBulkMaintenance("markAlive"),
@@ -2555,7 +2557,7 @@ function App() {
                     bulkDelete={{
                         open: bulkDeleteOpen,
                         count: selectedIds.length,
-                        onConfirm: bulkDelete,
+                        onConfirm: () => { void bulkDelete(); },
                         onClose: () => setBulkDeleteOpen(false),
                     }}
                     aiSuggest={{

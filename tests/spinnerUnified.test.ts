@@ -35,6 +35,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { readIndexCss } from "./helpers/source";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -51,7 +52,7 @@ function readProjectFile(rel: string): string {
 }
 
 const HTML = readProjectFile("index.html");
-const CSS = readProjectFile("src/index.css");
+const CSS = readIndexCss(here);
 const SPINNER_SRC = readProjectFile("src/components/Spinner.tsx");
 
 /**

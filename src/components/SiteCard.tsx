@@ -818,7 +818,7 @@ const SiteCard = memo(function SiteCard({
                     <IconButton
                         size='small'
                         aria-label='复制账号'
-                        onClick={e => handleQuickCopy(e, "账号", site.username)}
+                        onClick={e => { void handleQuickCopy(e, "账号", site.username); }}
                         sx={{ ...quickCopyBtnSx }}
                     >
                         <PersonIcon sx={{ fontSize: 16 }} />
@@ -830,7 +830,7 @@ const SiteCard = memo(function SiteCard({
                     <IconButton
                         size='small'
                         aria-label='复制密码'
-                        onClick={e => handleQuickCopy(e, "密码", site.password, site.id)}
+                        onClick={e => { void handleQuickCopy(e, "密码", site.password, site.id); }}
                         sx={{ ...quickCopyBtnSx }}
                     >
                         <KeyIcon sx={{ fontSize: 16 }} />
@@ -1111,9 +1111,9 @@ const SiteCard = memo(function SiteCard({
                         onClose={closeMenu}
                         onOpen={handleMenuOpen}
                         onToggleStar={() => toggleStar(site.id)}
-                        onQuickCopy={handleQuickCopy}
+                        onQuickCopy={(event, label, value) => { void handleQuickCopy(event, label, value); }}
                         onMarkAlive={handleMarkAlive}
-                        onRecheck={handleRecheck}
+                        onRecheck={() => { void handleRecheck(); }}
                         onNotes={handleMenuNotes}
                         onEdit={handleMenuEdit}
                         onDelete={handleMenuDelete}

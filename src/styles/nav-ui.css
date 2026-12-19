@@ -1,0 +1,412 @@
+/* src/styles/nav-ui.css — 导航页主体：动效、卡片、分组、搜索高亮、拖拽
+   由 src/index.css 按域拆分（原 L805–L1214）；加载顺序由 src/index.css 的 @import 决定。 */
+
+/* 页面标题淡入 */
+@keyframes navFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* 设置工作区（导航页「设置」中心）右栏切面板时的淡入。
+   只做 opacity、不做位移：左右两栏是并排的，正文位移会让标题跟着晃；
+   时长走 --dur-base（220ms），与全站「默认档」一致，减少动效偏好由上面的
+   全局 @media (prefers-reduced-motion) 统一压到近乎瞬时。 */
+@keyframes navPanelFade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* 笔记列表整列淡入（2026-10-07 P1-5，inkstone 的 anim-view-content 同款）。
+   inkstone 是把动画挂在**列表容器**上（NoteList.tsx:310），不是每一行 ——
+   逐行动画会让长列表像在逐个蹦，几十行时很吵。 */
+@keyframes noteListFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* 保存指示：正在存的时候那颗点转圈（inkstone 的 ink-spin，0.72s 一圈） */
+@keyframes note-save-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* 空状态插画的「一笔画出来」描边动画（inkstone 的 ink-draw）：
+   配合组件里给的 stroke-dasharray: 220 / stroke-dashoffset: 220 使用。
+   ⚠️ 两条都要写：没有 animation 时线条会永远停在 offset=220，也就是完全看不见 ——
+   那样空状态就只剩标题字，比没有插画还怪。 */
+@keyframes ink-draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+/* 卡片入场：淡入 + 轻微上浮 */
+@keyframes navCardIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* 卡片入场：只在**首次挂载**那一批播，数据刷新时不重播。
+   SiteCard 给组件实例第一次渲染加 .nav-card-first-in，同实例后续重渲染会摘掉它 ——
+   animation 从有到无是「立刻回到最终态」，绝不会重新走进 backwards 的 opacity:0 帧。
+   （那一帧按列递增 animationDelay，未轮到的列是透明空白，间距正好是网格列宽，
+     就是用户截图里笔记界面下半部那三根窄竖条。）
+   首屏首次进入不受影响：effect 只改 ref、不触发重渲染，动画能完整播完。
+   入场动画用 backwards：延迟期间先保持隐藏（避免闪一下），动画结束回到基础样式，
+   这样悬停的抬升 transform 才不会被动画的 fill 状态压住。 */
+.nav-card-in {
+    /* 隔离每张卡片的布局：某张卡片内部变化不会把整页拖进重排。
+       这里刻意不加 paint —— 快捷条会探出卡片边界，加了会被裁掉。 */
+    contain: layout style;
+}
+.nav-card-in.nav-card-first-in {
+    animation: navCardIn 0.42s var(--ease-out) backwards;
+}
+
+/* 长列表渲染优化：滚出视口的分组整块跳过渲染，滚动条高度按 420px 估算占位。
+   只在非排序模式启用，因为拖拽排序要实时量所有卡片的位置，跳过渲染会让落点算错。 */
+.nav-group-panel[data-sort-mode="None"] {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 420px;
+}
+
+/* QQ 安全档不仅要关掉模糊，还要避免中段滚动时反复跳过/恢复整组绘制。
+   保留 React 的一次性懒挂载，禁用 CSS 的 420px 猜测占位；普通浏览器不变。
+   只覆盖浏览模式：排序中的 dnd transform 与测量必须保留。 */
+html.nav-qqbrowser .nav-group-panel[data-sort-mode="None"] {
+    content-visibility: visible;
+    contain-intrinsic-size: none;
+}
+
+/* 记事本打开期间：背景主页面整块停绘。
+   NotesOverlay 是叠在 .nav-root 之上的 fixed 层（不是 Portal），背景一直留在 DOM 里；
+   上面那条 content-visibility:auto 离屏时会让浏览器跳过子树绘制、只留一个
+   420px 的方形占位（用户实测的「一整块方形白块」），滚动条槽那道缝里还会漏出
+   底下主界面。这里三刀一起下：
+     ① .nav-root visibility:hidden —— 保留布局与滚动位置（不能用 display:none，
+        那会丢滚动位置并让分组的 IntersectionObserver 复位），关闭笔记时自动复原；
+     ② 分组面板 content-visibility:visible —— 明确禁止跳过绘制，420px 占位不再出现；
+     ③ 卡片 animation:none + 不透明 —— 背景里绝不再有 backwards 的透明帧。
+   特异性刻意压过上面那条单类规则；不用 :has()，不需要 @supports 保护。
+   ⚠️ 根因边界：上游 setGroups / applyConfigs 的全量替换本身只造成重渲染，
+   白块 / 灰点 / 卡片空白是它下游的条件分支切换与层级错位造成的。这里关掉的是
+   「背景层始终在 DOM 里、层级又压不过笔记层」这个放大环节，不是靠重挂载把谁重置。 */
+html[data-notes-open] .nav-root {
+    visibility: hidden;
+}
+/* visibility 可继承，但子元素显式声明 visible 就能盖过继承来的 hidden。
+   ⚠️ 笔记层（data-notes-root）在 App.tsx 里是挂在 .nav-root **内部**的兄弟，
+   不是 Portal —— 漏了这一条会把记事本自己一起藏掉。加载骨架同理，只在懒块
+   真正挂起时存在，让它继续当「正在打开」的结构信号。 */
+html[data-notes-open] [data-notes-root],
+html[data-notes-open] [role="status"][aria-label="记事本加载中"] {
+    visibility: visible;
+}
+html[data-notes-open] .nav-group-panel[data-sort-mode="None"] {
+    content-visibility: visible;
+}
+html[data-notes-open] .nav-card-in {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+}
+
+/* 悬停抬升放在内层 .nav-card-lift 上：外层 .nav-card-in 作为静止命中区，
+   不再因自身位移而反复移出光标 → 消除卡片边缘 hover 疯狂抖动。
+   卡片本体 + 右上角设置按钮 + 右下角快捷条随内层一起抬升，观感不变。 */
+.nav-card-lift {
+    position: relative;
+    height: 100%;
+    transition: transform var(--dur-base) var(--ease-out);
+    will-change: transform;
+}
+.nav-card-in[data-hover-lift]:hover .nav-card-lift {
+    transform: var(--nav-hover-lift, translateY(-6px));
+}
+
+
+/* 分组标题吸顶（内容从下方滑过时保持可读） */
+.nav-sticky {
+    position: sticky;
+    top: 8px;
+    z-index: 3;
+}
+
+/* 搜索命中高亮：跟随自定义主色 */
+mark.nav-hl {
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    color: inherit;
+    border-radius: 3px;
+    padding: 0 1px;
+}
+
+/* 卡片悬停快捷操作条：默认隐藏，悬停/聚焦时浮出 */
+.nav-card-actions {
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity var(--dur-base) ease, transform var(--dur-base) ease;
+    pointer-events: none;
+}
+
+/* 这里曾经写过 .nav-card-in:focus-within，是个坑：
+   卡片本体是 <a>，鼠标点一下就把焦点留在卡片里了（哪怕立刻移到别处），
+   于是整组浮层常驻不消失；点过设置按钮后更是会一直亮着。
+
+   修法不是「改用 :has()」而是**把范围缩小到浮层自己**：`.nav-card-actions` 是
+   与 <a> 平级的兄弟节点（2026 年那次改造把按钮挪出了链接外），所以
+   `.nav-card-actions:focus-within` 只在「焦点落进浮层内部」时命中，卡片本身
+   被点中不算 —— 老写法 `.nav-card-in:focus-within` 的病根就在那个祖先选择器上。
+
+   ⚠️ 兼容契约（基线 firefox >= 113，含 ESR115）：`:has()` 要 Firefox 121 才支持，
+   而 CSS 的**普通选择器列表不是 forgiving 的** —— 列表里只要有一个老浏览器不认识的
+   选择器，**整条规则**都会被丢弃。所以这里刻意**完全不用 :has()**：
+   `:focus-within` 是 CSS3 老特性，全基线可用，零降级成本。
+   （`:has()` 只留在 `.nav-card-in` 的焦点环那一处 —— 那里非它不可，
+   因为要判断的是**后代**是不是键盘焦点。见该规则上方的说明。） */
+.nav-card-in:hover .nav-card-actions,
+.nav-card-actions:focus-within {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+}
+
+/* ⚠️ 这里原本有一条「弹窗材质基线」`.MuiDialog-paper { border-radius… }`，2026-10-24 删掉了。
+   它是**纯单类选择器（0,1,0）**，而 emotion 的运行时 <style> 注入排在 <link>（本文件）
+   之后 —— 同特异性下后注入者赢，所以这条规则**从来没有生效过一次**：
+   浏览器实测把它改成 99px，computed border-radius 纹丝不动（仍是 22px）。
+   弹窗材质真正的产出方是 `hooks/useThemeController.ts` 的
+   `MuiDialog.styleOverrides.paper`，它统一取 `--surface-modal` 等语义 token，
+   与 `components/dialogShell.ts` 的 `dialogPaperTokens` 是同一套取值。
+   以后要改弹窗材质请改 theme，**别往这里加单类 MUI 选择器** ——
+   `tests/muiSelectorSpecificity.test.ts` 会拦。 */
+
+/* 分组工具条（添加卡片 / 排序 / 编辑）：平时安静，指到分组或键盘走进来才浮出。
+   用 opacity 而不是 display —— 位置一直占着，鼠标移到分组上不会把行高挤变。
+   隐藏期间关掉 pointer-events，免得出现「看不见却点得到」的幽灵按钮。
+   ⚠️ 这里曾经多写了一条 `.nav-group-tools:has(:focus-visible)`，2026-11 删掉：
+   工具条是 `.nav-group-panel` 的**后代**，焦点落进工具条 ⇒ 焦点必然也在 panel 里，
+   `:focus-within` 那条已经命中了 —— 那条 `:has()` 从来没有独立起过作用，
+   留着只会让基线里多一个需要 `@supports` 保护的特性。 */
+/* 「添加卡片」常驻；排序/编辑/分享收在 ⋯ 里，hover / focus 才出现。
+   ⚠️ 不能整条 opacity:0：会把「添加卡片」一起藏掉，桌面新用户找不到入口。 */
+.nav-group-more {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-base) ease;
+}
+.nav-group-panel:hover .nav-group-more,
+.nav-group-panel:focus-within .nav-group-more,
+.nav-group-tools-active .nav-group-more {
+    opacity: 1;
+    pointer-events: auto;
+}
+/* 触屏没有悬停，藏起来就等于永远点不到 */
+html.nav-touch .nav-group-more {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* 网站设置按钮：悬停时被键盘聚焦时才浮出（已挪到链接外面，避免 a 里嵌按钮） */
+.nav-settings-btn {
+    opacity: 0;
+}
+.nav-card-in:hover .nav-settings-btn,
+.nav-settings-btn:focus-visible {
+    opacity: 1;
+}
+
+/* 站点笔记入口（#477）：与设置按钮同一套「悬停 / 键盘聚焦才浮出」。
+   ⚠️ 2026-10-23 用户实测反馈「鼠标不在卡片上时它不消失」—— 根因不是这条规则，
+   是下面 `html.nav-touch` 那套触屏常显：带触摸屏的 Windows 笔记本会同时满足
+   「无悬停指针 + 有触摸点」，于是被判成触屏、三颗浮层按钮全部常显。
+   修法是在文件末尾补一段 `@media (hover: hover)` 反制（见那里），
+   并且**去掉了「已绑定就常显」** —— 用户要的是「不悬停就不显示」。 */
+.nav-note-btn {
+    opacity: 0;
+}
+.nav-card-in:hover .nav-note-btn,
+.nav-note-btn:focus-visible {
+    opacity: 1;
+}
+
+/* 列表视图里快捷操作常显，省去悬停这一步 */
+.nav-card-actions-always {
+    opacity: 1;
+    transform: translateY(-50%) !important;
+    pointer-events: auto;
+}
+
+/* 键盘导航：卡片聚焦时给出清晰的焦点环。
+   V4：外壳 div 不再挂 tabIndex（它没有 role，读屏不念东西），停靠点挪到了里面那个
+   <a> 上 —— 焦点环还得画在整个卡片外面，所以用 :has() 往回找。
+   用 :has(:focus-visible) 而不是 :focus-within：后者鼠标点一下也会亮，
+   点过的卡片会一直挂着焦点环（与 .nav-card-actions 那处同一个坑）。
+
+   兼容契约（基线 firefox >= 113）：`:has()` 要 Firefox 121。分两层写：
+     ① `.nav-card-in:focus-within` —— 所有浏览器都能画环（老浏览器唯一路径，
+        代价是鼠标点一下也亮，属于次优但可用）；与 `[data-nav-card]:focus-visible`
+        共用同一条规则（三条声明一模一样，别写两遍）；
+     ② `@supports selector(:has(*))` 里把「非 :focus-visible」的情形清掉。
+   注意 ② 只需要「清掉」那一条：键盘聚焦时 ① 已经画了环，不必再重复一遍三条声明。 */
+[data-nav-card]:focus-visible,
+.nav-card-in:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: var(--card-radius);
+}
+
+@supports selector(:has(*)) {
+    .nav-card-in:focus-within:not(:has(:focus-visible)) {
+        outline: none;
+    }
+}
+
+/* 拖拽排序：被拖起的卡片变成半透明虚线「幽灵」，原位置留一个占位框 */
+.nav-card-in[data-dragging="true"] {
+    opacity: 0.4;
+    filter: saturate(0.6);
+}
+.nav-card-in[data-dragging="true"] > div {
+    border-style: dashed !important;
+    border-color: var(--accent) !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+/* 拖拽中跟随指针的浮层卡片 */
+.nav-drag-overlay {
+    transform: rotate(1.5deg) scale(1.03);
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.28);
+    cursor: grabbing;
+    opacity: 0.96;
+}
+
+/* 失效链接角标 */
+/* 分组强调色：有自定义色时用自定义，没有则按分组 id 自动分配 */
+.nav-group-accent-bar {
+    background: var(--group-accent);
+    transition: background-color var(--dur-base) ease;
+}
+
+/* 失效标记：原来只是个灰点，看不出是「坏了」，改成带文字的小标签 */
+.nav-dead-dot {
+    flex-shrink: 0;
+    padding: 1px 5px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1.5;
+    font-weight: 500;
+    color: #b3261e;
+    background: color-mix(in srgb, #b3261e 12%, transparent);
+    border: 1px solid color-mix(in srgb, #b3261e 32%, transparent);
+}
+
+.dark .nav-dead-dot {
+    color: #ff9a90;
+    background: color-mix(in srgb, #ff9a90 14%, transparent);
+    border-color: color-mix(in srgb, #ff9a90 34%, transparent);
+}
+
+/* 分组锚点导航条 */
+.nav-group-rail::-webkit-scrollbar {
+    width: 4px;
+}
+
+/* 注：`nav-header-compact` 类已于 2026-11 删除 —— 它只剩一条 padding/background
+   的死过渡（间距拍平后 padding 恒定，background 从未被改）。头部收紧现在只
+   影响标题字号，由 SiteListHeader 的内联 sx 承担，不经过 CSS 类。 */
+
+/* 字号档位：只缩放正文，不影响图标尺寸 */
+.nav-root[data-font-scale="compact"] {
+    font-size: 94%;
+}
+.nav-root[data-font-scale="large"] {
+    font-size: 107%;
+}
+
+/* 记事本的字号档位（2026-10-25 补）：上面那两条只作用于 .nav-root 的 font-size 百分比，
+   而记事本是全屏 fixed 层、界面字号全是写死 px —— 用户把字号调「大」时，
+   导航页变大、记事本纹丝不动，两页密度割裂。
+   这里给一个**乘数**而不是百分比：写死 px 的地方改成 calc(Npx * var(--notes-font-scale))，
+   图标/间距不受影响，只缩放文字。 */
+:root {
+    --notes-font-scale: 1;
+}
+/* ⚠️ 两个选择器都要：笔记页是 .nav-root 的**子孙**（fixed 定位不影响 DOM 继承），
+   所以祖先上的 data-font-scale 已经能把变量传下去，不必给笔记页加 props；
+   第二条是「以后有人把笔记页挂到页面外」时的兜底。 */
+/* --font-scale 是导航侧（卡片等写死 rem 的地方）的同一个乘数：
+   :root 里那个 `--font-scale: 1` 一直没人给值，于是卡片标题写 0.875rem / 1rem，
+   rem 只认根字号、不吃 .nav-root 的 94% / 107%，用户调「大字号」时
+   笔记页标题变了、导航页标题纹丝不动。这里把它和笔记侧的乘数一起给值。 */
+.nav-root[data-font-scale="compact"],
+[data-notes-font-scale="compact"] {
+    --notes-font-scale: 0.94;
+    --font-scale: 0.94;
+}
+.nav-root[data-font-scale="large"],
+[data-notes-font-scale="large"] {
+    --notes-font-scale: 1.07;
+    --font-scale: 1.07;
+}
+
+/* 尊重「减少动态效果」偏好：关掉装饰性动画（不动功能性过渡） */
+/* 卡片很多时整体停掉入场动画：几百张一起跑 transform，合成开销比动画本身还贵 */
+.nav-static-entry .nav-card-in {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* 尊重「减少动态效果」：前庭敏感用户。把装饰性动画与过渡压到近乎瞬时，
+       但保留功能性状态（焦点环、对话框出现）——只是不再有位移/缩放动效。
+       逐个类关不如全局关稳妥：将来新加的动画类不会漏网。 */
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
+    .nav-card-in,
+    .nav-aurora,
+    .nav-group-panel.nav-reveal-in,
+    .nav-bulk-bar,
+    .nav-select-mark[data-selected="true"],
+    .nav-star-btn[data-starred="true"] .MuiSvgIcon-root,
+    .nav-card-icon,
+    .nav-card-actions,
+    .nav-settings-btn,
+    .nav-scroll-progress > span {
+        animation: none !important;
+        transition: none !important;
+    }
+    .MuiButtonBase-root:not(.MuiCardActionArea-root):active:not(:disabled) {
+        transform: none;
+    }
+    .nav-skip-link {
+        transition: none;
+    }
+}

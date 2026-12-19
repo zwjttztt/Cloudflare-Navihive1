@@ -289,7 +289,7 @@ export default function VersionUpgradeSection({ version }: { version?: string })
                         size='small'
                         variant='outlined'
                         startIcon={<SystemUpdateAltIcon fontSize='small' />}
-                        onClick={onCheck}
+                        onClick={() => { void onCheck(); }}
                         disabled={state.kind === "checking"}
                         data-check-update='1'
                     >

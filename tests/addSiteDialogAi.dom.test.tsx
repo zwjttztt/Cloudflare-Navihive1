@@ -264,5 +264,9 @@ test("App.tsx：真的接上了 useNewSiteAiAssist，且把补全动作给了新
         /handleAiComplete:\s*handleAiCompleteNew/,
         "返回值要接回原来的引用名，新增弹窗的 onAiComplete 才拿得到",
     );
-    assert.match(src, /onAiComplete=\{handleAiCompleteNew\}/, "AddSiteDialog 上要真挂上补全回调");
+    assert.match(
+        src,
+        /onAiComplete=\{\(\) => \{ void handleAiCompleteNew\(\); \}\}/,
+        "AddSiteDialog 上要真挂上补全回调（no-misused-promises 要求事件回调显式丢弃 Promise）",
+    );
 });

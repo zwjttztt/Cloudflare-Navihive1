@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { readIndexCss } from "./helpers/source";
 
 const here = dirname(fileURLToPath(import.meta.url));
 function projectDir(): string {
@@ -24,7 +25,7 @@ function projectDir(): string {
 }
 
 test("卡片悬停抬升的 transform 作用在内层 .nav-card-lift，而非 .nav-card-in 自身", () => {
-    const css = readFileSync(resolve(projectDir(), "src/index.css"), "utf8");
+    const css = readIndexCss(projectDir());
 
     // 旧写法：.nav-card-in[data-hover-lift]:hover { transform: ... } —— 会触发抖动死循环
     assert.ok(

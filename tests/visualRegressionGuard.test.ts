@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { readIndexCss } from "./helpers/source";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -67,7 +68,7 @@ test("选择器必须是在 index.css 里定义过的语义 class（emotion 随�
     const selectors = [...block.matchAll(/"(\.[a-z0-9-]+)"/gi)].map(m => m[1]);
     assert.ok(selectors.length >= 8, `只解析出 ${selectors.length} 个选择器（正则没匹配上？）`);
 
-    const css = stripComments(fs.readFileSync(path.join(ROOT, "src", "index.css"), "utf8"));
+    const css = stripComments(readIndexCss(ROOT));
     for (const sel of selectors) {
         assert.ok(
             new RegExp(`(^|[\\s,{}])${sel.replace(".", "\\.")}([\\s,{:.]|$)`).test(css),

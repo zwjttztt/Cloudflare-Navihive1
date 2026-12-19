@@ -333,22 +333,24 @@ export function VaultPanel({ client, onNotify, withDialog = false, onClose }: Va
                                     variant='contained'
                                     disabled={busy || masterPw.length < 8 || masterPw !== masterPw2}
                                     startIcon={busy ? <CircularProgress size={16} /> : <VpnKeyIcon />}
-                                    onClick={async () => {
-                                        const session = sessionRef.current;
-                                        if (!session) return;
-                                        setBusy(true);
-                                        setError("");
-                                        try {
-                                            await changeMasterPassword(client, session, masterPw);
-                                            setMasterPw("");
-                                            setMasterPw2("");
-                                            setChangePwOpen(false);
-                                            onNotify?.("主密码已更新", "success");
-                                        } catch (e) {
-                                            setError(e instanceof Error ? e.message : "改密失败");
-                                        } finally {
-                                            setBusy(false);
-                                        }
+                                    onClick={() => {
+                                        void (async () => {
+                                            const session = sessionRef.current;
+                                            if (!session) return;
+                                            setBusy(true);
+                                            setError("");
+                                            try {
+                                                await changeMasterPassword(client, session, masterPw);
+                                                setMasterPw("");
+                                                setMasterPw2("");
+                                                setChangePwOpen(false);
+                                                onNotify?.("主密码已更新", "success");
+                                            } catch (e) {
+                                                setError(e instanceof Error ? e.message : "改密失败");
+                                            } finally {
+                                                setBusy(false);
+                                            }
+                                        })();
                                     }}
                                 >
                                     确认修改
@@ -384,7 +386,7 @@ export function VaultPanel({ client, onNotify, withDialog = false, onClose }: Va
                                 fullWidth size='small' label='再输一次主密码'
                                 value={masterPw2} onChange={e => setMasterPw2(e.target.value)}
                             />
-                            <Button variant='contained' onClick={doSetup} disabled={busy} startIcon={busy ? <CircularProgress size={16} /> : <VpnKeyIcon />}>
+                            <Button variant='contained' onClick={() => { void doSetup(); }} disabled={busy} startIcon={busy ? <CircularProgress size={16} /> : <VpnKeyIcon />}>
                                 创建保险库
                             </Button>
                         </>
@@ -415,7 +417,7 @@ export function VaultPanel({ client, onNotify, withDialog = false, onClose }: Va
                                 value={masterPw} onChange={e => setMasterPw(e.target.value)}
                                 onKeyDown={e => { if (e.key === "Enter") void doUnlock(); }}
                             />
-                            <Button variant='contained' onClick={doUnlock} disabled={busy} startIcon={busy ? <CircularProgress size={16} /> : <LockOpenIcon />}>
+                            <Button variant='contained' onClick={() => { void doUnlock(); }} disabled={busy} startIcon={busy ? <CircularProgress size={16} /> : <LockOpenIcon />}>
                                 解锁
                             </Button>
                             <Divider />
@@ -432,7 +434,7 @@ export function VaultPanel({ client, onNotify, withDialog = false, onClose }: Va
                                 fullWidth size='small' label='新主密码（至少 8 位）'
                                 value={recoverNewPw} onChange={e => setRecoverNewPw(e.target.value)}
                             />
-                            <Button variant='outlined' onClick={doRecover} disabled={busy}>
+                            <Button variant='outlined' onClick={() => { void doRecover(); }} disabled={busy}>
                                 用恢复码重置并解锁
                             </Button>
                         </>
@@ -484,7 +486,7 @@ export function VaultPanel({ client, onNotify, withDialog = false, onClose }: Va
                                         <TextField fullWidth size='small' label='网址（可选）' value={draft.url} onChange={e => setDraft({ ...draft, url: e.target.value })} autoComplete='off' />
                                         <TextField fullWidth size='small' label='备注（可选）' multiline minRows={2} value={draft.notes} onChange={e => setDraft({ ...draft, notes: e.target.value })} />
                                         <Stack direction='row' spacing={1}>
-                                            <Button variant='contained' size='small' onClick={saveDraft} disabled={busy}>保存</Button>
+                                            <Button variant='contained' size='small' onClick={() => { void saveDraft(); }} disabled={busy}>保存</Button>
                                             <Button size='small' onClick={() => setDraft(null)}>取消</Button>
                                         </Stack>
                                     </Stack>
@@ -502,8 +504,8 @@ export function VaultPanel({ client, onNotify, withDialog = false, onClose }: Va
                                             <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>{e.title || "(未命名)"}</Typography>
                                             {e.username && <Typography variant='caption' color='text.secondary'>{e.username}</Typography>}
                                             <Box sx={{ flex: 1 }} />
-                                            <IconButton size='small' aria-label='复制密码' onClick={() => copyPassword(e.password)}><ContentCopyIcon fontSize='small' /></IconButton>
-                                            <IconButton size='small' aria-label='删除' onClick={() => removeEntry(e.id)}><DeleteIcon fontSize='small' /></IconButton>
+                                            <IconButton size='small' aria-label='复制密码' onClick={() => { void copyPassword(e.password); }}><ContentCopyIcon fontSize='small' /></IconButton>
+                                            <IconButton size='small' aria-label='删除' onClick={() => { void removeEntry(e.id); }}><DeleteIcon fontSize='small' /></IconButton>
                                         </Stack>
                                         <Stack direction='row' spacing={1} sx={{ mt: 0.5, alignItems: "center" }}>
                                             <Typography variant='body2' sx={{ fontFamily: "ui-monospace, Menlo, monospace" }}>

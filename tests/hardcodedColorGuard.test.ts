@@ -16,6 +16,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { readIndexCss } from "./helpers/source";
 
 function findProjectDir(): string {
     for (let dir = process.cwd(), i = 0; i < 6; i++) {
@@ -199,7 +200,7 @@ test("豁免清单里的 cap 必须与实际命中数一致（存量清了就把
 });
 
 test("新增的 token 必须在亮暗两套主题里都有定义（否则暗色下取不到值）", () => {
-    const css = readFileSync(path.join(ROOT, "src", "index.css"), "utf8");
+    const css = readIndexCss(ROOT);
     // 只查 P2-7 新加的那批语义 token
     for (const name of [
         "--success",

@@ -128,7 +128,7 @@ export default function PublicNotePage({ token }: { token: string }) {
             <main style={{ maxWidth: 420, margin: "0 auto", padding: "24px", overflowWrap: "anywhere" }}>
                 <BrandHeader />
                 <h1>需要访问口令</h1>
-                <form onSubmit={submitPw} style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 8 }}>
+                <form onSubmit={e => { void submitPw(e); }} style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 8 }}>
                     <TextField
                         type='password'
                         // 公开页口令框：阻止浏览器自动带入保存的站点密码（同 PublicGroupPage）

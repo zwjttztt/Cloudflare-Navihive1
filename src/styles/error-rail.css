@@ -1,0 +1,110 @@
+/* src/styles/error-rail.css — 错误兜底页与右侧辅助栏布局
+   由 src/index.css 按域拆分（原 L2105–L2211）；加载顺序由 src/index.css 的 @import 决定。 */
+
+
+/* 错误边界兜底页（src/components/ErrorBoundary.tsx）。样式放这里而不是内联 style，
+   是为了把首屏 index chunk 的字节让出来（内联 style 对象约 1.3 KB）。
+   颜色全部走 index.css 的 token；--error-page-bg / --error-page-surface 是新增的
+   **不透明**底色（现有 --surface-* 半透明、不能当满屏不透明底）。
+   深色时 ErrorBoundary 给外层 div 挂 .dark 类，靠 .dark 的 token 覆盖切到暗色值——
+   这样即便 <html> 尚未挂上主题类（崩溃发生在 React 挂载前），错误页也不透白底。 */
+.eb-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--error-page-bg);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    padding: 24px;
+}
+.eb-card {
+    background: var(--error-page-surface);
+    border: 1px solid var(--border-default);
+    border-radius: 16px;
+    padding: 28px 28px 24px;
+    box-shadow: var(--shadow-float);
+}
+.eb-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+.eb-text {
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+}
+.eb-details {
+    margin-top: 14px;
+}
+.eb-summary {
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+.eb-pre {
+    margin-top: 10px;
+    max-height: 200px;
+    overflow: auto;
+    background: var(--error-page-surface);
+    border: 1px solid var(--border-default);
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--danger);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.eb-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+}
+.eb-btn {
+    padding: 8px 16px;
+    font-size: 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-default);
+    background: var(--error-page-surface);
+    color: var(--text-primary);
+    cursor: pointer;
+}
+.eb-btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+.eb-btn-danger {
+    color: var(--danger);
+}
+
+
+/* 右栏 + 右侧留白当整体：尺寸不变，用负右外边距贴向视口边缘，
+   省出的宽度归中间列。⚠️ 必须写在 CSS，不能写成 sx 的响应式 mr 对象
+   —— MUI 会把同块的 display 媒体查询一起吞掉，右栏直接消失。 */
+/* 断点变化用过渡，避免拖动窗口跨 1592 时右栏硬跳 60+px。
+   时长走全站 --dur-base（220ms）；减弱动效由已有的全局规则统一压掉。 */
+.nav-main-row { transition: width var(--dur-base) ease; }
+.nav-aux-rail { transition: margin-right var(--dur-base) ease; }
+@media (min-width: 1480px) and (max-width: 1591px) {
+    /* 与主行同一段连续插值：-41 → -95.5，1592 的 -96 只差 0.5px */
+    .nav-aux-rail {
+        margin-right: calc(-41px - (100vw - 1480px) * 0.4910714);
+    }
+}
+@media (min-width: 1592px) {
+    .nav-aux-rail { margin-right: -96px; }
+}
+
+
+/* 关掉右侧辅助栏时，主行占满右侧空间；左侧仍按分组栏收起/展开留槽。 */
+@media (min-width: 1480px) and (max-width: 1591px) {
+    .nav-main-row.nav-main-row--no-aux {
+        width: calc(100% - 120px - (100vw - 1480px) * 2.5714286);
+    }
+}
+@media (min-width: 1592px) {
+    .nav-main-row.nav-main-row--no-aux { width: calc(100% - 408px); }
+}

@@ -16,6 +16,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { readIndexCss } from "./helpers/source";
 import path from "node:path";
 
 function findProjectDir(): string {
@@ -133,7 +134,7 @@ test("顶栏控件的圆角走 --header-radius（constants 是唯一出口）", 
 });
 
 test(":focus-visible 不许改元素圆角", () => {
-    const css = readFileSync(path.join(ROOT, "src/index.css"), "utf8");
+    const css = readIndexCss(ROOT);
     const m = css.match(/:focus-visible\s*\{([^}]*)\}/);
     assert.ok(m, "全局焦点环规则必须还在");
     assert.ok(
@@ -143,7 +144,7 @@ test(":focus-visible 不许改元素圆角", () => {
 });
 
 test("弹窗遮罩走 --scrim-modal（与抽屉的 --scrim 分离）", () => {
-    const css = readFileSync(path.join(ROOT, "src/index.css"), "utf8");
+    const css = readIndexCss(ROOT);
     assert.match(css, /--scrim-modal:/, "弹窗遮罩要有自己的语义 token");
     const theme = readFileSync(path.join(ROOT, "src/hooks/useThemeController.ts"), "utf8");
     assert.match(

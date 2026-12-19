@@ -413,7 +413,7 @@ export default function BackupTab({
                     >
                         <Button
                             variant='outlined'
-                            onClick={handleTest}
+                            onClick={() => { void handleTest(); }}
                             disabled={testing || !config.url}
                             startIcon={testing ? <CircularProgress size={18} /> : <RefreshIcon />}
                         >
@@ -622,31 +622,33 @@ export default function BackupTab({
                         variant='contained'
                         disabled={downloading}
                         startIcon={downloading ? <CircularProgress size={18} /> : <DownloadIcon />}
-                        onClick={async () => {
-                            // 本机校验只留「填了没」和「两次一致」：口令长度由用户自己定，
-                            // 唯一要挡的是「勾了加密却没给口令」——那会生成一个解不开的文件
-                            if (encryptLocal) {
-                                if (backupPassword.length === 0) {
-                                    onNotify("请输入备份密码，或关掉加密开关", "error");
-                                    return;
+                        onClick={() => {
+                            void (async () => {
+                                // 本机校验只留「填了没」和「两次一致」：口令长度由用户自己定，
+                                // 唯一要挡的是「勾了加密却没给口令」——那会生成一个解不开的文件
+                                if (encryptLocal) {
+                                    if (backupPassword.length === 0) {
+                                        onNotify("请输入备份密码，或关掉加密开关", "error");
+                                        return;
+                                    }
+                                    if (backupPassword !== backupPasswordConfirm) {
+                                        onNotify("两次输入的备份密码不一致", "error");
+                                        return;
+                                    }
                                 }
-                                if (backupPassword !== backupPasswordConfirm) {
-                                    onNotify("两次输入的备份密码不一致", "error");
-                                    return;
+                                setDownloading(true);
+                                try {
+                                    await onDownloadLocal(encryptLocal ? backupPassword : undefined);
+                                    onNotify(
+                                        encryptLocal
+                                            ? "加密备份已开始下载，请牢记备份密码"
+                                            : "备份文件已开始下载",
+                                        "success"
+                                    );
+                                } finally {
+                                    setDownloading(false);
                                 }
-                            }
-                            setDownloading(true);
-                            try {
-                                await onDownloadLocal(encryptLocal ? backupPassword : undefined);
-                                onNotify(
-                                    encryptLocal
-                                        ? "加密备份已开始下载，请牢记备份密码"
-                                        : "备份文件已开始下载",
-                                    "success"
-                                );
-                            } finally {
-                                setDownloading(false);
-                            }
+                            })();
                         }}
                     >
                         下载备份文件
@@ -672,7 +674,7 @@ export default function BackupTab({
                         <Button
                             variant='contained'
                             color='primary'
-                            onClick={handleUpload}
+                            onClick={() => { void handleUpload(); }}
                             disabled={uploading || !config.url}
                             startIcon={uploading ? <CircularProgress size={18} /> : <CloudUploadIcon />}
                         >
@@ -714,7 +716,7 @@ export default function BackupTab({
                                     id='webdav-auto-backup'
                                     size='small'
                                     checked={autoBackup}
-                                    onChange={e => onToggleAutoBackup?.(e.target.checked)}
+                                    onChange={e => { void onToggleAutoBackup?.(e.target.checked); }}
                                     slotProps={{ input: { "aria-label": "每周自动备份" } }}
                                 />
                             }

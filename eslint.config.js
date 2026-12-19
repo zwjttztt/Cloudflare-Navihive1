@@ -72,19 +72,19 @@ export default tseslint.config(
   },
   {
     // 类型感知规则只对 src 开（tests/ / script/ / worker/ 暂不纳入，控制爆炸半径）。
-    // 代码里大量手工 `void fn()` 说明团队一直在手工弥补浮 Promise，
-    // 交给 no-floating-promises 统一盯。type-checked lint 需要类型信息，
-    // 走 projectService 自动按最近 tsconfig 匹配（src 命中 tsconfig.app.json）。
+    // type-checked lint 需要类型信息，走 projectService 自动按最近 tsconfig 匹配
+    // （src 命中 tsconfig.app.json）。
     //
-    // 为什么只开这一条、不整包上 recommendedTypeChecked（2026-11-01 评估）：
-    // 预设全家桶在存量代码上一次性报 267 个 error，大头是
-    // no-unnecessary-type-assertion(67) / no-misused-promises(58) / require-await(41)
-    // / no-unsafe-*(60+)，且大半落在并行重构中的文件里 —— 直接开会把 CI 打红。
-    // 这批余量另行排期，先落地收益最明确、存量最少的 no-floating-promises。
+    // 已落地三条（2026-12-19 第 5 批之后）：
+    // - no-floating-promises（2026-12-17 起对 src 全量生效；浮 Promise 未处理会被拦下）
+    // - require-await：存量 42 处 —— 4 处业务代码根本不需要 async（已改回同步），
+    //   38 处在 src/API/mock*（见下面「Mock 例外」）
+    // - no-misused-promises：存量 56 处全部在调用点显式处理
+    //   （`() => { void fn(); }`、表单/按钮包一层同步转发），没有靠 disable 注释绕过
     //
-    // 2026-12-17（P3）：src/API 与 src/hooks 的并行重构已合入，移除 ignores
-    // 让 no-floating-promises 对 src 全量生效（浮 Promise 未处理的报错会在这里拦下）。
-    // ⚠️ 改回 ignores 前先想清楚：被排除的目录里新写的浮 Promise 不会再有人拦。
+    // 仍未启用（整包 recommendedTypeChecked 余量）：
+    // no-unnecessary-type-assertion(67) / no-unsafe-*(60+)，另行排期。
+    // ⚠️ 以后再改 files/ignores 前先想清楚：被排除的目录里新写的浮 Promise 不会再有人拦。
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
       parserOptions: {
@@ -94,6 +94,20 @@ export default tseslint.config(
     },
     rules: {
       '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/require-await': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
+  {
+    // 例外：src/API/mock*（内存 Mock API）用同步状态实现整套异步接口，
+    // 每个方法在 interface 上都声明返回 Promise。这里 `async` 的唯一职责是
+    // 把同步返回值 / 同步抛错统一包成 Promise，保持与真实 API 相同的 resolve/reject
+    // 时序；方法体里并没有可 await 的东西。强行去掉 async 会让部分分支变成同步
+    // throw，还要给每个返回值手工包 Promise.resolve，更容易和真实接口行为分叉。
+    // 只对 Mock 实现关闭，真实业务代码仍全量启用 require-await。
+    files: ['src/API/mock.ts', 'src/API/mock/**/*.ts'],
+    rules: {
+      '@typescript-eslint/require-await': 'off',
     },
   },
 

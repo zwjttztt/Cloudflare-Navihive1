@@ -27,6 +27,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { readIndexCss } from "./helpers/source";
 
 function findProjectDir(): string {
     for (let dir = process.cwd(), i = 0; i < 6; i++) {
@@ -42,6 +43,8 @@ function findProjectDir(): string {
 
 const ROOT = findProjectDir();
 const CSS_FILES = ["src/index.css", "src/App.css"];
+const readCssFile = (rel: string): string =>
+    rel.endsWith("index.css") ? readIndexCss(ROOT) : readFileSync(path.join(ROOT, rel), "utf8");
 
 /** 剥掉 CSS 注释：注释里出现的 .Mui* 是说明文字，不是规则（App.css:37 就有一次） */
 function stripCssComments(src: string): string {
@@ -184,7 +187,7 @@ const EXEMPT: Record<string, { reason: string }> = {};
 test("index.css / App.css 里不得出现不带 !important 的纯单类 MUI 选择器", () => {
     const offenses: string[] = [];
     for (const rel of CSS_FILES) {
-        const css = stripCssComments(readFileSync(path.join(ROOT, rel), "utf8"));
+        const css = stripCssComments(readCssFile(rel));
         for (const rule of scanRules(css)) {
             // 声明块里有 !important → 不受 emotion 注入顺序影响，合法
             if (/!\s*important/i.test(rule.body)) continue;
@@ -211,7 +214,7 @@ test("守卫自检：@media 里的规则必须被扫到，带 !important 的要�
     // 反向验证扫描器本身 —— 不能只信「没报错就是没问题」。
     // @media print 段里有 5 条纯单类 MUI 选择器（.MuiModal-root 等），
     // 它们的声明块是 `display: none !important`，所以必须被识别且不算违规。
-    const css = stripCssComments(readFileSync(path.join(ROOT, "src/index.css"), "utf8"));
+    const css = stripCssComments(readCssFile("src/index.css"));
     const rules = scanRules(css);
     const printBare = rules.filter(
         r =>
@@ -245,7 +248,7 @@ test("弹窗材质底色必须走 --surface-modal，不得再硬编码 rgba", ()
         );
     }
     // token 必须亮暗各定义一次，否则 var() 会在其中一种主题下取不到值
-    const css = readFileSync(path.join(ROOT, "src/index.css"), "utf8");
+    const css = readCssFile("src/index.css");
     const declared = css.match(/--surface-modal\s*:/g) ?? [];
     assert.ok(
         declared.length >= 2,

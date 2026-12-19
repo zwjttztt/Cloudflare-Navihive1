@@ -15,6 +15,7 @@ import {
     notesSource as notesSourceAll,
     projectDir as findProjectDir,
 } from "./helpers/notesSource";
+import { readIndexCss } from "./helpers/source";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -178,7 +179,7 @@ test("NotesPage：行内 ⋯ 按钮显隐不得用 :focus-within（菜单关闭�
 });
 
 test("index.css：closing 类必须用 !important 压掉 hover/focus 显隐", () => {
-    const src = readSrc("src/index.css");
+    const src = stripComments(readIndexCss(here));
     assert.match(
         src,
         /\.note-dense-row \.note-row-actions--closing \{\s*opacity: 0 !important;\s*\}/,

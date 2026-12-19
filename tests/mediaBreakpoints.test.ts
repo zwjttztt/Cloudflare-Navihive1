@@ -29,6 +29,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readIndexCss } from "./helpers/source";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import {
@@ -105,7 +106,7 @@ for (const [name, query] of DECLARED_QUERIES) {
 }
 
 test("index.css 里没有超出媒体的宽度档位", () => {
-    const css = readFileSync(resolve(ROOT, "src/index.css"), "utf8");
+    const css = readIndexCss(ROOT);
     const inCss = [...widthLiterals(css)];
     // 至少得抽到东西：正则或文件结构变了要立刻知道，而不是「空对空」绿着
     assert.ok(inCss.length > 0, "没能从 src/index.css 里抽到任何宽度字面量，守卫正则已失效");
@@ -140,7 +141,7 @@ test("M3：记事本三栏断点与媒体查询真源登记值不漂移", () => 
 });
 
 test("三条核心档位仍然真的被 CSS 用着（防止整段 @media 被误删）", () => {
-    const css = readFileSync(resolve(ROOT, "src/index.css"), "utf8");
+    const css = readIndexCss(ROOT);
     const inCss = widthLiterals(css);
     const expected: ReadonlyArray<readonly [string, string]> = [
         ["599.95", "QUERY_BELOW_600（小屏底部面板）"],

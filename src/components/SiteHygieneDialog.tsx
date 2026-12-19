@@ -81,13 +81,15 @@ function DeadRow({
                 <Button
                     size='small'
                     disabled={busy}
-                    onClick={async () => {
-                        setBusy(true);
-                        try {
-                            await onRecheck();
-                        } finally {
-                            setBusy(false);
-                        }
+                    onClick={() => {
+                        void (async () => {
+                            setBusy(true);
+                            try {
+                                await onRecheck();
+                            } finally {
+                                setBusy(false);
+                            }
+                        })();
                     }}
                 >
                     {busy ? "检测中…" : "复检"}

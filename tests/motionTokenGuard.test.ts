@@ -18,14 +18,14 @@
 //    2026-10-21 踩过进程堆被打爆）。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 import { projectDir as findProjectDir } from "./helpers/notesSource";
+import { readIndexCss } from "./helpers/source";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const projectDir = () => findProjectDir(here);
-const css = () => readFileSync(resolve(projectDir(), "src", "index.css"), "utf8");
+const css = () => readIndexCss(projectDir());
 
 /**
  * 取出**动效 token 所在的那个** :root 块。

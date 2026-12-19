@@ -14,6 +14,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readIndexCss } from "./source";
 
 /**
  * 从任意文件往上找项目根目录（package.json 所在层）。
@@ -65,8 +66,10 @@ export function readNotesFile(name: string, from?: string): string {
     return readFileSync(join(projectDir(from), NOTES_DIR, name), "utf-8");
 }
 
-/** 读任意源码文件（相对项目根） */
+/** 读任意源码文件（相对项目根）；index.css 走 readIndexCss 拼接拆出的样式分片 */
 export function readSrcFile(rel: string, from?: string): string {
+    const norm = rel.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (norm === "index.css" || norm === "src/index.css") return readIndexCss(from);
     return readFileSync(join(projectDir(from), rel), "utf-8");
 }
 

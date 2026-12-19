@@ -333,7 +333,7 @@ const LoginForm: React.FC<LoginFormProps> = ({
                 )}
 
                 {mode === "register" && (
-                    <Box component='form' onSubmit={handleRegisterSubmit}>
+                    <Box component='form' onSubmit={e => { void handleRegisterSubmit(e); }}>
                         {regError && (
                             <Alert severity='error' sx={{ mb: 2 }}>
                                 {regError}
@@ -434,7 +434,7 @@ const LoginForm: React.FC<LoginFormProps> = ({
                 )}
 
                 {mode === "recover" && (
-                    <Box component='form' onSubmit={handleKeyFileSubmit}>
+                    <Box component='form' onSubmit={e => { void handleKeyFileSubmit(e); }}>
                         {localRecoverError && (
                             <Alert severity='error' sx={{ mb: 2 }}>
                                 {localRecoverError}

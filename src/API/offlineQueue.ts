@@ -1048,10 +1048,11 @@ let listenerInstalled = false;
 export function installOnlineListener(api: MutationApi, onFlushed?: (done: number) => void): void {
     if (listenerInstalled || typeof window === "undefined") return;
     listenerInstalled = true;
-    window.addEventListener("online", async () => {
+    const handleOnline = async () => {
         const done = await flushOfflineQueue(api);
         if (done > 0) onFlushed?.(done);
-    });
+    };
+    window.addEventListener("online", () => { void handleOnline(); });
 }
 
 let wrapped = false;

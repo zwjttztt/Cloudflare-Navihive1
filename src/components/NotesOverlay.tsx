@@ -90,7 +90,7 @@ export default function NotesOverlay({
     const conflictResolver = useRef<(
         current: Note,
         retry: () => Promise<void>
-    ) => Promise<void>>(async () => {});
+    ) => Promise<void> | void>(() => {});
     const handleNoteConflict = useCallback(
         async (current: Note, retry: () => Promise<void>) => {
             await conflictResolver.current(current, retry);
@@ -145,7 +145,7 @@ export default function NotesOverlay({
 
     // 每次渲染把最新闭包写进 ref：冲突处理要用 reload / onNotify 的最新值
     reloadRef.current = reload;
-    conflictResolver.current = async (current, retry) => {
+    conflictResolver.current = (current, retry) => {
         setConflict({ title: current.title || "无标题", retry });
     };
 

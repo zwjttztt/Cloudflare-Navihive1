@@ -162,7 +162,7 @@ export function useSiteCreator({
         onNotify("已根据站点链接生成图标URL", "success");
     }, [iconApi, newSite.url, onError, onNotify]);
 
-    const handleCreateSite = useCallback(async () => {
+    const handleCreateSite = useCallback(() => {
         // 连点「创建」只提交一次，避免创建出多张重复卡片
         if (creatingSiteRef.current) return;
         creatingSiteRef.current = true;

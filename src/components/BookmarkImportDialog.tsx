@@ -171,7 +171,7 @@ export default function BookmarkImportDialog({
                     type='file'
                     accept='.html,.htm,text/html'
                     style={{ display: "none" }}
-                    onChange={e => handleFile(e.target.files?.[0])}
+                    onChange={e => { void handleFile(e.target.files?.[0]); }}
                 />
                 <Button
                     variant='outlined'
@@ -375,7 +375,7 @@ export default function BookmarkImportDialog({
                     size='small'
                     variant='contained'
                     disabled={busy || total === 0}
-                    onClick={handleImport}
+                    onClick={() => { void handleImport(); }}
                 >
                     导入 {total > 0 ? `${total} 个` : ""}
                 </Button>

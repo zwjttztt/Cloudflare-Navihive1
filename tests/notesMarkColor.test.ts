@@ -24,13 +24,14 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { projectDir as findProjectDir, stripComments } from "./helpers/notesSource";
+import { readIndexCss } from "./helpers/source";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = () => findProjectDir(here);
 const readRel = (rel: string) => readFileSync(resolve(ROOT(), rel), "utf8");
 
 /** index.css 在 Windows 上是 CRLF；统一成 LF 再切片，否则 `\n` 拼出来的锚点匹配不上 */
-const CSS_RAW = () => readRel("src/index.css").replace(/\r\n/g, "\n");
+const CSS_RAW = () => readIndexCss(here);
 /** 扫声明前先剥注释：注释里写满了 token 名，不剥就会把说明文字当成声明数 */
 const CSS = () => stripCssComments(CSS_RAW());
 

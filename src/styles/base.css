@@ -1,0 +1,93 @@
+/* src/styles/base.css — 全局基础排版、焦点环、跳过链接与减弱动效
+   由 src/index.css 按域拆分（原 L714–L804）；加载顺序由 src/index.css 的 @import 决定。 */
+
+html,
+body {
+    font-family: var(--font-sans);
+    /* 页面级横向溢出一律裁掉：避免某处宽了 1~2px 时冒出横向滚动条。
+       用 clip 而非 hidden —— clip 不创建滚动容器，纵向滚动、position:fixed /
+       sticky 都不受影响（hidden 会让同轴的 overflow-y 被算成 auto）。 */
+    overflow-x: clip;
+    /* 菜单/弹窗打开时 MUI 会锁 body 滚动，纵向滚动条被收走、关闭时又还回来 ——
+       有效宽度一进一出 10px。页面缩放（125% 等）时这点宽度刚好能让人跨过 900px
+       断点，顶栏字号档位跟着跳：标题「导航站」一开菜单就从一行挤成两行。
+       声明 stable 后这块空间从头到尾都留着，开合弹层不再引起任何重排。
+       旧 Safari 不认识这条，忽略后行为同从前（跳动仍在，但不算破坏）。 */
+    /* scrollbar-gutter 需 Safari 18.2+ 才生效；项目 browserslist 支持 safari>=16.4，
+       故 Safari 16.4–18.1 上此声明无效，仅表现为约 10px 的滚动条宽度抖动，
+       属可接受降级（无布局破坏）。非 @supports 兜底，仅作版本边界说明。 */
+    scrollbar-gutter: stable;
+}
+
+/* 键盘导航时给出清晰的焦点环。用 :focus-visible 而不是 :focus，
+   这样鼠标点击不会留下一个突兀的框，只有 Tab / 方向键走位时才出现。
+   ⚠️ 这里**不能**写 border-radius（2026-10-25 修）：outline 自 Chrome 94 起
+   会跟随元素自身的圆角绘制，而在这里钉一个 6px 等于「一聚焦就把元素圆角改成 6px」——
+   22px 的卡片、12px 的列表行聚焦瞬间都会「缩角」跳一下。 */
+:focus-visible {
+    /* ⚠️ 用 --accent-op 而不是 --accent（P1-4 方案 B，2026-10-26）：
+       焦点环回答的是「键盘现在能操作这里吗」—— 这是**命令**，必须是操作色。
+       以前写 --accent，在记事本里会被根节点覆盖成红棕（记号色），
+       于是全记事本所有没自带焦点圈的元素都套了一圈「记号色」的框，语义是错的。
+       导航页里两个变量同值（都是蓝），所以这条改动在导航页**零视觉变化**。 */
+    outline: 2px solid var(--accent-op);
+    outline-offset: 2px;
+}
+
+/* 选中文字跟随强调色：默认是系统蓝，和红棕（或用户自选色）的强调色体系完全无关，
+   在一篇满是双链/标签的笔记里尤其突兀。mix 26% 保证在亮/暗底上都还能读。 */
+::selection {
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+/* 「跳到网站列表」：键盘用户的第一站。
+   平时移到视口外藏起来（不能用 display:none —— 那样连 Tab 都收不到），
+   被聚焦时滑回左上角。读屏软件无论显隐都能读到它。 */
+.nav-skip-link {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 2000;
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    color: #fff;
+    background: var(--accent);
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    transform: translateY(-220%);
+    transition: transform var(--dur-base) ease;
+}
+
+html.dark .nav-skip-link {
+    color: #0b1220;
+}
+
+.nav-skip-link:focus {
+    transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nav-skip-link {
+        transition: none;
+    }
+}
+
+/* 卡片这类自定义容器本身有圆角，焦点环跟着圆角走才不显得生硬 */
+.nav-card-in:focus-visible {
+    border-radius: var(--card-radius);
+}
+
+/* 左侧分组栏的条目活在一个 overflow:hidden/auto 的滚动容器里（.nav-rail-list），
+   而上面的环是「外扩 2px」画的，会被容器边缘直接剪掉 ——
+   实测 Tab 到分组条目时左右各被切 3px、首尾条目上下再各切 3px，
+   屏幕上只剩一条断掉的边，等于看不到焦点在哪。
+   这里把环改成向内收：环画在边框里侧，容器怎么裁都裁不到它。
+   （选择器要比上面那条全局 :focus-visible 更具体，否则被它压回来。） */
+.nav-group-rail .nav-rail-item:focus-visible,
+.nav-group-rail .nav-rail-toggle:focus-visible,
+.nav-group-rail .nav-rail-collapse-btn:focus-visible {
+    outline-offset: -2px;
+}

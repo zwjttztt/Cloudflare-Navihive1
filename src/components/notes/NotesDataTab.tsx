@@ -303,11 +303,13 @@ export default function NotesDataTab({ data, shareApi = null, onNotify }: NotesD
                                 </Typography>
                                 {shareApi?.reindexNotes && (
                                     <SettingRow label='重建搜索索引' description='重建当前账号的全文索引，不改正文。'>
-                                        <Button size='small' disabled={reindexBusy} onClick={async () => {
-                                            setReindexBusy(true);
-                                            try { const result = await shareApi.reindexNotes?.(); setReindexMessage(`已重建 ${result?.count ?? 0} 条笔记索引`); }
-                                            catch (error) { setReindexMessage(error instanceof Error ? error.message : "重建失败"); }
-                                            finally { setReindexBusy(false); }
+                                        <Button size='small' disabled={reindexBusy} onClick={() => {
+                                            void (async () => {
+                                                setReindexBusy(true);
+                                                try { const result = await shareApi.reindexNotes?.(); setReindexMessage(`已重建 ${result?.count ?? 0} 条笔记索引`); }
+                                                catch (error) { setReindexMessage(error instanceof Error ? error.message : "重建失败"); }
+                                                finally { setReindexBusy(false); }
+                                            })();
                                         }}>{reindexBusy ? "重建中…" : "重建索引"}</Button>
                                         <Typography role='status' variant='caption'>{reindexMessage}</Typography>
                                     </SettingRow>

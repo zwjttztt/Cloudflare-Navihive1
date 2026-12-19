@@ -24,6 +24,7 @@ import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { readIndexCss } from "./helpers/source";
 import { act, useEffect, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import App from "../src/App";
@@ -44,7 +45,7 @@ function findRepoRoot(from: string): string {
 }
 const ROOT = findRepoRoot(process.cwd());
 const readSrc = (rel: string): string =>
-    fs.readFileSync(path.join(ROOT, "src", rel), "utf8");
+    rel === "index.css" ? readIndexCss(ROOT) : fs.readFileSync(path.join(ROOT, "src", rel), "utf8");
 
 /** 剥掉块注释与行注释：源码守卫不能被「解释旧写法」的注释骗到 */
 function stripComments(text: string): string {

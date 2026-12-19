@@ -12,6 +12,43 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-19 · v45.0.0（第 5 批：type-aware lint 第二批 + 首屏样式按域拆分）
+
+- `工程` **type-aware lint 第二批**（三条规则对 `src/**` 全量 error，零 `eslint-disable`）：
+  - `require-await` 存量 42 处清零：4 处业务代码确实不需要 `async`，改回同步 ——
+    `NotesOverlay` 冲突 resolver（改同步 setState，ref 类型放宽为 `Promise<void> | void`）、
+    `ConfigAppearanceFields` 恢复默认外观的 `onConfirm`、`useSiteActions.handleSiteUpdate`、
+    `useSiteCreator.handleCreateSite`（两者本就同步校验完把写库交给内部 `doUpdate` / `doCreate`）。
+    其余 38 处全部落在 `src/API/mock*`（内存 Mock 用同步状态实现整套 Promise 接口）：在
+    `eslint.config.js` 给 Mock 实现加**带理由的例外** —— 那里 `async` 只负责把同步返回值 /
+    同步抛错包成 Promise，维持与真实 API 相同的 resolve/reject 时序，强拆会和真实接口行为分叉。
+  - `no-misused-promises` 存量 56 处清零、无一条 disable：事件/回调属性统一在调用点显式处理
+    Promise —— `onClick={() => { void fn(); }}`、表单 `onSubmit={e => { void fn(e); }}`、带参回调
+    按签名转发；7 处内联 `onClick={async () => …}` 改为同步 handler 里 `void (async () => …)()`
+    保留原 try/finally 语义；`navCenterArgs.handleSaveConfig` 契约要求返回 Promise 的保持
+    `async () => { await handleSaveConfig(); }`。同步把 `tests/addSiteDialogAi` 的字符串守卫改为
+    匹配新包装写法（4 条用例全过）。
+  - 已启用的类型感知规则：`no-floating-promises`（既有）+ `require-await` + `no-misused-promises`；
+    余量 `no-unnecessary-type-assertion(67)` / `no-unsafe-*(60+)` 仍在排期。
+- `重构` **首屏样式按域拆分试点**（`src/index.css` 2211 行 → 入口 16 行 + 12 个分片）：
+  - `src/index.css` 只保留 `@import` 列表（顺序即层叠顺序），样式拆入 `src/styles/`：
+    `scrollbar.css` / `foundation.css`（主题 token，584 行）/ `lite-mode.css` / `base.css` /
+    `nav-ui.css`（412 行）/ `header-extras.css` / `interactions.css` / `touch-targets.css` /
+    `mobile.css` / `print.css` / `notes.css` / `error-rail.css`，最大分片 584 行。
+    逐行比对拆后内容与原文一致（仅去掉边界空行）；CSS 构建产物仍是单文件
+    `index-*.css`（30.5 KB，大小未变）。
+  - `tests/helpers/source.ts` 新增 `readIndexCss()`：按 `@import` 顺序拼回**浏览器最终看到的整份
+    CSS**（并统一 LF）；`source.ts` / `notesSource.ts` 的 `readSrcFile()` 遇到 `index.css` 自动
+    走它。17 个静态守卫测试改读整份样式，原有断言零放宽（70 条纯守卫 + 39 条 DOM 用例实测通过）。
+  - `docs/style-guide.md` 同步拆分后的样式落点说明。
+- `修复` 对比度审计脚本（`script/contrast-audit.mjs`）切设置中心面板时存在懒加载竞态：
+  点完 nav 立刻量 tab 数，可能量到上一屏的页签（backup 2 个页签却数出 3 个 → 第 3 个点不到）。
+  改为等待 `aria-current` 切到目标且面板正文真的换成新内容，再继续扫描；连续两次全绿。
+- `工程` 版本 v45.0.0（bump-version：31 文件 / 4579 行，样式拆分新增 12 个分片触发 major）。
+- 验证：typecheck / lint（0 error，warning 预算通过）/ 全量单测 4557 pass + 1 skip / build /
+  check:budget（index 250.66 KB，对 272 余量 7.8%；真实首屏 860.72 / 271.54 KB gzip）/
+  smoke / audit:a11y / audit:contrast / check:strict-idx / check:brand / check:api 全通过。
+
 ## 2026-12-19 · v44.15.0（第 4 批：首屏预算贴线治理）
 
 - `性能` **首屏预算贴线治理**（计划表第 4 批，sourcemap 逐模块归因）：

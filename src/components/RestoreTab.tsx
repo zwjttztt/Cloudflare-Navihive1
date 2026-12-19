@@ -158,7 +158,7 @@ export default function RestoreTab({
                     </Button>
                     <Button
                         variant='contained'
-                        onClick={handleRestoreLocal}
+                        onClick={() => { void handleRestoreLocal(); }}
                         disabled={!localData || restoring}
                         startIcon={restoring ? <CircularProgress size={18} /> : <UploadFileIcon />}
                     >
@@ -196,7 +196,7 @@ export default function RestoreTab({
                         />
                         <Button
                             variant='outlined'
-                            onClick={handleDecryptBackup}
+                            onClick={() => { void handleDecryptBackup(); }}
                             disabled={decrypting}
                             startIcon={decrypting ? <CircularProgress size={18} /> : undefined}
                         >
@@ -259,7 +259,7 @@ export default function RestoreTab({
                     </Typography>
                     <Button
                         size='small'
-                        onClick={() => loadRemoteFiles(config)}
+                        onClick={() => { void loadRemoteFiles(config); }}
                         disabled={listLoading || !config.url}
                         startIcon={listLoading ? <CircularProgress size={18} /> : <CloudDownloadIcon />}
                     >
@@ -391,7 +391,7 @@ export default function RestoreTab({
                         />
                         <Button
                             variant='outlined'
-                            onClick={handleRestoreRemote}
+                            onClick={() => { void handleRestoreRemote(); }}
                             disabled={!remotePassword || restoring}
                         >
                             解密并恢复
@@ -409,7 +409,7 @@ export default function RestoreTab({
                     <Button
                         sx={{ mt: 1.5 }}
                         variant='contained'
-                        onClick={handleRestoreRemote}
+                        onClick={() => { void handleRestoreRemote(); }}
                         disabled={!selectedRemote || restoring}
                         startIcon={restoring ? <CircularProgress size={18} /> : <CloudDownloadIcon />}
                     >

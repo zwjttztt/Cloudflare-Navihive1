@@ -1,9 +1,14 @@
 # 样式该写哪儿（2026-10-21，2026-10-24 补第 2.0 条特异性规则）
 
 > 承接质量评估 1.3：「新增组件时『该写哪儿』没有唯一答案」。
-> 现状是四处在定义视觉：`index.css`（1288 行、39 处 `!important`）、
-> 1225 处 `sx={}`、MUI theme 的 `styleOverrides`、以及 `App.css`。
+> 现状是四处在定义视觉：`src/styles/*.css`（`src/index.css` 入口按 `@import` 拼起，
+> 2026-12-19 从 2211 行单文件按域拆分，原 1288 行、39 处 `!important` 的旧数据留在
+> 历史记录里）、1225 处 `sx={}`、MUI theme 的 `styleOverrides`、以及 `App.css`。
 > 这一页给一条能直接照做的判断顺序，不是审美规范。
+>
+> 下文仍用「`index.css`」指代**整份入口样式**：实际改动请落到 `src/styles/` 对应域分片
+> （主题 token 在 `foundation.css`，导航主体在 `nav-ui.css`，记事本在 `notes.css` 等），
+> 不要改 `src/index.css` 的 `@import` 顺序（顺序即层叠顺序）。
 
 ## 一、四层各自管什么（从上到下，越靠上越优先改）
 

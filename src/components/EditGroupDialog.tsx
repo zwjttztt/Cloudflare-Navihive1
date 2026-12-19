@@ -202,7 +202,7 @@ const EditGroupDialog: React.FC<EditGroupDialogProps> = ({
                                 role='button'
                                 tabIndex={0}
                                 aria-label={`复制分组名称 ${group.name}`}
-                                onClick={handleCopyGroupName}
+                                onClick={() => { void handleCopyGroupName(); }}
                                 onKeyDown={e => {
                                     if (e.key === "Enter" || e.key === " ") {
                                         e.preventDefault();

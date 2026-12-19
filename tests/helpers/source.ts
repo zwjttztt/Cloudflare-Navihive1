@@ -23,8 +23,33 @@ export function projectDir(from: string = dirname(fileURLToPath(import.meta.url)
     throw new Error("找不到项目根目录");
 }
 
+/**
+ * 读「浏览器最终看到的整份 index.css」。
+ *
+ * 2026-12-19：src/index.css 从 2211 行单文件按域拆到 src/styles/*.css，
+ * 入口只剩 @import 列表。守卫要守的是整份样式（选择器/变量/媒体查询），
+ * 所以这里按 @import 顺序拼接；入口若又变回单文件（没有 @import）则原样返回。
+ */
+export function readIndexCss(from?: string): string {
+    const entry = resolve(projectDir(from), "src/index.css");
+    const raw = readFileSync(entry, "utf-8").replace(/\r\n/g, "\n");
+    const importRe = /^@import\s+["']([^"']+)["']\s*;/gm;
+    const parts: string[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = importRe.exec(raw))) {
+        parts.push(readFileSync(resolve(dirname(entry), m[1]), "utf-8").replace(/\r\n/g, "\n"));
+    }
+    return parts.length > 0 ? parts.join("\n") : raw;
+}
+
+function isIndexCss(rel: string): boolean {
+    const norm = rel.replace(/\\/g, "/").replace(/^\.\//, "");
+    return norm === "index.css" || norm === "src/index.css";
+}
+
 /** 读任意源码文件（相对项目根，如 "src/API/methods/migration.ts"） */
 export function readSrcFile(rel: string, from?: string): string {
+    if (isIndexCss(rel)) return readIndexCss(from);
     return readFileSync(join(projectDir(from), rel), "utf-8");
 }
 

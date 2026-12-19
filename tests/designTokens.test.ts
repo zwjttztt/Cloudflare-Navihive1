@@ -1,23 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
+import { readIndexCss } from "./helpers/source";
 
 const here = dirname(fileURLToPath(import.meta.url));
-// 单测会被复制到 script/tmp-tests/ 下再跑，这里逐级向上找真正的 src/index.css
-function findCss(): string {
-    for (let dir = here, i = 0; i < 6; i++) {
-        const candidate = resolve(dir, "src/index.css");
-        try {
-            return readFileSync(candidate, "utf8");
-        } catch {
-            dir = dirname(dir);
-        }
-    }
-    throw new Error("找不到 src/index.css");
-}
-const css = findCss();
+// 2026-12-19：index.css 拆成入口 + src/styles/*.css，readIndexCss 按 @import 拼回整份样式
+const css = readIndexCss(here);
 
 /**
  * 从块的 `{` 处开始按花括号配对找块尾，跳过 CSS 块注释（斜杠星号 … 星号斜杠）。

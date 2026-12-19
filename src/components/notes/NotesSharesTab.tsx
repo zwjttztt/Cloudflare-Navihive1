@@ -224,13 +224,15 @@ export default function NotesSharesTab({ shareApi, onNotify, onOpenNote, onClose
                                                         size='small'
                                                         startIcon={<LinkIcon fontSize='small' />}
                                                         data-share-action='copy'
-                                                        onClick={async () => {
-                                                            try {
-                                                                await navigator.clipboard.writeText(url);
-                                                                onNotify?.("已复制分享链接", "success");
-                                                            } catch {
-                                                                onNotify?.("复制失败（浏览器拒绝了剪贴板访问）", "error");
-                                                            }
+                                                        onClick={() => {
+                                                            void (async () => {
+                                                                try {
+                                                                    await navigator.clipboard.writeText(url);
+                                                                    onNotify?.("已复制分享链接", "success");
+                                                                } catch {
+                                                                    onNotify?.("复制失败（浏览器拒绝了剪贴板访问）", "error");
+                                                                }
+                                                            })();
                                                         }}
                                                     >
                                                         复制

@@ -13,16 +13,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { projectDir as findProjectDir, stripComments } from "./helpers/notesSource";
+import { projectDir as findProjectDir } from "./helpers/notesSource";
+import { readIndexCss } from "./helpers/source";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const projectDir = () => findProjectDir(here);
-// ⚠️ 换行归一化：index.css 在 Windows 上是 CRLF，守卫里写 `\n` 拼多行选择器会
-//    匹配不上（2026-10-22 踩到：选择器明明在文件里，indexOf 却返回 -1）。
-const readCss = (rel: string) =>
-    stripComments(
-        readFileSync(resolve(projectDir(), rel), "utf8").replace(/\r\n/g, "\n")
-    );
 
 /** 取出某条规则的花括号内容：给选择器，返回它自己的声明块 */
 function ruleBody(css: string, selector: string): string {
@@ -41,7 +36,8 @@ function ruleBody(css: string, selector: string): string {
     return "";
 }
 
-const CSS = () => readCss("src/index.css");
+// index.css 现拆成入口 + src/styles/*.css；readIndexCss 已做换行归一化并拼回整份
+const CSS = () => readIndexCss(here);
 
 test("编辑区文字光标：亮色主题钉成显眼蓝 #1a73e8", () => {
     const body = ruleBody(CSS(), ".cm-editor .cm-content {");

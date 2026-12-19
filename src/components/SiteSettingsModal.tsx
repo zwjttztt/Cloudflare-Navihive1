@@ -368,7 +368,7 @@ export default function SiteSettingsModal({
         <Tooltip title={copiedField === field ? "已复制" : label} open={copiedField === field || undefined}>
             <IconButton
                 size='small'
-                onClick={() => handleCopy(field)}
+                onClick={() => { void handleCopy(field); }}
                 disabled={!formData[field]}
                 aria-label={label}
             >
