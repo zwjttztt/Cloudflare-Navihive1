@@ -75,7 +75,7 @@
     "@types/markdown-it-footnote": "^3.0.4",
     "jspdf": "^4.2.1",
     "katex": "^0.19.1",
-    "markdown-it": "^14.3.3",
+    "markdown-it": "^15.0.3",
     "markdown-it-footnote": "^4.0.0",
     "mermaid": "^12.4.1",
     "pinyin-match": "^1.2.10",
