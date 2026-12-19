@@ -12,6 +12,29 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-19 · v45.1.5（依赖升级：11 个包，patch 6 + minor 5）
+
+- `工程` **低风险依赖升级评估落地（6215a77），11 个包（patch 6 + minor 5），不含任何大版本**：
+  - patch 6：`@codemirror/view` 6.44.2→6.44.3、`@types/node` 22.20.7→22.20.8（主版本仍 22，与
+    CI Node 22 对齐）、`@types/react` 19.3.3→19.3.4、`markdown-it` 14.3.3→14.3.4、
+    `vite` 8.4.1→8.4.4、`@cloudflare/workers-types` 5.20261208.1→5.20261217.1（日期码版本，
+    同一 5.x）。
+  - minor 5：`cf` 1.1.0→1.2.0、`eslint` 10.16.0→10.17.0、`markdown-it-footnote` 4.0.0→4.1.0、
+    `typescript-eslint` 8.74.0→8.76.0、`wrangler` 4.171.0→4.176.0。
+  - 写法按既有风格：`package.json` 仅改 2 行（`@cloudflare/workers-types` 保持 `^` 并更新为
+    `^5.20261217.1`；`vite` 原为精确写法，保持 `8.4.4`）；其余 9 项在既有 caret 范围内由
+    `npm update` 前进，只动 `package-lock.json`。`overrides` 未动（rolldown 仍钉 1.3.4）。
+  - 未升及原因：`@cloudflare/vite-plugin` 2.0.3→2.2.0 虽属 minor，但直接参与 Vite 构建/产物
+    路径且本轮已动 vite，按「强相关先不升」留作单独评估；大版本一律不升 —— `typescript`
+    7.1.2、`jsdom` 31.3.0、`markdown-it` 15.1.1、`mermaid` 13.0.0、`@types/node` 26.6.12。
+  - 评估时没有任何一项引起门禁失败、无需回退。
+- `验证` 本地全链：typecheck 0；lint 0 error（既有 react-refresh 警告，预算 0/0）；
+  全量单测 4573 pass + 1 skip / 0 fail（NAVIHIVE_TEST_CONCURRENCY=2 + 2GB 堆）；
+  build 成功；budget 37/37；smoke 全通过；a11y 0 不合格、contrast 0 不合格；
+  strict-idx 0 处；OpenAPI 188 端点一致；品牌三处一致。版本按 bump 规则判 patch
+  （本轮可计规模只有 CHANGELOG 文档：1 文件 / 23 行；依赖变化在 package.json 与
+  package-lock.json 里，按规则两者不计入规模）：**v45.1.5**。
+
 ## 2026-12-19 · v45.1.4（公开端点限流「跨 isolate 不共享」登记为已知边界）
 
 - `安全` **登记已知边界而非改限流（QA 审计 P2-3 收口）**：AI / 图标代理 / 错误上报 / CSP 上报等
