@@ -12,6 +12,28 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-19 · v45.1.4（公开端点限流「跨 isolate 不共享」登记为已知边界）
+
+- `安全` **登记已知边界而非改限流（QA 审计 P2-3 收口）**：AI / 图标代理 / 错误上报 / CSP 上报等
+  公开端点用 `worker/rateLimit.ts` 的 isolate 内存滑动窗口限流（RUM 等也走它）—— 窗口在 isolate
+  进程内存里，**跨 Worker isolate / 实例回收 / 重启不共享**，Cloudflare 形态下实际放行量约为
+  「配置值 × 生效 isolate 数」，是**近似配额**；自托管单进程是精确的。这一条写进 `SECURITY.md`
+  「已知的安全边界（不是 bug，但你要知道）」，`worker/rateLimit.ts` 文件头补一句指向该节。
+  取舍与文件头一致：这些端点高频、低价值、没有凭据可撞，为它们每次写 D1 CAS 反而把防滥用
+  变成新的滥用面；撞凭据 / 写操作 / 消耗 D1 写入配额的高风险路径仍走 D1 CAS 持久化限流。
+  同时写明这条界限不构成放宽任何东西的理由：未知探测状态仍保持「未知」而不是判失效，
+  SSRF / CSP 防护照旧。**只改文档与注释，限流实现零逻辑改动。**
+- `修复` **一并带上 v45.1.3 发布后的 CI 真实 e2e 修复 `2a53b9a`**（及其 CHANGELOG 补记 `81496fd`）：
+  `restoreRevision` 摘出 `api.restoreNoteRevision` 方法引用时丢了 `this`，运行时
+  `Cannot read properties of undefined (reading 'request')`、恢复版本按钮直接失败；改为
+  `api.restoreNoteRevision.bind(api)`（全仓排查 `const x = api.y;` 无 bind 仅此一处）。
+  v45.1.3 的 tag/提交 `d206c6f` 不含这次修复，故随本版本一起发出。
+- `验证` 本地全链：typecheck 0；lint 0 error（既有 react-refresh 警告，预算 0/0）；
+  全量单测 4573 pass + 1 skip / 0 fail（NAVIHIVE_TEST_CONCURRENCY=2 + 2GB 堆）；
+  build 成功；budget 37/37；smoke 全通过；a11y 0 不合格、contrast 0 不合格；
+  strict-idx 0 处；OpenAPI 188 端点一致；品牌三处一致。版本按 bump 规则判
+  patch：**v45.1.4**。
+
 ## 2026-12-19 · v45.1.3（记事本：恢复版本不再误弹冲突框 + 失焦落盘失败自动重试）
 
 - `修复` **恢复历史版本与在飞保存交错，误弹「有人在别处改过」（QA 审计 P2-1）**：
