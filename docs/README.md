@@ -46,6 +46,7 @@
 | [`dependency-upgrade-assessment.md`](dependency-upgrade-assessment.md) | 大版本依赖升级的实测结论（不是「看版本号猜」那套） |
 | [`dual-deploy-arch-2026-10-14.md`](dual-deploy-arch-2026-10-14.md) | 双部署（Cloudflare + VPS）的架构前提与代价，解释为什么会有两条发布路径。架构决策记录：日期是决策日，不是过期日 |
 | [`mobile-touch-audit-2026-11-02.md`](mobile-touch-audit-2026-11-02.md) | **当前有效的移动端触控规范**：24×24 / 44×44 分档理由、双视口 0 违规结论、fail-closed 闸门。`script/a11y-audit.mjs` 的分档就是照它实现的 —— 改档位先改这份 |
+| [`cloudflare-zone-baseline.md`](cloudflare-zone-baseline.md) | Cloudflare Zone 缓存基线：`browser_cache_ttl=0`（Respect Existing Headers）的由来、复核命令与回滚值；改边缘缓存前先读 |
 
 > `style-guide.md` / `state-map.md` 原来叫 `style-guide-2026-10-21.md` / `state-map-2026-10-21.md` ——
 > 它们是长期文档，日期后缀是误加的，已去掉。`mobile-touch-audit-2026-11-02.md` 保留日期后缀的唯一原因是

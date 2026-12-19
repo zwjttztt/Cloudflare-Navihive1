@@ -166,8 +166,10 @@ requestAnimationFrame(() => document.getElementById("boot-skeleton")?.remove());
 // require-trusted-types-for，两边行为一致。
 //
 // 2026-12-16 P1：注册 URL 带构建号 —— home 走 Cloudflare 代理时，Zone 的
-// Browser Cache TTL（14400s）实测会覆盖 /sw.js 的 max-age=0（变成 4 小时）。
-// 每次发布换查询串，新 SW 脚本就不会被中间缓存挡住；开发/测试环境构建号为空，仍是 /sw.js。
+// Browser Cache TTL（14400s）曾覆盖 /sw.js 的 max-age=0（变成 4 小时）。
+// 2026-12-19 第 7 批已把 Zone 改为 Respect Existing Headers，线上 /sw.js 回到 max-age=0；
+// 这里仍保留每次发布换查询串作为纵深防御，防止 Zone 配置回退时新 SW 被中间缓存挡住。
+// 开发/测试环境构建号为空，仍是 /sw.js。
 const SW_BUILD = localBuildVersion();
 const SW_URL = SW_BUILD ? `/sw.js?v=${encodeURIComponent(SW_BUILD)}` : "/sw.js";
 

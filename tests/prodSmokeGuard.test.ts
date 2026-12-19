@@ -74,3 +74,16 @@ test("退出码语义：不可达与断言失败要分开（--tolerate-down 只�
         "汇总后必须按失败数退出 1（--tolerate-down 只赦免「连不上」，不赦免断言失败）"
     );
 });
+
+test("Service Worker 缓存断言不许退化成只验 must-revalidate", () => {
+    // 2026-12-19 第 7 批把 Zone Browser Cache TTL 改成 Respect Existing Headers 后，
+    // home 的 /sw.js 已经实测回到源站 max-age=0；断言不能再放宽回「只要有 must-revalidate」。
+    assert.ok(
+        /swCache\.includes\("max-age=0"\)/.test(code),
+        "prod-smoke 必须钉住 /sw.js max-age=0，防止 Zone TTL 回退到 14400 而线上冒烟仍绿"
+    );
+    assert.ok(
+        /swCache\.includes\("must-revalidate"\)/.test(code),
+        "prod-smoke 必须继续钉住 /sw.js must-revalidate"
+    );
+});

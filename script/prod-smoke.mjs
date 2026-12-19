@@ -171,15 +171,19 @@ const favicon = await get("/favicon.ico");
 check("静态资产 /favicon.ico 可取（200 或 304）", [200, 304].includes(favicon.status), `status=${favicon.status}`);
 
 // 2026-12-17 补：部署一致性里最容易漂的四项（此前只在人工验收里看过）。
-// /sw.js 在 home 会被前置缓存层加 max-age=14400（CF Zone/反代覆盖属已知差异，靠 URL
-// 版本化绕开），所以这里只要求「带 must-revalidate」——两站当前都满足，缺失才说明
-// 反代把整条 Cache-Control 吃掉了。
+// /sw.js 在 home 曾因 CF Zone Browser Cache TTL（14400s）被覆盖成 max-age=14400；
+// 2026-12-19 第 7 批已把 Zone 改为 Respect Existing Headers（browser_cache_ttl=0），
+// 两站都应回源站的 max-age=0。这里继续钉住 max-age=0 + must-revalidate：
+// 一是证明 Zone 配置没回退，二是防反代把整条 Cache-Control 吃掉。
 const sw = await get("/sw.js");
 const swType = sw.headers?.get("content-type") ?? "";
 const swCache = sw.headers?.get("cache-control") ?? "";
 check(
-    "Service Worker /sw.js 可取、是 JS 且缓存头要求回源校验（must-revalidate）",
-    sw.status === 200 && swType.includes("javascript") && swCache.includes("must-revalidate"),
+    "Service Worker /sw.js 可取、是 JS 且缓存头不缓存（max-age=0 + must-revalidate）",
+    sw.status === 200 &&
+        swType.includes("javascript") &&
+        swCache.includes("max-age=0") &&
+        swCache.includes("must-revalidate"),
     `status=${sw.status} · ${swType || "无 Content-Type"} · ${swCache || "无 Cache-Control"}`
 );
 const secTxt = await get("/.well-known/security.txt");

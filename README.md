@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v44.9.0**（2026-12-17）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v45.1.1**（2026-12-19）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v45.1.1**：第 7 批 CF Zone 规则——`zwjttzt.com` 的 Browser Cache TTL 改为 Respect Existing Headers（`browser_cache_ttl=0`），`/sw.js` 不再被 4 小时 TTL 覆盖；`prod-smoke` 加强为 `max-age=0 + must-revalidate`，URL 版本化保留为纵深防御。
 - **v44.9.0**：全面审查 P3（收尾）——兼容基线统一为 `firefox >= 113`（`color-mix()` 全基线内，无需兜底）；`npm run deploy` 对齐 `cf deploy --prebuilt`；`manifest.webmanifest` 图标 URL 随发布版本化；ESLint 类型感知规则覆盖 `src/API` 与 `src/hooks`；继续拆分超长文件；README 与现状对齐。
 - **v44.8.0**：全面审查 P2——社交卡片元信息绝对化（`shared/ogMeta.ts`）、设置中心全量面板审计、未知 `/api` 前缀先回 404、无效分享回 SPA 空态、新增 `/.well-known/security.txt`。
 - **v44.7.0**：全面审查 P1——Cloudflare 明文 HTTP 统一 308 跳 HTTPS、`/api/rum` 按 IP 限流、缺失静态资源 404 一律 `no-store`、启动脚本与 Service Worker URL 版本化绕过 Zone 缓存。

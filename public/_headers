@@ -131,10 +131,11 @@
   Cache-Control: public, max-age=60
 
 # Service Worker 不能强缓存，否则发新版后老客户端拿不到新壳子
-# ⚠️ 走 Cloudflare 代理的 host 会被 Zone 的 Browser Cache TTL（当前 14400s）覆盖这条；
-# 所以前端注册 URL 带构建号（main.tsx），启动脚本 URL 带发布版本号（index.html），
-# 靠换 URL 绕开中间缓存的 4 小时窗口。要彻底对齐可把 Zone 设为 Respect Existing Headers
-# 或给 /sw.js 加一条 Cache Rule（不强制改，避免影响同 zone 其它站点）。
+# Zone 基线（2026-12-19 第 7 批）：zwjttzt.com 的 Browser Cache TTL 已从 14400s
+# 改为 Respect Existing Headers（API browser_cache_ttl=0），home 上 /sw.js 实测
+# 回到源站 max-age=0；复核命令与回滚值见 docs/cloudflare-zone-baseline.md。
+# 前端注册 URL 带构建号（main.tsx）、启动脚本 URL 带发布版本号（index.html）的判断继续保留，
+# 作为纵深防御：即使将来 Zone 配置回退，发布仍不会因中间缓存拿到旧壳。
 /sw.js
   Cache-Control: public, max-age=0, must-revalidate
 

@@ -12,6 +12,28 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-19 · v45.1.1（第 7 批：CF Zone 缓存规则对齐）
+
+- `性能` **CF Zone Browser Cache TTL 改为 Respect Existing Headers**：`zwjttzt.com`
+  的 `browser_cache_ttl` 由 `14400`（4 小时）改为 `0`（API 语义即尊重源站响应头，
+  2026-12-19T05:25:36Z 生效）。此前 `home.zwjttzt.com/sw.js` 实测被 Zone 覆盖成
+  `Cache-Control: public, max-age=14400, must-revalidate`，而源站 `public/_headers`
+  声明的是 `max-age=0`；改后带随机查询串强制新缓存键复核，home / myhp 的 `/sw.js`
+  都回到 `max-age=0 + must-revalidate`，HTML 仍是 `max-age=60, stale-while-revalidate=60`。
+  新增 `docs/cloudflare-zone-baseline.md` 记录 Zone ID、复核命令与回滚值；启动脚本 /
+  Service Worker 的 URL 版本化继续保留为纵深防御，不因为 Zone 修好就撤掉。
+- `测试` **线上冒烟收紧 SW 缓存断言**：`script/prod-smoke.mjs` 不再只验
+  `must-revalidate`，改为同时要求 `max-age=0`；`tests/prodSmokeGuard.test.ts`
+  新增反向守卫，防止断言被放宽后 Zone TTL 回退而冒烟仍绿。变异验证：删掉
+  `swCache.includes("max-age=0")` 后守卫红 1 条，恢复后 5/5 通过。两站线上只读冒烟
+  各 24/24 通过（home / myhp 都显示 `public, max-age=0, must-revalidate`）。
+- `验证` 本地全链：typecheck 0；lint 0 error（25 条既有 react-refresh 警告，预算 0/0）；
+  全量单测 **4565 pass + 1 skip**；build 成功；budget 37/37；smoke 全通过；
+  a11y 0 不合格、contrast 0 不合格；strict-idx 0 处；OpenAPI 188 端点一致；品牌三处一致。
+  本地覆盖率在所有单测通过后因沙箱堆上限耗尽（`heap out of memory`）中断，未原样重跑，
+  第 2 层行/函数地板交 CI 判定。版本按 bump 规则判 **patch**：5 文件 / 107 行
+  （bump 时计入的源码/文档改动；发布同步文件另算）。
+
 ## 2026-12-19 · v45.1.0（第 6 批：gitleaks 白名单收敛 + CSP 聚合 + undici fail-closed）
 
 - `安全` **gitleaks 白名单收敛**（审计 P2）：
