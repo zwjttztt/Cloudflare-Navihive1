@@ -11,12 +11,8 @@
 // 范式照抄 src/API/http.ts + methods/*.ts —— 那套已经跑了很久，
 // 并且有 tests/clientSurface.test.ts 盯着「域没混回原型」这类静默失效。
 
-import {
-    LoginResponse,
-    SessionInfo,
-    DEFAULT_TOKEN_TTL,
-    REMEMBER_TOKEN_TTL,
-} from "../http";
+import { DEFAULT_TOKEN_TTL, REMEMBER_TOKEN_TTL } from "../configKeys";
+import type { LoginResponse, SessionInfo } from "../http";
 import type {
     AuthCredentialsResponse,
     RecoveryStatusResponse,

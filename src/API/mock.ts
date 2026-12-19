@@ -1,4 +1,5 @@
-import { Group, Site, Note, NoteAttachment, BootstrapData, DEFAULT_TOKEN_TTL } from "./http";
+import type { Group, Site, Note, NoteAttachment, BootstrapData } from "./http";
+import { DEFAULT_TOKEN_TTL } from "./configKeys";
 import { validateFolderMove } from "../utils/folderTree";
 // 会话标记 cookie 的读写与真客户端共用同一份实现（见 transport.ts 的说明）：
 // 演示模式以前自己拼字符串、还漏了 Max-Age，和真机行为分叉且不会报错。

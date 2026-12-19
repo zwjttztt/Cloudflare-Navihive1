@@ -11,7 +11,8 @@
 // 范式照抄 src/API/http.ts + methods/*.ts —— 那套已经跑了很久，
 // 并且有 tests/clientSurface.test.ts 盯着「域没混回原型」这类静默失效。
 
-import {
+import { IMPORT_PROGRESS_MEDIA } from "../types";
+import type {
     NotesImportPayload,
     ExportData,
     ImportResult,
@@ -23,7 +24,6 @@ import {
     RecycleBatchRestoreResult,
     ImportOptions,
     ImportProgress,
-    IMPORT_PROGRESS_MEDIA,
     AiStatus,
     AiSuggestResponse,
     AiTestResponse,

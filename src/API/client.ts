@@ -17,7 +17,7 @@
 //    private 成员 TS 不允许。它们是内部实现，外部不要直接碰。
 // ⚠️ 别在 clientMethods/*.ts 里 import 本文件的值（会成环），只 import 类型。
 
-import { DEFAULT_TOKEN_TTL } from "./http";
+import { DEFAULT_TOKEN_TTL } from "./configKeys";
 import { IDEMPOTENCY_HEADER, RETRY_AFTER_HEADER } from "./httpConstants";
 import { REQUEST_ID_HEADER } from "../../shared/requestId";
 // ⚠️ 只 import timeoutTierOf（不带全量清单的那半）。别把 resolveRouteTier 引进来 ——

@@ -285,8 +285,12 @@ const BUDGET_KB = 272;
 // 259.47 —— 2026-11-08 四项需求批次照实更新（见 BUDGET_KB 上方那段实测与归因）。
 // 262.13 —— 2026-11-29 代码层优化批次照实更新（理由见 BUDGET_KB 上方那段）。
 // 263.41 —— 2026-11-29 v39.2.0 前端错误上报修复照实更新（+577 B，理由见 BUDGET_KB 上方那段）。
-// 252.38 —— 2026-11-30 v39.3.2 备份控制器整块搬进设置懒块（理由见 BUDGET_KB 上方那段）。
-const BASELINE_KB = 252.38;
+// 250.46 —— 2026-12-19 第 4 批首屏预算贴线治理（详见本文件上面那段归因说明）。
+// 治理前真实实测已到 258.70 KB（272 的 5% 线 259.05 只剩 0.35 KB），本批从 index 回收
+// 8.24 KB：http barrel 副作用链泄漏的 transferVersion(3.91) + crypto(2.50) 等约 6.4 KB
+// 真正移出首屏，iconCache/iconBatch 用显式 icon-core 共享块放回独立 preload（与原状一致，
+// 不增加请求）。首屏总量从 868.84 / 274.46 gzip 降到 860.51 / 271.46 gzip。
+const BASELINE_KB = 250.46;
 
 function indexChunk(): { name: string; kb: number } | null {
     const assets = join(findProjectDir(), "dist", "client", "assets");
@@ -408,8 +412,13 @@ const FIRST_SCREEN_BUDGET_GZIP_KB = 306;
 //   词典回到懒块（只在用户开启拼音搜索后才下载）。jspdf/html2canvas 及其传递
 //   依赖均按动态导入边界落在独立懒块，首屏构成逐块核对过（index/mui-core/react/
 //   vendor/css 均未变），这是**真实回收**而非指标美化。
-const FIRST_SCREEN_BASELINE_RAW_KB = 855.9;
-const FIRST_SCREEN_BASELINE_GZIP_KB = 270.5;
+// 860.51 / 271.46 —— 2026-12-19 照实更新（第 4 批首屏预算贴线治理后的实测）。
+// 旧基线 855.9 / 270.5 是 2026-12-09 的值；期间累计已漂到 868.84 / 274.46（仍在 5%
+// 容差内所以没红）。本批清掉 http barrel 副作用链带进首屏的备份版本闸门 + crypto
+// （真回收约 6.4 KB raw）后实测落到 860.51 / 271.46；5% 余量断言仍按 928 / 306 判，
+// 现余量 7.8% / 12.7%，不是靠抬预算换的漂亮数字。
+const FIRST_SCREEN_BASELINE_RAW_KB = 860.51;
+const FIRST_SCREEN_BASELINE_GZIP_KB = 271.46;
 
 /** 首屏测量结果的别名（字段形状由 script/bundleBudgetGate.mjs 定义，这里不重复声明） */
 type FirstScreen = FirstScreenMeasure;

@@ -11,7 +11,7 @@
 import {
     INACTIVE_DISABLE_DAYS_DEFAULT,
     INACTIVE_DELETE_GRACE_DAYS_DEFAULT,
-} from "../API/http";
+} from "../API/configKeys";
 import { parseApiError, isAuthError } from "../API/apiError";
 
 /**

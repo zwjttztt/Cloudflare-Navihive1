@@ -437,6 +437,11 @@ export default defineConfig({
           // 右栏「最近访问」复用卡片图标状态机后，rolldown 会把 iconApi 抽成第 9 个首屏块；
           // 它很小，并回 vendor，避免多一次往返（预算用例按块数卡 8）。
           if (/src[\\/]utils[\\/]iconApi\.ts$/.test(id)) return "vendor";
+          // 2026-12-19 首屏预算治理：图标缓存 / 批量取图是「卡片与设置弹窗共享」的一块，
+          // 之前 rolldown 会把它拆成独立的 iconBatch 首屏 preload 块；清掉 http barrel 的
+          // 副作用链后自动分组把它并回了 index（首屏总字节不变，但 index 子指标虚高 5.8KB）。
+          // 明确放回独立共享块，保持 index 只算入口自身逻辑（与 10-12 分块策略一致）。
+          if (/src[\\/]utils[\\/](iconCache|iconBatch)\.ts$/.test(id)) return "icon-core";
           // 2026-12-08：设置页复用 useSiteIcon 后，rolldown 又把三个 <2KB 的共享小模块
           // 抽成独立首屏块（accountScope / configKeys / url），块数从 8 涨到 9。
           // 它们都是纯常量/纯函数，并回 vendor 只多 ~2KB，换少两次往返 —— 与 iconApi 同一条取舍。

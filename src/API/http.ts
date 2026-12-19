@@ -20,6 +20,11 @@ export {
     sanitizeLocalPrefs,
     sanitizeIconUrl,
 } from "./methods/internals";
-export { EXPORT_VERSION, normalizeImportData } from "./methods/transfer";
+// ⚠️ 2026-12-19 首屏预算治理：必须直接指向 `transferVersion`，不能再写
+// `export { … } from "./methods/transfer"` —— 首屏文件会 import 本 barrel 的常量
+// （CRON_LAST_ERROR_KEY 等），顺着 transfer 的 side-effect 链把整份 transferVersion
+// （3.9 KB）和它依赖的 crypto（2.5 KB，含备份 AEG/AES）拖进 index chunk；
+// transfer.ts 只是导入/导出业务入口，不应该被任何首屏路径摸到。
+export { EXPORT_VERSION, normalizeImportData } from "./methods/transferVersion";
 // 类型再导出：只有类型，编译期就擦掉了，不会把 navigationApi.ts 拖进浏览器包
 export type { NavigationAPI } from "./navigationApi";

@@ -14,10 +14,7 @@ import {
 import { NavigationClient } from "./API/client";
 import { MockNavigationClient } from "./API/mock";
 import { UNAUTHORIZED_EVENT } from "./API/transport";
-import {
-    BootstrapData,
-    type Site,
-} from "./API/http";
+import type { BootstrapData, Site } from "./API/http";
 import { GroupWithSites } from "./types";
 import { AppConfigProvider } from "./context/AppConfigContext";
 import { NotifyContext } from "./context/NotifyContext";

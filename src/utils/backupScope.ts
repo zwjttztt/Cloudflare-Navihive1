@@ -22,8 +22,8 @@ import {
     isPerUserAppearanceKey,
     isSecretConfigKey,
     isUserScopedConfigKey,
-    type LocalPrefsBackup,
-} from "../API/http";
+} from "../API/configGuards";
+import type { LocalPrefsBackup } from "../API/types";
 
 /** 当前登录者。`null` 表示未启用登录的单账号部署（那人对整站有全权） */
 export type BackupActor = { role: "owner" | "user" } | null;

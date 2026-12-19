@@ -12,6 +12,34 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-19 · v44.15.0（第 4 批：首屏预算贴线治理）
+
+- `性能` **首屏预算贴线治理**（计划表第 4 批，sourcemap 逐模块归因）：
+  - 治理前实测 `index` **258.70 KB**（预算 272，5% 线 259.05，仅余 0.35 KB / 余量 5.14%）；
+    真实首屏 868.84 KB / 274.46 KB gzip（预算 928 / 306，余量 6.8% / 11.5%）。
+  - 根因：`src/API/http.ts` 的 `export { … } from "./methods/transfer"` 再导出链。首屏模块
+    （`client.ts`、`clientMethods/auth+system`、`mock.ts`、`useAccountSession`、`authFlow`、
+    `useCronErrorNotice`、`backupScope`、`App`）为取几个运行时常量或未标 `import type` 的类型导入
+    仍 import 这个 barrel，构建保留 `transfer → transferVersion`（3.91 KB 备份版本闸门）
+    与 `transfer → crypto`（2.50 KB PBKDF2 / AES 备份加解密）整条副作用链进入口块 ——
+    两者只被懒加载的备份 / 恢复 / 恢复密钥块用得到。
+  - 修法（零行为变化）：`http.ts` 再导出直连 `./methods/transferVersion`；首屏常量改为直连
+    定义处（`configKeys` 的 token TTL / 沉睡阈值 / cron 错误键、`types` 的 `IMPORT_PROGRESS_MEDIA`、
+    `configGuards` 的备份判定函数）；`App.tsx` 改 `import type`；`tests/precacheManifest.test.ts`
+    增两条首屏禁入标记（`BACKUP_VERSION_TOO_NEW`、`navihive-aes-v1`）防副作用链回流。
+  - 图清理后 rolldown 自动把原独立的 `iconBatch` 首屏 preload 块（`iconCache` + `iconBatch`）
+    并回了 `index`（首屏总量不变、子指标虚高 5.8 KB）：`vite.config.ts` 的 `manualChunks`
+    显式归入 `icon-core` 共享块，还原为独立 preload（首屏 JS 块仍 7 个，不新增请求）。
+  - 治理后：`index` **250.46 KB**（−8.24 KB；对 272 余量 **8.60%** ≥7%）；真实首屏
+    **860.51 KB / 271.46 KB gzip**（−8.33 KB raw / −3.01 KB gzip，余量 7.8% / 12.7%）。
+  - `mui-core` 315.29 KB 逐模块归因（@mui 242.49 / @popperjs 19.45 / @emotion 18.01 /
+    react 11.6 / stylis 等）确认均为首屏真实用到的主题与控件，无可无痛移出的懒专用模块，
+    本次不动（归因明细见 workspace `bundle-budget-batch4-2026-12-19.md`）。
+- `工程` `tests/bundleBudget.test.ts` 基线常量与注释同步实测（`BASELINE_KB = 250.46`、
+  `FIRST_SCREEN_BASELINE_RAW_KB/GZIP_KB = 860.51 / 271.46`），预算 272 / 928 / 306 不变。
+- 验证：typecheck / lint / 全量单测 4557 pass + 1 skip / build / check:budget / smoke /
+  audit:a11y / audit:contrast / strict-idx 全绿。
+
 ## 2026-12-18 · v44.14.0（第 3 批：e2e:auth 覆盖扩展 + 修复真实浏览器回归抓到的 5 个缺陷）
 
 - `工程` **e2e:auth 第 3 批**（计划表第 3 批，真实 Chrome + 临时自托管）：`script/auth-flows-e2e.mjs`

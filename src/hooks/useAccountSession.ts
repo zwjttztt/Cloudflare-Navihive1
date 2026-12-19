@@ -12,7 +12,7 @@ import type { AccountInfo, SessionInfo } from "../API/http";
 import {
     INACTIVE_DISABLE_DAYS_KEY,
     INACTIVE_DELETE_GRACE_DAYS_KEY,
-} from "../API/http";
+} from "../API/configKeys";
 import { setAccountUid } from "../API/offlineQueue";
 import { setUndoAccountUid } from "../utils/undoPersist";
 import { clearSessionBoundary } from "../utils/sessionBoundary";

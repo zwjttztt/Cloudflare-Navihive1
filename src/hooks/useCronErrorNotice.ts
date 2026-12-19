@@ -6,7 +6,7 @@
 // 已经搬进打开设置才挂载的懒块。拆开之后首屏只承担这个小 hook，
 // 导数据 / 加解密 / 网盘写入那十几 KB 跟着面板一起懒加载。
 import { useEffect, useMemo, useRef } from "react";
-import { CRON_LAST_ERROR_KEY } from "../API/http";
+import { CRON_LAST_ERROR_KEY } from "../API/configKeys";
 import { pickCronError } from "../utils/cronErrorNotice";
 import { cronErrorDismissed, dismissCronError } from "../utils/cronErrorDismiss";
 import type { NotifyFn } from "../context/NotifyContext";

@@ -50,6 +50,11 @@ function readManifest() {
 const LAZY_ONLY_MARKERS: Array<{ marker: string; of: string }> = [
     { marker: "nav-bulk-bar", of: "BulkActionBar（进入多选才出现）" },
     { marker: "nav-command-palette", of: "CommandPalette（按快捷键才打开）" },
+    // 2026-12-19 第 4 批：首屏模块经 API/http barrel 间接 import 了 transfer 链，
+    // 把备份版本闸门与 crypto 整份拖进 index（首屏预算被吃回贴线）。这两个标记只在
+    // 懒加载的备份/恢复/登录相关块里用得到，出现在首屏即说明 barrel 副作用链又漏了。
+    { marker: "BACKUP_VERSION_TOO_NEW", of: "备份版本闸门 transferVersion（只被懒加载备份块用）" },
+    { marker: "navihive-aes-v1", of: "API/crypto（只被备份与恢复密钥懒块用）" },
 ];
 
 /**
