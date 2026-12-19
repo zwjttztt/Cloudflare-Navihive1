@@ -239,7 +239,9 @@ const KEYBOARD_SENSOR_OPTS = { coordinateGetter: sortableKeyboardCoordinates };
 
 function App() {
 
-    // 方案 D：≥1920 才显示右侧辅助栏；<1920 完全保持原布局。
+    // 方案 D：≥1480 才显示右侧辅助栏；<1480 完全保持原布局。
+    // （v39.9.0 原设计是 ≥1920，v39.9.1 因「1920 屏 + 125% 缩放」CSS 视口只有 1536
+    // 永远不触发，下移到 1480 —— 见 CHANGELOG v39.9.1 那节，别按这行注释改回 1920。）
     const wideViewport = useMediaQuery("(min-width:1480px)");
 
     // 只读数据层切片：分组 / 加载中 / 错误状态与 bootstrap 落地逻辑已抽到 useSites，

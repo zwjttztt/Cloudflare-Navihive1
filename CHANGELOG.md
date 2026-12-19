@@ -12,6 +12,40 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-19 · v45.1.2（失效检测本机数据按账号隔离）
+
+- `修复` **linkHealth 五份本机键按账号分桶（QA 审计 P1）**：`deadLinks` / `linkProbe` /
+  `linkWhitelist` / `linkSuspect` / 旧标记降级基线（`linkHealthEvidenceDemotedAt`）原先躺在
+  无后缀的全局键里 —— 同一台浏览器 A 登出、B 登入后，A 标死的链接会挂在 B 的卡片上；
+  开了 `link.healthSync` 的设备还会把 A 的证据整体上传进 B 的云端 configs（防抖上传与
+  同步开关开启时都直接 `JSON.stringify(exportLinkHealth())` 发 `api.setConfig`）。
+  现在五个键全部走 accountScope 的 scopedKey（`navihive:deadLinks:u<id>` / `:anon`），与
+  notesSync / siteSync / undoPersist / offlineQueue 同一套机制：读写动态取当前账号，
+  linkHealth 没有内存缓存，换账号下一次读到的就是另一份，不需要往 sessionBoundary
+  再加清场步骤。`exportLinkHealth` / `mergeLinkHealth` / `demoteLegacyDeadMarks` 的所有
+  读写都经过同一组 accessor —— healthSync 上传的是当前账号的快照，云端合并也只落
+  当前账号名下的表。
+  存量数据一次性「认领」迁移：分桶键还没有内容而老全局键有数据时，把老数据搬进
+  当前账号名下（先写后删，scoped 写失败时全局键保留重试）；删全局键是必须的，否则
+  第二个账号登录会把同一份当成自己的。「搬到当时在线的那个人名下」是唯一能做的
+  归属判断 —— 这本来就是单账号时代的本机数据，机器上当时只有一个人的证据，不清空。
+  迁移基线同样分账号：B 首次登录会建立自己的基线，云端合并回来的旧标记在该账号下
+  照样降级一次，语义与 v36.0.0 的基线设计一致。
+- `测试` 新增 `tests/linkHealthScope.test.ts` 五条回归：① A 标死切 B 读不到、B 标的也
+  进不了 A 的表（scopedKey 被拿掉这条立刻红）；② 白名单（误判纠偏）分桶；③ healthSync
+  导出的快照只含当前账号条目，故意把 B 的快照喂给 A 的会话，污染也只能停在 A 自己
+  的表里、绝不写进全局键；④ 老全局键一次性认领且不被第二个账号继承；⑤ anon 档与
+  已登录账号互不可见。`linkDemote` 的种子数据改为直接写分桶后的真键 —— 写全局键虽能
+  被认领迁移捡回来，但那测的是迁移不是降级本身，且 scopedKey 被改回去它也照样绿。
+- `工程` `App.tsx` 方案 D 注释与实际断点对齐：断点 v39.9.1 起已是 1480（1920 屏 + 125%
+  缩放时 CSS 视口仅 1536，≥1920 永不触发），注释补上出处并提醒别照着改回 1920。只改注释。
+- `验证` 本地全链：typecheck 0；lint 0 error（既有 react-refresh 警告，预算 0/0）；
+  全量单测 4570 pass + 1 skip / 0 fail（NAVIHIVE_TEST_CONCURRENCY=2 + 2GB 堆）；
+  build 成功；budget 37/37；smoke 全通过；a11y 0 不合格、contrast 0 不合格；
+  strict-idx 0 处；OpenAPI 188 端点一致；品牌三处一致。版本取 patch **v45.1.2**
+  （发布主理人指定；机械规则若把已提交的 P1 修复按行数计入会判 minor ——
+  3 文件 / 219 行超 patch 线 200 行，其中 137 行是新增测试，特此留痕）。
+
 ## 2026-12-19 · v45.1.1（第 7 批：CF Zone 缓存规则对齐）
 
 - `性能` **CF Zone Browser Cache TTL 改为 Respect Existing Headers**：`zwjttzt.com`

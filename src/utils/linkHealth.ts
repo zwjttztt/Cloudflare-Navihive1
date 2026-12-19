@@ -13,13 +13,49 @@
 //
 // 存放位置：默认 localStorage（本机）；开启 `link.healthSync` 后同步到服务端 configs，
 // 换设备不用重新测一遍。
+//
+// 账号边界（2026-12，P1）：失效 / 探测 / 白名单 / 疑似 / 迁移基线这五份全是
+// 「按链接记的机器证据」，但它们只属于登录的那个人 —— A 标死的链接不该挂在 B 的
+// 卡片上，开了 healthSync 更不能把 A 的证据上传进 B 的云端 configs。
+// 所以五个键全部走 accountScope 的 scopedKey 分桶（与 notesSync / siteSync /
+// undoPersist / offlineQueue 同一套机制），读写时动态取当前账号；
+// 账号一换，下一次读到的就是另一份 —— 这个文件没有内存缓存，不需要额外的清场。
+// 分桶之前的数据躺在大写无后缀的全局键里，由 accountKey() 做一次性认领迁移（见下）。
 
-const KEY = "navihive:deadLinks";
-const PROBE_KEY = "navihive:linkProbe";
-const WHITELIST_KEY = "navihive:linkWhitelist";
+import { readActiveAccount, scopedKey } from "./accountScope";
+
+const KEY_BASE = "navihive:deadLinks";
+const PROBE_KEY_BASE = "navihive:linkProbe";
+const WHITELIST_KEY_BASE = "navihive:linkWhitelist";
 /** 首次明确404/410证据暂存；网络/CSP/限流等未知不累计失败次数。 */
-const SUSPECT_KEY = "navihive:linkSuspect";
+const SUSPECT_KEY_BASE = "navihive:linkSuspect";
 const TIMEOUT_MS = 6000;
+
+/**
+ * 账号分桶前（≤45.1.1）的全局键名，与 *_BASE 同名无后缀。
+ * accountKey() 在「分桶键还没有内容、全局键还有」时把它认领进当前账号名下。
+ */
+function accountKey(base: string): string {
+    const scoped = scopedKey(base, readActiveAccount());
+    try {
+        if (localStorage.getItem(scoped) === null) {
+            const legacy = localStorage.getItem(base);
+            if (legacy !== null) {
+                // 先写后删：scoped 写失败（隐私模式 / 配额）时全局键还在，下次再试
+                localStorage.setItem(scoped, legacy);
+                localStorage.removeItem(base);
+            }
+        }
+    } catch {
+        // 迁移失败不挡读：scoped 读不到就当没有，全局键留给下次
+    }
+    return scoped;
+}
+
+const deadKey = () => accountKey(KEY_BASE);
+const probeKey = () => accountKey(PROBE_KEY_BASE);
+const whitelistKey = () => accountKey(WHITELIST_KEY_BASE);
+const suspectKey = () => accountKey(SUSPECT_KEY_BASE);
 
 /** 默认「多久内探测过就不再重复探测」：7 天 */
 export const FRESH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -97,7 +133,7 @@ const writeJson = (key: string, value: unknown) => {
 
 /** 从「最后一次成功 / 最后一次失败」两份时间戳推导出当前失效清单 */
 function computeDead(): DeadLinks {
-    return deriveDeadLinks(readNumberMap(KEY), readProbeTimes(), readWhitelist());
+    return deriveDeadLinks(readNumberMap(deadKey()), readProbeTimes(), readWhitelist());
 }
 
 export function readDeadLinks(): DeadLinks {
@@ -106,13 +142,13 @@ export function readDeadLinks(): DeadLinks {
 
 /** 最近一次探测成功的时间（url -> 时间戳） */
 export function readProbeTimes(): Record<string, number> {
-    return readNumberMap(PROBE_KEY);
+    return readNumberMap(probeKey());
 }
 
 /** 用户手动标记「能访问」的链接（已归一化去重） */
 export function readWhitelist(): string[] {
     try {
-        const raw = localStorage.getItem(WHITELIST_KEY);
+        const raw = localStorage.getItem(whitelistKey());
         const parsed = raw ? JSON.parse(raw) : null;
         const list = Array.isArray(parsed) ? parsed.filter(v => typeof v === "string") : [];
         return [...new Set(list.map(normalizeKey).filter(Boolean))];
@@ -122,24 +158,24 @@ export function readWhitelist(): string[] {
 }
 
 function writeWhitelist(list: string[]) {
-    writeJson(WHITELIST_KEY, [...new Set(list.map(normalizeKey).filter(Boolean))]);
+    writeJson(whitelistKey(), [...new Set(list.map(normalizeKey).filter(Boolean))]);
 }
 
 function writeDeadLinks(map: DeadLinks) {
-    writeJson(KEY, map);
+    writeJson(deadKey(), map);
 }
 
 function writeProbeTimes(map: Record<string, number>) {
-    writeJson(PROBE_KEY, map);
+    writeJson(probeKey(), map);
 }
 
 /** 「疑似失效」表：url -> 第一次失败的时间戳 */
 export function readSuspectTimes(): Record<string, number> {
-    return readNumberMap(SUSPECT_KEY);
+    return readNumberMap(suspectKey());
 }
 
 function writeSuspectTimes(map: Record<string, number>) {
-    writeJson(SUSPECT_KEY, map);
+    writeJson(suspectKey(), map);
 }
 
 /**
@@ -187,7 +223,7 @@ function capEntries(map: Record<string, number>): Record<string, number> {
 export function exportLinkHealth(): LinkHealthSnapshot {
     return {
         v: 1,
-        dead: capEntries(readNumberMap(KEY)),
+        dead: capEntries(readNumberMap(deadKey())),
         probe: capEntries(readProbeTimes()),
         white: [...new Set(readWhitelist())].slice(0, MAX_ENTRIES),
         suspect: capEntries(readSuspectTimes()),
@@ -221,10 +257,10 @@ export function mergeLinkHealth(snapshot: LinkHealthSnapshot | null | undefined)
         if (changed) writeJson(key, local);
     };
 
-    mergeMap(KEY, snapshot.dead);
-    mergeMap(PROBE_KEY, snapshot.probe);
+    mergeMap(deadKey(), snapshot.dead);
+    mergeMap(probeKey(), snapshot.probe);
     // 可选字段：老快照没有，缺了就跳过（见接口上的注释）
-    mergeMap(SUSPECT_KEY, snapshot.suspect);
+    mergeMap(suspectKey(), snapshot.suspect);
 
     if (Array.isArray(snapshot.white) && snapshot.white.length > 0) {
         const local = readWhitelist();
@@ -238,7 +274,7 @@ export function mergeLinkHealth(snapshot: LinkHealthSnapshot | null | undefined)
 /** 标记一个链接失效（值为失效时间戳）；alive=true 时清除标记并记录本次探测成功 */
 export function markLink(url: string, alive: boolean): DeadLinks {
     const key = normalizeKey(url);
-    const map = readNumberMap(KEY);
+    const map = readNumberMap(deadKey());
     if (alive) {
         delete map[key];
         const probes = readProbeTimes();
@@ -261,11 +297,12 @@ export function markLink(url: string, alive: boolean): DeadLinks {
 }
 
 /** 旧判据留下的失效标记降级到哪一刻为止（存的是首次迁移的时间戳） */
-const MIGRATION_KEY = "navihive:linkHealthEvidenceDemotedAt";
+/** 迁移基线键同样分账号：每个账号在本机各自记一次「旧标记降级到哪」 */
+const migrationKey = () => accountKey("navihive:linkHealthEvidenceDemotedAt");
 
 const readMigrationBaseline = (): number => {
     try {
-        const raw = localStorage.getItem(MIGRATION_KEY);
+        const raw = localStorage.getItem(migrationKey());
         if (!raw) return 0;
         const n: unknown = JSON.parse(raw);
         return typeof n === "number" && Number.isFinite(n) ? n : 0;
@@ -299,10 +336,10 @@ export function demoteLegacyDeadMarks(now: number = Date.now()): number {
     let baseline = readMigrationBaseline();
     if (baseline <= 0) {
         baseline = now;
-        writeJson(MIGRATION_KEY, baseline);
+        writeJson(migrationKey(), baseline);
     }
 
-    const dead = readNumberMap(KEY);
+    const dead = readNumberMap(deadKey());
     const suspects = readSuspectTimes();
     let moved = 0;
     for (const [url, ts] of Object.entries(dead)) {
@@ -325,7 +362,7 @@ export function clearDeadLinks(): DeadLinks {
     // 清空失效标记的同时记一次「探测成功」，否则下次合并还会把云端的旧失效记录带回来
     const probes = readProbeTimes();
     const now = Date.now();
-    for (const url of Object.keys(readNumberMap(KEY))) probes[url] = now;
+    for (const url of Object.keys(readNumberMap(deadKey()))) probes[url] = now;
     writeProbeTimes(probes);
     writeDeadLinks({});
     writeSuspectTimes({});
@@ -404,7 +441,7 @@ export async function probeLink(url: string): Promise<boolean | null> {
 
 /** 批量检查专用的窄存储桥接；不接受任意 localStorage 键。 */
 export const linkCheckStorage = {
-    readDeadTimes: (): Record<string, number> => readNumberMap(KEY),
+    readDeadTimes: (): Record<string, number> => readNumberMap(deadKey()),
     writeDeadLinks,
     writeProbeTimes,
     writeSuspectTimes,

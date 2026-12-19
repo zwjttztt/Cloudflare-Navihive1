@@ -21,6 +21,7 @@ import {
     SUSPECT_WINDOW_MS,
 } from "../src/utils/linkHealth";
 import { probeLinks } from "../src/utils/linkCheck";
+import { readActiveAccount, scopedKey } from "../src/utils/accountScope";
 
 const URL_A = "https://a.com/page";
 const URL_B = "https://b.com/page";
@@ -38,12 +39,19 @@ const now = () => realNow() + nowOffset;
 let changes = 0;
 const originalFetch = globalThis.fetch;
 
-/** 直接往 dead 表里塞一条「很久以前判定的失效」，模拟老版本留下的数据 */
+/**
+ * 直接往 dead 表里塞一条「很久以前判定的失效」，模拟老版本留下的数据。
+ *
+ * ⚠️ 键要按账号分桶后的实际键写（测试不登录，readActiveAccount() 恒为 null → anon 档）：
+ * 写进分桶前的全局键也能被「认领迁移」捡回来，但那测的是迁移而不是降级本身 ——
+ * 而且一旦有人把 scopedKey 改回去，这些用例照样绿（等于白写）。直接对准真键才抓得住回归。
+ */
 const seedLegacyDead = (url: string, at: number) => {
-    const raw = localStorage.getItem("navihive:deadLinks");
+    const key = scopedKey("navihive:deadLinks", readActiveAccount());
+    const raw = localStorage.getItem(key);
     const map = raw ? JSON.parse(raw) : {};
     map[url] = at;
-    localStorage.setItem("navihive:deadLinks", JSON.stringify(map));
+    localStorage.setItem(key, JSON.stringify(map));
 };
 
 beforeEach(() => {
