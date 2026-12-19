@@ -1292,8 +1292,12 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
         async (noteId: number, revisionId: number): Promise<Note | null> => {
             if (typeof api.restoreNoteRevision !== "function") return null;
             // 方法引用先摘出来：下面的入队闭包隔着 await，TS 对
-            // `api.restoreNoteRevision` 的可调用收窄带不进去（noUncheckedIndexedAccess 那套纪律）
-            const restoreNoteRevision = api.restoreNoteRevision;
+            // `api.restoreNoteRevision` 的可调用收窄带不进去（noUncheckedIndexedAccess 那套纪律）。
+            // ⚠️ 必须 bind(api)：clientMethods 的方法体靠 `this.request` 发请求，
+            // 摘出引用而不绑 this，运行时就是
+            // `Cannot read properties of undefined (reading 'request')`（2026-12-19 CI 真实
+            // e2e 抓到，恢复版本按钮直接失败 —— 摘引用只过了 TS，`this` 丢了它不管）。
+            const restoreNoteRevision = api.restoreNoteRevision.bind(api);
             // ⚠️ 恢复也是一次写入（服务端会递增 rev），必须排进与 updateNote 同一条
             // per-note 写队列（QA 审计 P2，2026-12-19）：
             //   在飞保存还没返回时用户点了「恢复此版本」，恢复不排队就会与在飞保存

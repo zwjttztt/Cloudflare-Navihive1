@@ -39,6 +39,12 @@
   build 成功；budget 37/37；smoke 全通过；a11y 0 不合格、contrast 0 不合格；
   strict-idx 0 处；OpenAPI 188 端点一致；品牌三处一致。版本按 bump 规则判
   patch：**v45.1.3**。
+- `修复` **补充（2a53b9a，CI 真实 e2e 抓到）**：`restoreRevision` 把方法引用摘出
+  `api` 对象时丢了 `this` —— clientMethods 的方法体靠 `this.request` 发请求，
+  运行时报 `Cannot read properties of undefined (reading 'request')`，恢复版本按钮
+  直接失败（本仓单测的 mock api 全是箭头函数属性，`this` 无关，没拦住）。
+  改为 `api.restoreNoteRevision.bind(api)`；全仓排查 `const x = api.y;` 无 bind 的
+  摘引用仅此一处，无同款。
 
 ## 2026-12-19 · v45.1.2（失效检测本机数据按账号隔离）
 
