@@ -55,13 +55,13 @@ async function replayMigration(api: ReturnType<typeof makeRealApi>) {
 
 test("真实 SQLite：升级前的明文站点凭据会被加密写回，且能解密回原值", async () => {
     const { db, api } = await fresh();
-    await legacySite(db, "plain-secret-1", "老卡片一");
+    await legacySite(db, "EXAMPLE_SECRET_1", "老卡片一");
 
     // 迁移前：库里躺着明文
     const before = await db
         .prepare("SELECT password FROM sites WHERE name = '老卡片一'")
         .first<{ password: string }>();
-    assert.equal(before?.password, "plain-secret-1");
+    assert.equal(before?.password, "EXAMPLE_SECRET_1");
     assert.ok(!String(before?.password).startsWith("enc$"), "迁移前是明文");
 
     await replayMigration(api);
@@ -77,7 +77,7 @@ test("真实 SQLite：升级前的明文站点凭据会被加密写回，且能�
     assert.equal(listedSite?.password, "", "列表不该再回明文");
     assert.equal(listedSite?.hasPassword, true);
     const site = await api.getSite(listedSite!.id!);
-    assert.equal(site?.password, "plain-secret-1", "单条读出来要还原成明文");
+    assert.equal(site?.password, "EXAMPLE_SECRET_1", "单条读出来要还原成明文");
 });
 
 test("真实 SQLite：已经是密文的行不受影响（不被二次加密）", async () => {
@@ -124,7 +124,7 @@ test("真实 SQLite：空密码行不被写入任何东西（不给空串加密�
 
 test("真实 SQLite：迁移是幂等的 —— 连跑两次读出来的还是原值", async () => {
     const { db, api } = await fresh();
-    await legacySite(db, "plain-secret-2", "老卡片二");
+    await legacySite(db, "EXAMPLE_SECRET_2", "老卡片二");
 
     await replayMigration(api);
     await replayMigration(api);
@@ -132,5 +132,5 @@ test("真实 SQLite：迁移是幂等的 —— 连跑两次读出来的还是�
     const sites = await api.getSites();
     const listed = sites.find(s => s.name === "老卡片二");
     const site = await api.getSite(listed!.id!);
-    assert.equal(site?.password, "plain-secret-2");
+    assert.equal(site?.password, "EXAMPLE_SECRET_2");
 });

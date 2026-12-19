@@ -12,6 +12,35 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-19 · v45.1.0（第 6 批：gitleaks 白名单收敛 + CSP 聚合 + undici fail-closed）
+
+- `安全` **gitleaks 白名单收敛**（审计 P2）：
+  - `.gitleaks.toml` 删掉整段 `tests/`、`src/API/mock.ts`、`script/tmp-tests/`、`src/API/d1Limits.ts`
+    的路径放行，只留 `package-lock.json`（integrity 摘要是机器产物）。
+  - 值白名单从「包含 dummy/fake/example… 就放行」改成**整串锚定**的哨兵格式
+    `^(dummy|fake|mock|example|sample|placeholder|redacted|changeme|fixture)[_-][a-z0-9][a-z0-9_-]*$`，
+    另开 `^NAVIHIVE_[A-Z0-9_]+$` 只放行环境变量**名**。测试里的假密钥统一改成
+    `EXAMPLE_*` 格式（`fixture-legacy-secret-2026` 因硬编码密文兼容保留，由哨兵前缀覆盖）。
+  - 新增 `tests/gitleaksConfig.test.ts` 反向棘轮：路径白名单不许重新出现 tests/mock/tmp，
+    每条值正则必须 `^...$` 整串锚定、哨兵前缀列表不许缩。
+  - 用官方 `gitleaks v8.30.1` 对干净检出（git archive HEAD + 本批改动）实扫 **0 leaks**；
+    变异验证：把高熵密钥放进 `tests/` 后新配置能命中，旧配置因 `tests/` 整段放行扫不到。
+- `性能` **CSP 违规上报按签名聚合**：`worker/csp.ts` 在原有 20 次/10 秒按 IP 限流之上，
+  加 60 秒内的「IP + 违规签名」聚合表（最多 2000 条，LRU 淘汰）：首条照常 warn，
+  之后每满 20 条补一行带 `x20` 的汇总，其余静默 204。换来源 IP 仍各自留首条，
+  不破坏 reportRateLimit 的按 IP 隔离语义；签名只用清洗后的字段拼，控制字符/长度截断照旧。
+  新增 4 条聚合用例并做变异验证（去掉聚合闸门后 3 条失败）。
+- `安全` **undici 缺失改 fail-closed**：`installEgressDispatcher` 失败分支不再只 warn 后退回
+  全局 fetch，而是调用新增的 `setEgressBlocked(reason)`；`safeFetch` 在闸门落下时直接返回
+  `blocked/400`（“出站防护未就绪”），抓元信息 / 图标代理 / AI / 死链巡检一律不出站。
+  安装成功显式解锁；服务本身照常启动，站内功能与 WebDAV 内网例外不受影响。
+  `SECURITY.md`、`script/build-server.mjs` 的降级说明同步改掉。新增集成用例 + 变异验证
+  （删掉闸门调用后 4 条失败）。
+- `验证` 本地全链：typecheck 0；lint 0 error（25 条既有 react-refresh 警告，预算 0/0）；
+  全量单测 **4564 pass + 1 skip**；build 成功；budget 37/37；smoke 全通过；
+  a11y 0 不合格、contrast 0 不合格；strict-idx 0 处；OpenAPI 188 端点一致；品牌三处一致。
+  版本按 bump 规则判 **minor**：13 文件 / 392 行（>5 文件且 ≤20 文件 / ≤1200 行）。
+
 ## 2026-12-19 · v45.0.0（第 5 批：type-aware lint 第二批 + 首屏样式按域拆分）
 
 - `工程` **type-aware lint 第二批**（三条规则对 `src/**` 全量 error，零 `eslint-disable`）：

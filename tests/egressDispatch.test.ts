@@ -16,7 +16,12 @@ import {
     type ConnectLookup,
     type LookupEntry,
 } from "../server/egressDispatch";
-import { safeFetch, setEgressResolver, setFetchImpl } from "../worker/safeFetch";
+import {
+    safeFetch,
+    setEgressBlocked,
+    setEgressResolver,
+    setFetchImpl,
+} from "../worker/safeFetch";
 
 /** 一次 lookup 回调的现场 */
 interface LookupCallbackRecord {
@@ -234,8 +239,10 @@ function makeFakeUndici() {
 test("installEgressDispatcher：undici 加载失败 → {installed:false}，不抛、不注入", async () => {
     const warnings: string[] = [];
     const injected: unknown[] = [];
+    const blocked: (string | null)[] = [];
     const result = await installEgressDispatcher({
         setFetchImpl: fn => injected.push(fn),
+        setEgressBlocked: reason => blocked.push(reason),
         logger: { warn: message => warnings.push(message) },
         loadUndici: async () => {
             throw new Error("Cannot find package 'undici'");
@@ -245,23 +252,29 @@ test("installEgressDispatcher：undici 加载失败 → {installed:false}，不�
     assert.equal(result.installed, false);
     assert.match(result.reason ?? "", /undici 加载失败/);
     assert.match(result.reason ?? "", /Cannot find package/);
-    assert.deepEqual(injected, [], "失败时不注册 fetch 实现（保持全局 fetch）");
+    assert.deepEqual(injected, [], "失败时不注册 fetch 实现");
+    assert.deepEqual(blocked, [result.reason], "失败必须落下 fail-closed 闸门");
     assert.equal(warnings.length, 1, "失败要留一条 warn");
 });
 
 test("installEgressDispatcher：模块形状不对（缺 Agent）→ {installed:false}", async () => {
+    const blocked: (string | null)[] = [];
     const result = await installEgressDispatcher({
         setFetchImpl: () => undefined,
+        setEgressBlocked: reason => blocked.push(reason),
         logger: { warn: () => undefined },
         loadUndici: async () => ({ fetch: async () => new Response("x") }),
     });
     assert.equal(result.installed, false);
     assert.match(result.reason ?? "", /缺少 Agent\/fetch/);
+    assert.deepEqual(blocked, [result.reason]);
 });
 
 test("installEgressDispatcher：Agent 建不起来 → {installed:false}", async () => {
+    const blocked: (string | null)[] = [];
     const result = await installEgressDispatcher({
         setFetchImpl: () => undefined,
+        setEgressBlocked: reason => blocked.push(reason),
         logger: { warn: () => undefined },
         loadUndici: async () => ({
             Agent: class {
@@ -274,17 +287,20 @@ test("installEgressDispatcher：Agent 建不起来 → {installed:false}", async
     });
     assert.equal(result.installed, false);
     assert.match(result.reason ?? "", /Agent 创建失败/);
+    assert.deepEqual(blocked, [result.reason]);
 });
 
 test("installEgressDispatcher：成功时把「校验 lookup + undici.fetch」注册进 safeFetch", async () => {
     const fake = makeFakeUndici();
     const lookupRows: readonly LookupEntry[] = [PUBLIC_V4];
     let injected: ((input: string, init?: RequestInit) => Promise<Response>) | null = null;
+    const blocked: (string | null)[] = [];
 
     const result = await installEgressDispatcher({
         setFetchImpl: fn => {
             injected = fn;
         },
+        setEgressBlocked: reason => blocked.push(reason),
         logger: { warn: () => undefined },
         loadUndici: async () => fake.mod,
         lookup: fakeLookup(lookupRows),
@@ -292,6 +308,7 @@ test("installEgressDispatcher：成功时把「校验 lookup + undici.fetch」�
     });
 
     assert.equal(result.installed, true);
+    assert.deepEqual(blocked, [null], "装成功要解除失败时留下的闸门");
     assert.equal(fake.agentOptions.length, 1, "只建一个 Agent");
     assert.equal(typeof fake.agentOptions[0]?.connect?.lookup, "function", "connect.lookup 已就位");
     assert.ok(injected, "setFetchImpl 被调用");
@@ -306,6 +323,42 @@ test("installEgressDispatcher：成功时把「校验 lookup + undici.fetch」�
         "必须把 Agent 作为 dispatcher 传给 undici.fetch"
     );
     assert.equal((fake.fetchCalls[0].init as { method?: string }).method, "GET");
+});
+
+// ============ 安装失败后的 fail-closed ============
+
+test("undici 装不上时 safeFetch 直接拒绝出站，不退回全局 fetch / 旧注入实现", async () => {
+    let fetched = false;
+    setFetchImpl(async () => {
+        fetched = true;
+        return new Response("should-not-happen", { status: 200 });
+    });
+    const blocked: (string | null)[] = [];
+    try {
+        const result = await installEgressDispatcher({
+            setFetchImpl: () => undefined,
+            setEgressBlocked: reason => blocked.push(reason),
+            logger: { warn: () => undefined },
+            loadUndici: async () => {
+                throw new Error("Cannot find package 'undici'");
+            },
+        });
+        assert.equal(result.installed, false);
+
+        // 这就是 server/entry.ts 在失败分支做的事
+        setEgressBlocked(blocked[0] ?? null);
+        const out = await safeFetch(new URL("https://example.com/egress"));
+        assert.equal(out.ok, false);
+        if (!out.ok) {
+            assert.equal(out.kind, "blocked");
+            assert.equal(out.status, 400);
+            assert.match(out.message, /出站防护未就绪/);
+        }
+        assert.equal(fetched, false, "闸门落下后连已注入的实现都不该被调用");
+    } finally {
+        setEgressBlocked(null);
+        setFetchImpl(null);
+    }
 });
 
 // ============ safeFetch 走注入实现 ============

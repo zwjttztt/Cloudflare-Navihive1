@@ -17,7 +17,7 @@
 //   - Dockerfile 运行阶段 COPY 了 node_modules/undici；
 //   - npm 直跑时 node_modules 本来就在。
 // 两者都拿不到时 entry.ts 不会崩：installEgressDispatcher 返回 { installed: false }，
-// 服务照常起，只退化成「出站前复核」的缓解模式并在启动日志里告警。
+// 服务照常起，但 safeFetch 出站会 fail-closed 拒绝（不再退回缓解模式），并告警。
 
 import esbuild from "esbuild";
 

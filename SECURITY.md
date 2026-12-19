@@ -104,9 +104,11 @@ NaviHive 是**单实例自托管**项目：一套代码、两种形态（Cloudfl
   - **WebDAV 备份是故意保留的例外**：管理员显式打开 `webdav.allowPrivateNetwork` 后，目标是自家内网
     NAS 是**预期行为**，那条例外走 `isEgressAllowed` 的豁免分支，不套用上面这道「禁止内网 IP」的绑定。
     不开这个开关时 WebDAV 一样受 hostname 黑名单与出站复核约束。
-  - **`undici` 缺失时降级为缓解模式**：它是运行期唯一的非打包依赖（Docker 镜像的运行阶段会单独 COPY
+  - **`undici` 缺失时 fail-closed（2026-12-19）**：它是运行期唯一的非打包依赖（Docker 镜像的运行阶段会单独 COPY
     `node_modules/undici`）。裁剪过的镜像 / 手工 `npm run start:selfhost` 缺依赖时，服务照常启动，
-    但启动日志会告警 —— 此时只剩「出站前复核」，上面那个 rebinding 窗口重新存在。
+    但 `safeFetch` 的出站请求一律拒绝（抓元信息 / 图标代理 / AI / 死链巡检都会失败并告警），
+    不再退回「只剩出站前复核」的缓解模式。站内页面、登录与 WebDAV 内网例外不受影响；
+    装回 undici 并重启即可恢复闭环。
 
 ## 相关文档
 

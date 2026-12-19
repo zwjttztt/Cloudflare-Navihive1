@@ -30,9 +30,10 @@ test("Bearer / Basic 凭据头被抹掉", () => {
 
 test("key=value / key: value 形态的秘密被抹掉", () => {
     assert.equal(redactSecrets("password=hunter2").includes("hunter2"), false);
-    assert.equal(redactSecrets("token: abcdef123456").includes("abcdef123456"), false);
+    // 假值统一写成哨兵格式（见 .gitleaks.toml）：不靠整段 tests/ 白名单放行
+    assert.equal(redactSecrets("token: EXAMPLE_TOKEN_abcdef123456").includes("EXAMPLE_TOKEN_abcdef123456"), false);
     assert.equal(redactSecrets('{"password":"hunter2"}').includes("hunter2"), false);
-    assert.equal(redactSecrets("api_key=AKIA1234567890").includes("AKIA1234567890"), false);
+    assert.equal(redactSecrets("api_key=EXAMPLE_AKIA_1234567890").includes("EXAMPLE_AKIA_1234567890"), false);
 });
 
 test("JWT 形态（eyJ 开头三段）被抹掉", () => {

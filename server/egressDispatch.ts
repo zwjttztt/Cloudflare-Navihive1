@@ -19,7 +19,8 @@
 //     那会把 WebDAV 一起管住，而 WebDAV 的 `allowPrivateNetwork` 是管理员显式放行的
 //     内网 NAS 场景（见 worker/webdav/transport.ts 与 SECURITY.md 的例外说明）。
 //   · undici 是运行期唯一的非打包依赖；缺失时 installEgressDispatcher 返回
-//     { installed: false }，服务照常起，退化成「出站前复核」的缓解模式并告警。
+//     { installed: false }，服务照常起，但调用方必须同时落下 fail-closed 闸门 ——
+//     出站请求一律拒绝，绝不能悄悄退回「出站前复核」的缓解模式（2026-12-19）。
 //   · 这里**没有缓存**：每次连接解析一次（内核/上游 DNS 自己有缓存）。缓存会让
 //     「校验的 IP」与「连接用的 IP」之间重新出现时间差，而这正是本文件要消灭的东西。
 
@@ -162,6 +163,11 @@ export interface EgressLogger {
 export interface InstallEgressDispatcherOptions {
     /** worker/safeFetch 的 setFetchImpl（safeFetch 内部发请求时改走注入实现） */
     setFetchImpl: (fn: FetchLike | null) => void;
+    /**
+     * worker/safeFetch 的 fail-closed 闸门。安装失败时**必须**写入原因，
+     * 否则 safeFetch 会退回全局 fetch，把 rebinding 窗口重新打开。
+     */
+    setEgressBlocked: (reason: string | null) => void;
     logger: EgressLogger;
     /**
      * 测试注入点：替换 `import("undici")`。
@@ -204,8 +210,10 @@ function defaultLoadUndici(): Promise<unknown> {
  *
  * 成功：注册一个用 undici.fetch + 上面那个 Agent 的 fetch 实现，返回 { installed: true }。
  * 失败（undici 缺失 / 模块形状不对 / Agent 建不起来）：返回 { installed: false, reason }，
- * **不抛** —— 出站能力的降级不该把整个服务拖住（自托管镜像里 undici 是唯一的外部
- * 运行期依赖，Dockerfile 有拷贝，但 npm 直跑 / 裁剪过的镜像可能没有）。
+ * 并调用 setEgressBlocked(reason) 让 safeFetch **fail-closed**（出站一律拒绝）；
+ * **不抛** —— 服务本身照常起（自托管镜像里 undici 是唯一的外部运行期依赖，
+ * Dockerfile 有拷贝，但 npm 直跑 / 裁剪过的镜像可能没有）。
+ * 这里只挡 safeFetch 的出站，不影响站内页面与 WebDAV 的内网例外。
  */
 export async function installEgressDispatcher(
     options: InstallEgressDispatcherOptions
@@ -218,6 +226,7 @@ export async function installEgressDispatcher(
     } catch (error) {
         const reason = `undici 加载失败（${describeError(error)}）`;
         options.logger.warn(`[egress] ${reason}`);
+        options.setEgressBlocked(reason);
         return { installed: false, reason };
     }
 
@@ -225,6 +234,7 @@ export async function installEgressDispatcher(
     if (!mod || typeof mod.Agent !== "function" || typeof mod.fetch !== "function") {
         const reason = "undici 模块缺少 Agent/fetch（版本不匹配？）";
         options.logger.warn(`[egress] ${reason}`);
+        options.setEgressBlocked(reason);
         return { installed: false, reason };
     }
 
@@ -240,6 +250,7 @@ export async function installEgressDispatcher(
     } catch (error) {
         const reason = `undici Agent 创建失败（${describeError(error)}）`;
         options.logger.warn(`[egress] ${reason}`);
+        options.setEgressBlocked(reason);
         return { installed: false, reason };
     }
 
@@ -251,6 +262,8 @@ export async function installEgressDispatcher(
         return response as Response;
     });
 
+    // 安装成功要显式解锁：同一进程里若之前失败过一次，闸门不能一直留着
+    options.setEgressBlocked(null);
     options.logger.info?.("[egress] 出站 fetch 已切到校验后的 IP（undici Agent + validating lookup）");
     return { installed: true };
 }

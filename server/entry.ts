@@ -38,7 +38,7 @@ import { NavigationAPI } from "../src/API/navigationApi";
 import { MIGRATION_VERSION } from "../src/API/methods/migration";
 import { readSchemaVersionFromFile, snapshotBeforeMigration } from "./preMigrationBackup";
 import { isPublicHost, normalizeRemoteAddress } from "./net";
-import { setEgressResolver, setFetchImpl } from "../worker/safeFetch";
+import { setEgressBlocked, setEgressResolver, setFetchImpl } from "../worker/safeFetch";
 import { installEgressDispatcher } from "./egressDispatch";
 import { isBlockedHost } from "../worker/util";
 import { REAL_IP_HEADER } from "../worker/httpUtils";
@@ -150,11 +150,12 @@ setEgressResolver(async (hostname: string): Promise<boolean> => {
 //
 // 细节在 server/egressDispatch.ts。这里只关心降级：
 //   · undici 是运行期唯一的非打包依赖（Dockerfile 运行阶段单独 COPY 它）；
-//   · 拿不到 undici（npm 直跑缺依赖 / 裁剪过的镜像）→ 不阻断启动，
-//     退回「出站前复核」的缓解模式，并把风险明说在启动日志里。
+//   · 拿不到 undici（npm 直跑缺依赖 / 裁剪过的镜像）→ 不阻断启动，但立刻落下
+//     fail-closed 闸门：safeFetch 的出站请求一律拒绝，并把风险明说在启动日志里。
 await (async () => {
     const egress = await installEgressDispatcher({
         setFetchImpl,
+        setEgressBlocked,
         // info 不接：成功那行由下面的启动横幅统一打，避免同一件事两行日志
         logger: { warn: (message: string) => console.warn(message) },
     });
@@ -163,9 +164,10 @@ await (async () => {
         return;
     }
     console.warn(
-        "⚠️ 出站连接未绑定校验后的 IP：退回「出站前复核」的缓解模式 —— " +
-            "DNS rebinding 在「复核」与「连接」之间仍有窗口。" +
-            "装回 undici 即可恢复闭环（见 Dockerfile 运行阶段那行 COPY）。"
+        "⛔ 出站连接未绑定校验后的 IP：已 fail-closed，抓元信息 / 图标代理 / AI / 死链巡检" +
+            "这类出站请求会被拒绝（站内功能与 WebDAV 内网例外不受影响）。" +
+            "装回 undici 并重启即可恢复闭环（见 Dockerfile 运行阶段那行 COPY）。" +
+            `原因：${egress.reason ?? "未知"}`
     );
 })();
 

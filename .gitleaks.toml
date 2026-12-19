@@ -12,25 +12,22 @@ useDefault = true
 #   - 所以 CI 只扫工作区文件（--no-git）：它的职责是拦住「新的密钥又被写进仓库」，
 #     不是复述已经发生过的事。扫历史另开一条**不阻断**的定期流水线，只为让存量可见。
 #
-# ⚠️ 下面 regexes 那条白名单是「值里含这些词就不算密钥」——写得宽是为了压误报，
-#    代价是「正好含 example/fake 的真密钥」会被放过。所以变量命名请避开这些词。
+# 白名单原则（2026-12-19 收紧，见 tests/gitleaksConfig.test.ts）：
+#   1. 路径白名单只留给「格式天生像密钥、但不可能是凭据」的机器产物；
+#      不再整段放行 tests/ / mock / tmp-tests —— 假数据必须靠**值的格式**声明身份。
+#   2. 值白名单必须整串锚定：只有明确哨兵前缀（EXAMPLE_ / FAKE_ / FIXTURE_ …）
+#      或明确的 NAVIHIVE_ 环境变量名才放行。写进假数据的真密钥不再因为
+#      字符串里恰好带 example/fake 就偷偷过闸。
 [allowlist]
-# 白名单按「文件路径」放行：这些地方出现高熵串是有正当理由的
 paths = [
     # integrity 是 base64 摘要，天生「像密钥」，一行一个，误报率 100%
     '''package-lock\.json$''',
-    # 测试用例里的假数据（模拟令牌 / 哈希散列）
-    '''tests/''',
-    # 浏览器端那套内存 mock，值是写死的假账号
-    '''src/API/mock\.ts''',
-    # 单测脚本的产物目录（script/tmp-tests），内容是从 tests/ 拷出来的
-    '''script/tmp-tests/''',
-    # D1 限制常量 + 严格模式开关的环境变量名（NAVIHIVE_STRICT_D1 等）：都是常量名，不是凭据
-    '''src/API/d1Limits\.ts$''',
 ]
 
-# 值本身带着这些字样的，一律不算密钥
 regexes = [
-    '''(?i)(dummy|fake|mock|example|sample|placeholder|redacted|changeme)''',
-    '''(?i)^(ci-token|test-token)$''',
+    # 整串匹配哨兵值：EXAMPLE_TOKEN_xxx / fixture-legacy-secret-2026 这类明确假值。
+    # ⚠️ 不要去掉 ^...$ 改成「包含即放行」——那正是本次要修掉的宽白名单。
+    '''(?i)^(dummy|fake|mock|example|sample|placeholder|redacted|changeme|fixture)[_-][a-z0-9][a-z0-9_-]*$''',
+    # 环境变量**名**（不是值）：D1_STRICT_ENV_KEY = "NAVIHIVE_STRICT_D1"
+    '''^NAVIHIVE_[A-Z0-9_]+$''',
 ]

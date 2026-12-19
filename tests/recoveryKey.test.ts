@@ -116,7 +116,7 @@ test("signRecoveryToken: 三段 JWS，头里写明算法", async () => {
 
 test("signRecoveryToken: 令牌里是密码哈希，明文一个字都不出现", async () => {
     const kp = await generateRecoveryKeyPair();
-    const password = "hunter2-plain";
+    const password = "EXAMPLE_PASSWORD_123";
     const token = await signRecoveryToken({ alg: kp.alg, privateKey: kp.privateKey, password });
 
     // 这三重断言防的是三件不同的事：整体文本里搜不到（最直白）、payload 结构里有

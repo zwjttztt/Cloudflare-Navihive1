@@ -129,6 +129,22 @@ export function setFetchImpl(fn: FetchLike | null): void {
     fetchImpl = fn;
 }
 
+/**
+ * 出站闭环没装成时的**fail-closed 闸门**（2026-12-19）。
+ *
+ * 背景：自托管的 DNS rebinding 根治依赖 undici 的 connect.lookup。以前 undici 缺失
+ * 时只是 warn 一句，然后继续用全局 fetch —— 主机名黑名单还在，但「校验 IP」与
+ * 「连接 IP」之间重新出现窗口，等于在最需要防护的时候悄悄降级成缓解模式。
+ * 现在由 server/entry.ts 在装不上 dispatcher 时写入原因：safeFetch 直接拒绝所有
+ * 出站请求，不再退回全局 fetch。WebDAV 的 davFetch 走 isEgressAllowed，不受这道闸门影响。
+ */
+let egressBlockedReason: string | null = null;
+
+/** 设置 / 解除出站闸门（传 null 恢复）。生产只在 dispatcher 安装失败时调用。 */
+export function setEgressBlocked(reason: string | null): void {
+    egressBlockedReason = reason;
+}
+
 /** 发一跳请求：注入了就用注入实现，否则用全局 fetch。 */
 function doFetch(input: string, init: RequestInit): Promise<Response> {
     if (fetchImpl) return fetchImpl(input, init);
@@ -217,6 +233,16 @@ export async function safeFetch(
     target: URL,
     options: SafeFetchOptions = {}
 ): Promise<SafeFetchResult> {
+    // fail-closed：出站闭环没装成就一律不出去，别让降级模式成为 SSRF 的入口
+    if (egressBlockedReason) {
+        return {
+            ok: false,
+            kind: "blocked",
+            status: 400,
+            message: `出站防护未就绪：${egressBlockedReason}`,
+        };
+    }
+
     const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const totalTimeoutMs =
