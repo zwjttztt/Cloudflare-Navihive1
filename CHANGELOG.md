@@ -12,6 +12,34 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-19 · v45.1.3（记事本：恢复版本不再误弹冲突框 + 失焦落盘失败自动重试）
+
+- `修复` **恢复历史版本与在飞保存交错，误弹「有人在别处改过」（QA 审计 P2-1）**：
+  `restoreRevision` 原先不走 per-note 写队列 —— 在飞自动保存还没返回时点了「恢复此版本」，
+  恢复先落库把服务端 rev 顶上去，在飞那笔带着恢复前的旧 rev 返回 409；乐观并发的冲突
+  路径会把本地状态回滚成恢复前的乐观快照（**恢复后的内容被旧内容盖掉**），还会误弹
+  冲突框。现在恢复排进与 `updateNote` 同一条 per-note 写队列：在飞保存先落定（revById
+  记下它的新 rev），恢复随后执行，恢复之后再排进来的写入自然带上恢复后的 rev ——
+  谁也不会撞 409，冲突路径根本不会再被触发（「不得把恢复后的内容覆盖回旧 rev」由
+  串行化根因解决，服务端乐观并发口径一行未动）。队列尾巴吞错规则与 updateNote 相同
+  （任何一笔失败都不能让队列停在 rejected 上）。
+- `修复` **失焦落盘失败后不再自动重试（QA 审计 P2-2）**：`useNoteAutoSave` 的 flush
+  （blur / visibilitychange 兜底）失败只 `markFailed` 不排定时器 —— 失焦往往就是
+  「打完字切走」，之后用户既不再输入也不会再失焦，内容会一直停在「未保存」，直到
+  碰巧又动一下才有机会存上。现在失败按 attempt 同一条规则排重试（未到
+  `MAX_SAVE_RETRIES` 隔一个防抖周期再试，到上限停手并只报一次），attempt 路径
+  语义完全不变；「连续失败到上限就停」的反无限重试语义保持原样。
+- `测试` 新增 3 条回归，均已做**变异验证**（还原缺陷后对应用例立刻变红）：
+  `noteRevisionRestore.dom.test.tsx` 新增「在飞保存未返回时恢复版本」——恢复排队、
+  conflicts 0、恢复内容不被回滚、下一笔写入带恢复后的 rev（变异：恢复不排队 → 红）；
+  `noteAutoSave.dom.test.tsx` 新增 flush 失败自动重试并最终 saved、连续失败到上限
+  照常停手并只报一次（变异：去掉 flush 重试 → 两条红）；`Probe` 补 `onSaveError` 透传。
+- `验证` 本地全链：typecheck 0；lint 0 error（既有 react-refresh 警告，预算 0/0）；
+  全量单测 4573 pass + 1 skip / 0 fail（NAVIHIVE_TEST_CONCURRENCY=2 + 2GB 堆）；
+  build 成功；budget 37/37；smoke 全通过；a11y 0 不合格、contrast 0 不合格；
+  strict-idx 0 处；OpenAPI 188 端点一致；品牌三处一致。版本按 bump 规则判
+  patch：**v45.1.3**。
+
 ## 2026-12-19 · v45.1.2（失效检测本机数据按账号隔离）
 
 - `修复` **linkHealth 五份本机键按账号分桶（QA 审计 P1）**：`deadLinks` / `linkProbe` /

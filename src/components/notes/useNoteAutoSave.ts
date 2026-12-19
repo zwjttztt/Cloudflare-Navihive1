@@ -228,6 +228,14 @@ export function useNoteAutoSave(deps: NoteAutoSaveDeps) {
                 }
                 if (!live) return;
                 markFailed();
+                // ⚠️ 失败也要按 attempt 同一条规则排重试（QA 审计 P2，2026-12-19）：
+                // 失焦往往就是「打完字切走」，之后用户可能既不再输入也不会再失焦 ——
+                // 这里不排定时器的话，内容会一直停在「未保存」，直到用户碰巧又动一下
+                // 才有机会存上。规则与 attempt 完全一致：没到上限隔一个防抖周期再试，
+                // 到上限为止（那一条路交给 markFailed 的「报一次 + 停止」）。
+                if (failuresRef.current < MAX_SAVE_RETRIES) {
+                    timer = setTimeout(() => void attempt(), autosaveMs);
+                }
             });
         };
         const onVisibility = () => {

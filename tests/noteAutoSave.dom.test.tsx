@@ -41,6 +41,7 @@ function Probe(props: {
     noteId: number;
     save: () => Promise<boolean>;
     autosaveMs: number;
+    onSaveError?: (message: string) => void;
 }) {
     const { saveState } = useNoteAutoSave({
         dirty: props.dirty,
@@ -48,6 +49,7 @@ function Probe(props: {
         noteId: props.noteId,
         autosaveMs: props.autosaveMs,
         save: props.save,
+        onSaveError: props.onSaveError,
     });
     return <span data-probe={saveState} />;
 }
@@ -141,4 +143,95 @@ test("切到另一条干净笔记：上一条在飞的 saving 要复位成 idle�
         root!.render(<Probe dirty={false} draft={draft2} noteId={2} save={save} autosaveMs={60} />);
     });
     assert.equal(probeState(), "idle", "换了笔记且新笔记不脏 → idle");
+});
+
+test("失焦落盘失败后必须自动重试：用户不再输入/不再失焦也能存上（P2 回归）", async () => {
+    // 剧本：防抖周期拉长到 500ms，保证断言窗口内自动防抖不会自己开火；
+    // 失焦 flush 立即落盘一次且失败 —— 修复前 flush 失败只 markFailed 不排重试，
+    // 内容从此停在「未保存」，除非用户碰巧又敲一个字或再失焦一次。
+    let calls = 0;
+    const save = async (): Promise<boolean> => {
+        calls += 1;
+        if (calls === 1) return false; // 只让失焦那一笔失败（防抖被拉长到 500ms，此前不会有调用）
+        return true;
+    };
+    const errors: string[] = [];
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => {
+        root!.render(
+            <Probe
+                dirty
+                draft={{ content: "切走前的最后一版" }}
+                noteId={1}
+                save={save}
+                autosaveMs={500}
+                onSaveError={msg => errors.push(msg)}
+            />
+        );
+    });
+    await act(async () => {
+        await sleep(80);
+    });
+    assert.equal(calls, 0, "前提：防抖还没到点，尚未发起保存");
+
+    // 失焦 → flush 立即落盘 → 失败
+    await act(async () => {
+        window.dispatchEvent(new Event("blur"));
+        await sleep(30);
+    });
+    assert.equal(calls, 1, "失焦要立即落一次盘");
+    assert.equal(probeState(), "pending", "失败后停在「未保存」");
+    assert.deepEqual(errors, [], "第一次失败还没到上限，不该报错");
+
+    // 之后用户什么都不做：修复后 flush 失败要自己隔一个防抖周期重试并最终存上
+    await act(async () => {
+        await sleep(700);
+    });
+    assert.ok(calls >= 2, "flush 失败后必须自动重试 —— 不排定时器这条就红（P2 回归）");
+    assert.equal(probeState(), "saved", "重试成功后要落到「已保存」");
+    assert.deepEqual(errors, [], "重试成功不应触发错误通知");
+});
+
+test("失焦落盘连续失败到上限：照常停止重试并报一次（不能变成无声无限重试）", async () => {
+    let calls = 0;
+    const save = async (): Promise<boolean> => {
+        calls += 1;
+        return false;
+    };
+    const errors: string[] = [];
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => {
+        root!.render(
+            <Probe
+                dirty
+                draft={{ content: "网络一直是坏的" }}
+                noteId={1}
+                save={save}
+                autosaveMs={40}
+                onSaveError={msg => errors.push(msg)}
+            />
+        );
+    });
+    // 失焦 flush 1 笔 + 重试 2 笔 = 上限 3；之后不再有新的调用
+    await act(async () => {
+        window.dispatchEvent(new Event("blur"));
+        await sleep(40);
+    });
+    await act(async () => {
+        await sleep(500);
+    });
+    assert.equal(calls, 3, `flush + 两次重试共 3 笔（MAX_SAVE_RETRIES），实际 ${calls}`);
+    assert.equal(probeState(), "pending", "全部失败要停在「未保存」");
+    assert.equal(errors.length, 1, "到上限只报一次，不许每 5 秒刷一条");
+    assert.match(errors[0]!, /连续 3 次/);
+
+    const after = calls;
+    await act(async () => {
+        await sleep(200);
+    });
+    assert.equal(calls, after, "到上限后必须停止自动重试");
 });

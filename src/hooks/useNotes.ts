@@ -1291,25 +1291,51 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
     const restoreRevision = useCallback(
         async (noteId: number, revisionId: number): Promise<Note | null> => {
             if (typeof api.restoreNoteRevision !== "function") return null;
-            try {
-                const note = await api.restoreNoteRevision(noteId, revisionId);
-                broadcastRef.current?.postMessage({ type: "changed" });
-                if (!note) {
-                    onError("该版本已不存在");
+            // 方法引用先摘出来：下面的入队闭包隔着 await，TS 对
+            // `api.restoreNoteRevision` 的可调用收窄带不进去（noUncheckedIndexedAccess 那套纪律）
+            const restoreNoteRevision = api.restoreNoteRevision;
+            // ⚠️ 恢复也是一次写入（服务端会递增 rev），必须排进与 updateNote 同一条
+            // per-note 写队列（QA 审计 P2，2026-12-19）：
+            //   在飞保存还没返回时用户点了「恢复此版本」，恢复不排队就会与在飞保存
+            //   在服务端交错 —— 恢复先落库（rev 递增），在飞那笔带着恢复前的旧 rev
+            //   随后返回 409，runUpdate 的冲突路径会把本地状态回滚成恢复前的乐观
+            //   快照（恢复后的内容被旧内容盖掉），还会误弹「有人在别处改过」。
+            //   排队后：在飞保存先落定（revById 记下它的新 rev），恢复随后执行；
+            //   恢复之后再排进来的写入自然带上恢复后的 rev，谁也不会撞 409。
+            //   队列尾巴的吞错规则与 updateNote 相同：任何一笔失败都不能让队列
+            //   永远停在 rejected 上。
+            const queue = writeQueue.current;
+            const queued = queue.get(noteId) ?? Promise.resolve();
+            const run = queued.then(async (): Promise<Note | null> => {
+                try {
+                    const note = await restoreNoteRevision(noteId, revisionId);
+                    broadcastRef.current?.postMessage({ type: "changed" });
+                    if (!note) {
+                        onError("该版本已不存在");
+                        return null;
+                    }
+                    // 恢复也是一次写入（服务端会递增 rev）：rev 底账必须同步更新，
+                    // 否则紧接着的下一次保存仍带着恢复前的旧 rev → 409 冲突弹窗
+                    // （2026-12-18 真实浏览器回归抓到：恢复版本后继续编辑必冲突）。
+                    if (typeof note.rev === "number") revById.current.set(noteId, note.rev);
+                    else revById.current.delete(noteId);
+                    setNotes(prev => prev.map(n => (n.id === noteId ? note : n)));
+                    return note;
+                } catch (error) {
+                    reportError(error, { source: "note-revision-restore" });
+                    onError("恢复失败: " + (error instanceof Error ? error.message : "未知错误"));
                     return null;
                 }
-                // 恢复也是一次写入（服务端会递增 rev）：rev 底账必须同步更新，
-                // 否则紧接着的下一次保存仍带着恢复前的旧 rev → 409 冲突弹窗
-                // （2026-12-18 真实浏览器回归抓到：恢复版本后继续编辑必冲突）。
-                if (typeof note.rev === "number") revById.current.set(noteId, note.rev);
-                else revById.current.delete(noteId);
-                setNotes(prev => prev.map(n => (n.id === noteId ? note : n)));
-                return note;
-            } catch (error) {
-                reportError(error, { source: "note-revision-restore" });
-                onError("恢复失败: " + (error instanceof Error ? error.message : "未知错误"));
-                return null;
-            }
+            });
+            const tail = run.then(
+                () => undefined,
+                () => undefined
+            );
+            queue.set(noteId, tail);
+            void tail.then(() => {
+                if (queue.get(noteId) === tail) queue.delete(noteId);
+            });
+            return run;
         },
         [api, onError]
     );
