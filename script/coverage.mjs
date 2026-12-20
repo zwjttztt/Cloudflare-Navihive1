@@ -54,6 +54,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { decideCoverageExit, parseCoverageArgs, LAYER1_ONLY_FLAG } from "./coverageGate.mjs";
+import { C8_MERGE_ARGS } from "./testMemoryPlan.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -595,6 +596,10 @@ if (layer1Only) {
 
     const c8Args = [
         c8Bin,
+        // 2026-12-20 内存治理：逐文件增量合并临时覆盖率数据（c8 自带开关）。
+        // 默认的同步合并会把 500+ 个临时 JSON 一次性读进内存，用例全过之后
+        // 在生成报告阶段 OOM（本机 2GB 堆 + 1.5GB 临时数据时实测反复挂）。
+        ...C8_MERGE_ARGS,
         // 先按 sourcemap 重映射、再套 exclude 规则：顺序反了会把 src/ 一起排除掉
         "--exclude-after-remap",
         "--all",

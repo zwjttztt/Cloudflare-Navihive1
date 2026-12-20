@@ -60,6 +60,17 @@ printf 'AUTH_SECRET=%s\nAUTH_USERNAME=root\nAUTH_PASSWORD=dev-only\n' "$(openssl
 
 注意：静态守卫**不算行覆盖率**，别把它们当成行为覆盖去凑数。
 
+### 4.1 跑测试的内存约定
+
+- `npm run test` 本地默认并发 **2**（CI 显式设 `NAVIHIVE_TEST_CONCURRENCY=6`），测试子进程默认封顶
+  `--max-old-space-size=2048`（可用 `NAVIHIVE_TEST_HEAP_MB` 调，或在 `NODE_OPTIONS` 里显式给堆上限覆盖）。
+- 一次 jsdom 进程会加载整套 React/MUI，最重的 `notes.dom.test.tsx` 单文件峰值接近 1GB —— 不要在 16GB 机器上
+  把并发调回 4+，也不要并行跑 typecheck / lint / build / 测试。
+- 覆盖率模式（`npm run check:coverage`）用 `linked` sourcemap + `sourcesContent:false` + c8 `--merge-async`
+  控制临时数据体积，本机仍可能吃紧，完整覆盖率以 CI 的 `coverage` job 为准。参数集中在
+  `script/testMemoryPlan.mjs`，`tests/testMemoryGuard.test.ts` 守着，改动前先看该测试。
+- 详见 `docs/pitfalls.md` 第 21 条。
+
 ## 5. 提交与推送
 
 1. 本地先跑 `npm run ci`。具体顺序以 `package.json` 的 `scripts.ci` 为准，包含 typecheck、lint、单测、品牌校验、build、bundle budget、API/分享/cron/WebDAV E2E、smoke、a11y/contrast/perf/visual 审计、覆盖率与边界探测；链条遇错停止。**全绿才推**——没跑过的检查不要说通过。

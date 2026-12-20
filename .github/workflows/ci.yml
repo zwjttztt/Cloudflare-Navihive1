@@ -183,8 +183,9 @@ jobs:
       - name: 单元测试（含组件）
         env:
           NAVIHIVE_STRICT_D1: "1"
-          # CI runner 4 vCPU / 16GB；默认并发 4 已吃满核，提到 6 让 jsdom 的异步等待
-          # 与 CPU 段交错，实测可压掉一轮覆盖率长尾。本机仍用 2 保内存（见 CLAUDE 规则）。
+          # CI runner 4 vCPU / 16GB；显式提到 6 让 jsdom 的异步等待与 CPU 段交错，
+          # 实测可压掉一轮覆盖率长尾。注意本地默认已在 2026-12-20 改为 2（内存治理，
+          # 见 script/testMemoryPlan.mjs），所以 CI 这里必须显式给值，不能再依赖默认。
           NAVIHIVE_TEST_CONCURRENCY: "6"
         run: npm run test
 

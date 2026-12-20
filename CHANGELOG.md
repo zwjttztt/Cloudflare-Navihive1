@@ -12,6 +12,40 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-20 · v45.2.0（笔记列表逐行虚拟化 + 测试内存治理）
+
+- `新增` **第 9 批 · 笔记列表逐行虚拟化（abdddbc）**：`NotesListPane` 把原来内联在
+  `group.items.map` 的整段行 JSX 抽成 `renderNoteRow(note)`，普通路径与虚拟窗口共用同一份
+  （原生 draggable、rowMenu、多选勾选、activeId 高亮、标签/摘要/高亮全部原样，零复制）。
+  新增 `components/notes/VirtualNoteRows.tsx`：组内逐行窗口（list 视图 1 列），窗口算法全部
+  复用 `utils/virtualWindow` + `hooks/useVirtualRows`，不另写一套；行高按现有 56/96 档起步由
+  hook 实测修正，量不到回退全量。组标题、时间桶、`LazyGroup` 组级懒挂载不动；仅当 keyword
+  为空、非多选、未拖拽且 `shouldVirtualize(group.items.length)` 时在已挂载分组内逐行窗口。
+  笔记组件本身已是 lazy chunk，hook 静态引入不回首屏：`BUDGET_KB` 保持 **272**，index 257.19 KB
+  （余量 5.8%），真实首屏 875.49 KB / 275.32 KB gzip（预算 928/306）。
+- `修复` **拖拽源节点不再被虚拟化闸门卸载（c717c46，QA 返工）**：`onDragStart` 同步
+  `setDraggingNoteId` 曾让父级把整棵虚拟容器换掉，浏览器正在拖的源 DOM 被卸载，dragend 可能
+  不派发、落点语义不稳。父级现在只按 `shouldVirtualize` + LazyGroup 是否挂载决定是否用
+  `VirtualNoteRows`；keyword / multiSelect / draggingNoteId 改走 `forceFull` 传入**同一个容器**
+  （同一套 `data-vrow`/`data-vindex`、同一个 `key=vrow-N`，源节点 identity 不变），dragend 后
+  直接恢复窗口。测试补完整 dragstart → dragover/drop → dragend 链路的 `isSameNode` 逐节点核对。
+- `工程` **测试不再一直爆内存（今天用户明确要求）**：三条根因都钉进了
+  `script/testMemoryPlan.mjs`（纯函数）与 `tests/testMemoryGuard.test.ts`（表驱动 + 静态守卫）：
+  1. 本地单测并发默认 **4 → 2**（CI 仍显式设 `NAVIHIVE_TEST_CONCURRENCY=6`）：4 个 jsdom 子进程
+     各背一整套 React/MUI，最重的 `notes.dom.test.tsx` 单文件峰值约 937MB；
+  2. 测试子进程默认封顶 `--max-old-space-size=2048`（用户已在 `NODE_OPTIONS` 设了堆上限则不覆盖），
+     放在 spawn args 里 —— `spawn` 不认 `fork` 的 `execArgv`；
+  3. 覆盖率模式 `sourcemap: inline` → `linked` + `sourcesContent: false`，并给 c8 加 `--merge-async`。
+     原因是内联 sourcemap 让每条 V8 coverage 临时 JSON 重复内嵌引入模块源码（单条最大 24MB、
+     全量 523 个文件 1.5GB），c8 同步合并时在用例全过之后 OOM。改完单文件临时数据 3.55MB → 1.44MB，
+     重映射结果一致（`sourcemap: external` 是已知陷阱：配 `outExtension` 为 `.mjs` 时不写注释）。
+  `docs/pitfalls.md` 新增第 21 条、`docs/contributing.md` 新增「跑测试的内存约定」；`ci.yml`
+  并发注释同步改为「CI 显式给值，本地默认已改 2」。
+- `验证` 本地全链（串行）：typecheck 0；lint 0 error（警告预算 0/0）；全量单测 **4618 pass +
+  1 skip / 0 fail**（4619 tests，按新默认并发 2 跑，未额外设环境变量，5m21s）；build 成功；
+  check:budget 37/37；smoke 全通过；a11y 0 不合格；contrast 0 不合格；strict-idx 0 处；
+  OpenAPI 188 端点一致；品牌三处一致。
+
 ## 2026-12-20 · v45.1.8（站点卡片长列表行窗口虚拟化）
 
 - `新增` **GroupCard 普通模式的长列表行窗口虚拟化（a3ed989 + 7332e0a）**：单组几百张卡不再

@@ -114,3 +114,20 @@ v2.0.0 的登录设备去重当时没写单测，回归时无声无息。
 
 ### 20. CI 上 ubuntu + small-icu：中文 `Intl` 用例禁、绝对路径用例 skip
 `tests/` 在 build 之前跑，`bundleBudget` 之类 skip 是正常的。
+
+### 21. 测试 OOM 不在用例里，在「全过之后」的合并阶段
+2026-12-20 本机反复爆内存，症状有两种，根因都在运行器参数上：
+1. 并发 4 个 `node --test` 子进程各背一整套 React/MUI（最重的 `notes.dom.test.tsx`
+   单文件峰值约 937MB）→ 并发默认改 **2**（CI 仍显式 6），并给测试子进程默认
+   `--max-old-space-size=2048`（用户已在 `NODE_OPTIONS` 设了堆上限则不覆盖）。
+   ⚠️ `spawn` 不认 `fork` 的 `execArgv`，参数只能放进 args。
+2. 覆盖率模式原来 `sourcemap: "inline"` 且默认带 `sourcesContent`：每条 V8 coverage
+   临时 JSON 都重复内嵌引入模块的源码（单条最大 24MB、全量 523 个文件 1.5GB），
+   c8 同步合并时在 `duration_ms` 汇总之后 OOM。现在用 `linked`（会写
+   `//# sourceMappingURL=` 注释，c8 才认）+ `sourcesContent: false`（v8-to-istanbul
+   按 `sources` 从磁盘读原文件），再加 c8 的 `--merge-async` 逐文件增量合并。
+   ⚠️ 别改回 `external`：配 `outExtension: {".js": ".mjs"}` 时 esbuild 不写注释，
+   c8 重映射失效会得到「covered 全 0」的假象。
+
+参数集中在 `script/testMemoryPlan.mjs`（纯函数），`tests/testMemoryGuard.test.ts`
+对解析逻辑做表驱动断言、对 `unit-tests.mjs` / `coverage.mjs` 做静态守卫。

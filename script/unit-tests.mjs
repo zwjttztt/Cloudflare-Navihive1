@@ -15,6 +15,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+    coverageSourcemapOptions,
+    resolveTestConcurrency,
+    testChildNodeArgs,
+} from "./testMemoryPlan.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -248,13 +253,14 @@ fs.rmSync(OUT_DIR, { recursive: true, force: true });
 // 两个动作必须一起做 —— c8 是在**本进程退出之后**才去读 bundle 与 .map 做重映射的，
 // 只开 sourcemap 却把产物删了，看到的还是打包产物的覆盖率。
 //
-// ⚠️ 必须是 **inline** 而不是 external（2026-10-28 实测）：本项目打包时带了
-// `outExtension: { ".js": ".mjs" }`，配 `sourcemap: "external"` 时 esbuild **不会**
-// 往 bundle 末尾写 `//# sourceMappingURL=xxx.mjs.map` 注释（实测产物里该字符串出现 0 次，
-// 尽管同目录 .map 确实生成了）。c8 认 sourcemap 全靠那条注释，找不到就不做重映射 ——
-// 于是 V8 覆盖率整份记在 `script/tmp-tests/**` 的 bundle 上，再被 coverage.mjs 的
-// `--exclude script/**` 排除干净，最后只剩 `--all` 列出的 src 空壳：386 个文件、98620 行、
-// **covered 全 0**。inline 把 map 嵌进注释里，注释必然存在，c8 才重映射得回去。
+// ⚠️ 2026-12-20 内存治理：原来是 `sourcemap: "inline"`（把 map 嵌进 bundle 注释），
+// 虽然 c8 能重映射，但每条 coverage 临时文件都重复带一份引入模块的 sourcesContent
+// （单条最大 24MB，全量 1.5GB），c8 合并时 OOM。现在用 `linked`（会写
+// `//# sourceMappingURL=xxx.mjs.map` 注释，c8 认它）+ `sourcesContent: false`
+// （v8-to-istanbul 按 sources 从磁盘读原文件），单文件临时数据 3.55MB → 1.44MB，
+// 覆盖率结果一致。选项集中在 script/testMemoryPlan.mjs，有单测钉着。
+// （历史教训：`sourcemap: "external"` 配 `outExtension: {".js": ".mjs"}` 时 esbuild
+// 不写注释，c8 全落到 bundle 上被 `--exclude script/**` 排干净，曾报「covered 全 0」。）
 const coverageMode = !!process.env.NAVIHIVE_COVERAGE;
 
 const shared = {
@@ -287,7 +293,7 @@ const shared = {
         "__NAVIHIVE_BUILD_VERSION__": '"test-build-0001"',
         "__NAVIHIVE_APP_VERSION__": '"v9.9.9+test"',
     },
-    ...(coverageMode ? { sourcemap: "inline" } : {}),
+    ...(coverageMode ? coverageSourcemapOptions() : {}),
 };
 
 const builds = [];
@@ -321,11 +327,13 @@ if (domEntries.length > 0) {
 
 await Promise.all(builds);
 
-/** 并发数默认 4（与 CI 一致）；本地可用环境变量压低峰值内存。 */
-const testConcurrency = (() => {
-    const n = Number(process.env.NAVIHIVE_TEST_CONCURRENCY);
-    return Number.isInteger(n) && n >= 1 && n <= 8 ? n : 4;
-})();
+/**
+ * 并发数默认 2（本地内存安全）；CI 显式设 NAVIHIVE_TEST_CONCURRENCY=6。
+ * 2026-12-20 内存治理：原来是 4 —— 4 个 jsdom 进程各背一整套 React/MUI
+ * （最重的 notes.dom.test.tsx 单文件峰值 ~937MB），本机反复把机器打爆。
+ * 解析/越界回退逻辑在 script/testMemoryPlan.mjs，有单测钉着。
+ */
+const testConcurrency = resolveTestConcurrency(process.env);
 
 const scope =
     filters.length > 0 ? `（只跑匹配 ${filters.join(" / ")} 的）` : "";
@@ -354,6 +362,12 @@ try {
     child = spawn(
     process.execPath,
     [
+        // 2026-12-20 内存治理：给测试子进程默认封顶 2048MB 堆（用户显式设了
+        // NODE_OPTIONS 堆上限则不覆盖）。原来不传，子进程继承到的上限取决于
+        // 机器内存（16GB 机器上是 4GB+），单个 jsdom 失控就会把整机拖死。
+        // ⚠️ 只能放 args 里（spawn 不认 fork 的 execArgv）；且实测 NODE_OPTIONS
+        // 优先级高于命令行参数 —— 所以用户设了堆上限时 testChildNodeArgs 返回空。
+        ...testChildNodeArgs(process.env),
         "--test",
         "--test-force-exit",
         // ⚠️ 默认 --test-timeout 是 Infinity：一条永不 resolve 的用例会让整个 CI job
@@ -371,10 +385,10 @@ try {
         // ⚠️ 别再往下调。要收紧就先拆 notes.dom.test.tsx；把数字调小只是把假红换个位置。
         "--test-timeout=600000",
         // ⚠️ 不设时 node 按核数起进程：16 核开发机上会同时跑 15 个 jsdom 进程，
-        // 每个都加载一份 React/MUI，本地和 CI 的调度压力完全不可比。钉成 4 让两边一致。
-        // 本地跑全量可用 NAVIHIVE_TEST_CONCURRENCY=1|2 压低峰值内存：4 个 jsdom
-        // 子进程各自加载一整套依赖，内存吃紧时会把机器打爆（2026-11-11 踩过）。
-        // 默认保持 4，CI 行为不变。
+        // 每个都加载一份 React/MUI，本地和 CI 的调度压力完全不可比。
+        // 2026-12-20 起本地默认 2（原 4），CI 显式设 NAVIHIVE_TEST_CONCURRENCY=6。
+        // 本地跑全量可用 NAVIHIVE_TEST_CONCURRENCY=1|2 压低峰值内存：jsdom 子进程
+        // 各自加载一整套依赖，内存吃紧时会把机器打爆（2026-11-11 踩过）。
         `--test-concurrency=${testConcurrency}`,
         // cwd 固定为 ROOT：相对路径指向同一产物，避免 Windows 命令行长度上限。
         ...bundles.map(bundle => path.relative(ROOT, bundle)),
