@@ -29,7 +29,9 @@
 //   5. 组件只给 className + data-mode，不自己写样式（内联样式按**属性名位置**拦）；
 //   6. 四个主题档位的 --bs-brand 逐档与 React 侧两个值对齐；
 //   7. 「减少动效」下同一个 .bs-spinner 停转（不带作用域 ⇒ 两边同时停）；
-//   8. LoginScreen 2 / App 1 处 <Spinner />，且都还有 import、都没有 CircularProgress。
+//   8. LoginScreen 2 处 <Spinner />（认证检查态 + 登录页懒块兜底）是仅存的整页级转圈调用点；
+//      App 0 处（2026-12-20 起列表 loading 分支画布局同构骨架 SiteListSkeleton，
+//      不再用转圈 —— 见 tests/appLoadingState.dom.test.tsx）；两处都没有 CircularProgress。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -546,12 +548,14 @@ test("整页级转圈只有一种实现：LoginScreen 与 App 里不再出现 Ci
     //    否则守卫会被自己的注释判红（同 tests/copyBlockRemoved.test.ts 的做法）。
     // 每个文件里 <Spinner /> 的**处数**：删掉/换掉任意一处都算回归。
     //   · LoginScreen 2 处：isAuthChecking 的整页检查态 + 登录页 lazy chunk 的 Suspense 兜底
-    //   · App 1 处：站点列表 loading 分支
+    //   · App 0 处：2026-12-20 用户明确要求恢复骨架屏 —— 列表 loading 分支改画布局同构
+    //     骨架 <SiteListSkeleton />（tests/appLoadingState.dom.test.tsx 盯它）。转圈只剩
+    //     LoginScreen 的两处；App 若再出现 <Spinner /> 说明有人把骨架又换回了转圈。
     // ⚠️ 2026-11-06 QA 补（变异 M15）：原来只断言「至少一处」，把登录检查态那枚环整个删掉
     //    （页面变成一片空白）时全部守卫仍是绿的。处数钉死之后，少一处就红。
     const expectedUsage: Record<string, number> = {
         "src/components/LoginScreen.tsx": 2,
-        "src/App.tsx": 1,
+        "src/App.tsx": 0,
     };
     for (const rel of ["src/components/LoginScreen.tsx", "src/App.tsx"]) {
         const code = stripJsComments(readProjectFile(rel));
@@ -561,13 +565,23 @@ test("整页级转圈只有一种实现：LoginScreen 与 App 里不再出现 Ci
             `⛔ ${rel} 里还有 CircularProgress —— 整页级转圈只能是 components/Spinner ` +
                 `（MUI 那套的弧长会伸缩，和启动占位那个环不是一回事）`
         );
-        // 反过来钉住「确实换成了 Spinner」，免得有人把两行一起删掉也算通过。
-        // 路径允许 ./Spinner（LoginScreen，同目录）与 ./components/Spinner（App，父目录）两种。
-        assert.match(
-            code,
-            /import Spinner from "\.\/(?:components\/)?Spinner"/u,
-            `${rel} 应当从 components/Spinner 引入整页级转圈`
-        );
+        if (expectedUsage[rel] === 0) {
+            // App 不该再 import Spinner（会是个没用到的死 import，bundler 虽会摇掉，
+            // 但说明有人正准备把转圈塞回列表加载态）
+            assert.equal(
+                /import Spinner from "\.\/(?:components\/)?Spinner"/u.test(code),
+                false,
+                "⛔ App 不应再引入 components/Spinner —— 列表加载态是 SiteListSkeleton（2026-12-20）"
+            );
+        } else {
+            // 反过来钉住「确实换成了 Spinner」，免得有人把两行一起删掉也算通过。
+            // 路径允许 ./Spinner（LoginScreen，同目录）与 ./components/Spinner（App，父目录）两种。
+            assert.match(
+                code,
+                /import Spinner from "\.\/(?:components\/)?Spinner"/u,
+                `${rel} 应当从 components/Spinner 引入整页级转圈`
+            );
+        }
         // 调用点不许给整页级转圈传 sx（按屏定制尺寸 / 颜色 = 「两个转圈不一样」的入口）。
         // ⚠️ QA 补（变异 V6）：单独一条断言，不靠处数断言兜 ——
         //    `<Spinner sx={{…}} />` 会让处数掉到 0 从而变红，但处数那条的文案是

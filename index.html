@@ -64,10 +64,17 @@
       ⚠️ 2026-11-06 用户反馈：原来这里画的是「顶栏 + 两组卡片占位」的**假骨架**。
       弱网下用户先看到一整屏假卡片、几百毫秒后才跳成真实的加载态转圈 ——
       观感像「内容已经在加载了其实没有」，前半屏的等待全白费，还得再跳一次形态。
-      所以改成只给一个转圈：React 侧的两处整页加载态（LoginScreen 的 checking 态、
-      App.tsx 的列表 loading 分支）用的是同一个 40px 环（components/Spinner.tsx，
-      规格就是本文件下面 `.bs-spinner` 那一条），两侧视觉一致，从打开到内容出现是
-      「转圈 → 内容」，中间不再有形态跳变。
+      所以这里改成只给一个转圈（这段纯 CSS 占位**至今不变**）：首屏 JS 还没下载完时
+      没有数据可画，只能给一个「在等」的反馈 —— 这一段是 components/Spinner.tsx
+      同一份 40px 环（规格就是本文件下面 `.bs-spinner` 那一条）。
+
+      ⚠️ 2026-12-20（用户明确要求恢复骨架屏）：React 的**列表**加载态重新用布局同构
+      骨架（src/components/SiteListSkeleton.tsx：分组标题 + 卡片网格，角色 role=status、
+      内部 aria-hidden、reduced-motion 停脉冲）。它接的是「列表数据正在来」那一段，
+      数据一到是同构替换成真卡片，不再是 2026-11-06 那种「假卡片」。两段的接续因此是
+      「启动圆环（本文件）→ 列表骨架（React）→ 真卡片」；LoginScreen 的认证检查态
+      不是列表，仍用 <Spinner />。所以这里**继续只画圆环**，别把假卡片贴回来
+      （tests/bootPlaceholder.test.ts 第 2 条会红）。
 
       ⚠️ 2026-11-06 用户第二次提「两个转圈不一样统一一下」：当时这里是自己画的
       border 环，React 侧却是 MUI 的 <CircularProgress>（SVG 弧线、弧长还会伸缩），
@@ -131,8 +138,11 @@
          谁在用它（同一个类名、同一份定义）：
            · 本页的启动占位：`#boot-skeleton` 里的
              `<svg class="bs-spinner">`（两个 <circle>：轨道 + 弧）
-           · React 侧的整页加载态：`components/Spinner.tsx`（登录检查态 /
-             站点列表 loading）渲染同一份 `<svg class="bs-spinner" data-mode=…>` 标记
+           · React 侧的整页加载态：`components/Spinner.tsx` 只服务 **LoginScreen**
+             的两处 —— 认证检查态（isAuthChecking）与登录页懒 chunk 的 Suspense 兜底；
+             两处渲染同一份 `<svg class="bs-spinner" data-mode=…>` 标记。
+             （列表 loading 自 2026-12-20 起是布局同构骨架 SiteListSkeleton，不再用转圈；
+              App 里已经没有 <Spinner /> —— tests/spinnerUnified.test.ts 按这个钉住。）
          所以这条规则**故意不带作用域**（原来写的是 `#boot-skeleton .bs-spinner`）。
          一个类名、一处定义 = 两边漂移在结构上不可能发生
          （tests/spinnerUnified.test.ts 断言的是「真的只有一份」）。

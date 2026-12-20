@@ -12,6 +12,40 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-20 · v45.1.7（列表加载骨架屏 + 搜索分面）
+
+- `新增` **列表加载骨架屏（SiteListSkeleton）**：2026-11-06 曾因「假卡片 → 转圈 → 骨架 → 真卡片」
+  多次形态跳变把骨架拿掉，这次按用户明确要求只恢复 **React 列表 loading 这一段** ——
+  与真实列表同构：分组标题行 + 卡片网格（列宽断点 xs 50% / sm 33.33% / md+ 20%，与
+  GroupCard 的 `CARD_VIEW_WIDTH` 同一组比例；内边距走 `densityMetrics` 同源），每张卡画
+  头像/标题/描述/标签占位；自带小样式，**不引 MUI `<Skeleton>`**、不进懒块（loading 正是
+  首屏可能撞上的状态）。可访问性：外层 `role="status"` + `aria-label="正在加载站点"`，
+  装饰块 `aria-hidden`，`prefers-reduced-motion: reduce` 停掉脉冲动画。
+  `index.html` 的启动占位（静态圆环）与 LoginScreen 的认证检查态（仍用 `<Spinner />`）
+  不动；App 不再 import Spinner。
+- `新增` **搜索分面（SearchFacets）**：搜索时给一排可点的 facet —— 分组（命中数，降序前 6，
+  单选/再点取消）、标签（tagTree 补隐式父节点 + tagMatches 前缀匹配，父标签计数含子标签、
+  同一站点只算一次，降序前 8）、星标数、失效数（`normalizeKey(url)` 同列表判据）。
+  **计数只来自当前查询命中集合**（关键词 / 高级语法 / 语义搜索之后，不叠星标/标签/失效/
+  分组 facet），点选只继续收窄、数字保持稳定。`role="group"` + `aria-label="搜索分面"`，
+  chip 带 `aria-pressed`；深层级标签显示**完整路径**（`工作/项目A`，不让同末段的
+  `工作/项目A` 与 `家庭/项目A` 撞成两个「项目A」），一级标签仍显示原名。分组 `groupFilter`
+  与高级语法 `group:` 是 AND（同向仍命中、相悖如实为空），**搜索清空时自动复位**、
+  `clearAllFilters` 一并清四档；「最近访问」虚拟分组也服从分组 facet。
+- `工程` **守卫与测试同步**：`tests/appLoadingState.dom.test.tsx` 改为断言骨架出现
+  且数据到位后骨架根与 status 都退场；`tests/spinnerUnified.test.ts` 的 App `<Spinner />`
+  处数 1 → 0 并禁止 App 再 import Spinner（LoginScreen 仍 2 处）；`index.html` 两段过时注释
+  同步（启动圆环仍只画圆环，别把假卡片贴回来）。新增 `tests/siteListSkeleton.dom.test.tsx`、
+  `tests/searchFacets.test.ts`、`tests/searchFacets.dom.test.tsx`（含一条真实 App 交互路径），
+  `tests/siteSearch.dom.test.tsx` 补 3 条 hook 层用例。变异验证：去掉「搜索清空复位
+  groupFilter」→ hook 与真实 App 用例同时变红；标签可见文案改回末段 → 撞名用例变红。
+- `验证` 本地全链：typecheck 0；lint 0 error（既有 react-refresh 警告，预算 0/0）；
+  全量单测 4591 pass + 1 skip / 0 fail（4592 tests，NAVIHIVE_TEST_CONCURRENCY=2 + 2GB 堆）；
+  build 成功；check:budget 37/37，实测首屏 873.69 KB / 274.62 KB gzip（预算 928 / 306，
+  余量 6.2% / 11.4%；较上轮 860.51 / 271.46 涨约 13 KB raw / 3 KB gzip，来自骨架 + 分面 +
+  含 tagTree 的 searchFacets 常驻首屏，属本轮功能必需，未抬预算）；smoke 全通过；
+  a11y 0 不合格；contrast 0 不合格；strict-idx 0 处；OpenAPI 188 端点一致；品牌三处一致。
+
 ## 2026-12-20 · v45.1.6（@cloudflare/vite-plugin 2.0.3 → 2.2.0）
 
 - `工程` **上轮依赖评估唯一留下的 minor 项单独评估后升级（708e933）**：`@cloudflare/vite-plugin`

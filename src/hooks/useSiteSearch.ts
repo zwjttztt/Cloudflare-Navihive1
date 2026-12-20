@@ -4,6 +4,7 @@
 import {
     useCallback,
     useDeferredValue,
+    useEffect,
     useMemo,
     useState,
     type Dispatch,
@@ -28,6 +29,7 @@ import {
 import { buildSearchIndex, matchesPrepared, prepareQuery, siteHaystack } from "../utils/search";
 import { safeOpenSite } from "../utils/safeOpen";
 import { tagMatches } from "../utils/tagTree";
+import { buildSearchFacets, type SearchFacets } from "../utils/searchFacets";
 
 export type UseSiteSearchParams = {
     groups: GroupWithSites[];
@@ -45,9 +47,12 @@ export type UseSiteSearchParams = {
     starFilter: boolean;
     deadOnly: boolean;
     activeTags: string[];
+    /** 搜索分面的分组筛选（单选；null = 不限）—— 只在有搜索词时存在，见下面 reset effect */
+    groupFilter: number | null;
     setStarFilter: Dispatch<SetStateAction<boolean>>;
     setDeadOnly: Dispatch<SetStateAction<boolean>>;
     setActiveTags: Dispatch<SetStateAction<string[]>>;
+    setGroupFilter: Dispatch<SetStateAction<number | null>>;
 
     /** 搜索面板的聚焦态与历史关键词（下拉面板要用） */
     searchFocused: boolean;
@@ -76,9 +81,11 @@ export function useSiteSearch({
     starFilter,
     deadOnly,
     activeTags,
+    groupFilter,
     setStarFilter,
     setDeadOnly,
     setActiveTags,
+    setGroupFilter,
     searchFocused,
     searchHistory,
     pushSearchHistory,
@@ -234,21 +241,36 @@ export function useSiteSearch({
     );
 
     const visibleGroups = useMemo(() => {
-        // 从语义结果出发：语义命中已经收窄过一轮，星标 / 标签 / 失效再叠在它上面
-        if (!starFilter && !deadOnly && activeTags.length === 0) return semanticGroups;
-        return semanticGroups
+        // 从语义结果出发：语义命中已经收窄过一轮；分组 facet（搜索时才有）与
+        // 星标 / 标签 / 失效依次叠在它上面。
+        // 分组 facet 与高级语法 `group:` 互不替代：`group:` 在 semanticGroups 里已经生效，
+        // 这里只是再 AND 一层 —— 两者指向同一组时照常命中，指向不同组时为空（用户同时
+        // 下了两条互斥的指令，如实给空结果，不偷偷丢掉其中一条）。
+        const scoped =
+            groupFilter === null
+                ? semanticGroups
+                : semanticGroups.filter(group => group.id === groupFilter);
+        if (!starFilter && !deadOnly && activeTags.length === 0) return scoped;
+        return scoped
             .map(group => ({ ...group, sites: group.sites.filter(matchFilters) }))
             .filter(group => group.sites.length > 0);
-    }, [semanticGroups, starFilter, deadOnly, activeTags, matchFilters]);
+    }, [semanticGroups, starFilter, deadOnly, activeTags, matchFilters, groupFilter]);
 
-    // 一次性清掉星标 / 失效 / 标签三档筛选（空状态里的「清除筛选」用）
-    // 这三个都是 useState 的 setter，引用天生稳定 —— 列进依赖只是让 lint 说得清：
+    // 分组 facet 只在搜索时可见（App 的 SearchFacets 只在 query 非空时渲染）；搜索一清空
+    // 就必须把这个「看不见的过滤」撤掉，否则列表会永远少一个分组而界面上没有任何筛选项可点。
+    useEffect(() => {
+        if (!query && groupFilter !== null) setGroupFilter(null);
+    }, [query, groupFilter, setGroupFilter]);
+
+    // 一次性清掉星标 / 失效 / 标签 / 分组四档筛选（空状态里的「清除筛选」与分面栏「清除分面」用）
+    // 都是 useState 的 setter，引用天生稳定 —— 列进依赖只是让 lint 说得清：
     // 「这个闭包读到的东西都在依赖里」，而不是靠「反正 setState 不会变」这种心照不宣。
     const clearAllFilters = useCallback(() => {
         setStarFilter(false);
         setDeadOnly(false);
         setActiveTags([]);
-    }, [setStarFilter, setDeadOnly, setActiveTags]);
+        setGroupFilter(null);
+    }, [setStarFilter, setDeadOnly, setActiveTags, setGroupFilter]);
 
     // 点标签：多选取交集，再点一次取消
     const toggleActiveTag = useCallback(
@@ -375,6 +397,14 @@ export function useSiteSearch({
         [groups, visits]
     );
 
+    // 「最近访问」虚拟分组也要服分组 facet：它混着各组的站点，不夹这一层就会在
+    // 「只看某分组」时把别的分组的常用站点又前置出来（点下去没反应）。
+    const favoriteFilter = useCallback(
+        (site: Site) =>
+            (groupFilter === null || site.group_id === groupFilter) && matchFilters(site),
+        [groupFilter, matchFilters]
+    );
+
     // 真正渲染的分组列表：常用置前（排序模式与关闭时不插）
     const displayedGroups = useMemo(
         () =>
@@ -383,10 +413,24 @@ export function useSiteSearch({
                 favoritesEnabled,
                 favoritesGroup,
                 query,
-                matchFilters,
+                favoriteFilter,
                 usePinyin
             ),
-        [renderGroups, favoritesEnabled, favoritesGroup, query, matchFilters, usePinyin]
+        [renderGroups, favoritesEnabled, favoritesGroup, query, favoriteFilter, usePinyin]
+    );
+
+    /**
+     * 搜索分面（2026-12-20）：从 semanticGroups —— 已应用关键词 / 高级语法 / 语义搜索、
+     * **未**叠加星标 / 标签 / 失效 / 分组 facet 的命中集合 —— 计数。所以 chip 上的数字
+     * 在点选分面时保持稳定，点击只是继续收窄；口径与理由见 utils/searchFacets.ts。
+     * 没有搜索词时没有分面（App 也不渲染分面栏）。
+     */
+    const facets: SearchFacets | null = useMemo(
+        () =>
+            query
+                ? buildSearchFacets({ groups: semanticGroups, tags, starred, deadLinks })
+                : null,
+        [query, semanticGroups, tags, starred, deadLinks]
     );
     return {
         query,
@@ -395,6 +439,7 @@ export function useSiteSearch({
         toggleActiveTag,
         deadCount,
         favoritesGroup,
+        facets,
         matchedCount,
         searchTruncated,
         searchExpanded,

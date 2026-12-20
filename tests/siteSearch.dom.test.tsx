@@ -14,6 +14,7 @@ import { useSiteSearch, type UseSiteSearchParams } from "../src/hooks/useSiteSea
 import type { GroupWithSites } from "../src/types";
 import type { Site } from "../src/API/http";
 import type { TagMap } from "../src/utils/tagOps";
+import { normalizeKey } from "../src/utils/linkHealth";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -61,6 +62,7 @@ type Ctl = {
     starFilter: boolean;
     deadOnly: boolean;
     activeTags: string[];
+    groupFilter: number | null;
     searchFocused: boolean;
     searchQuery: string;
 };
@@ -81,11 +83,13 @@ function Harness({
         | "starFilter"
         | "deadOnly"
         | "activeTags"
+        | "groupFilter"
         | "searchFocused"
         | "searchQuery"
         | "setStarFilter"
         | "setDeadOnly"
         | "setActiveTags"
+        | "setGroupFilter"
         | "setSearchFocused"
         | "setSearchQuery"
     >;
@@ -98,11 +102,13 @@ function Harness({
         starFilter: ctl.starFilter,
         deadOnly: ctl.deadOnly,
         activeTags: ctl.activeTags,
+        groupFilter: ctl.groupFilter,
         searchFocused: ctl.searchFocused,
         searchQuery: ctl.searchQuery,
         setStarFilter: v => setCtl(c => ({ ...c, starFilter: typeof v === "function" ? v(c.starFilter) : v })),
         setDeadOnly: v => setCtl(c => ({ ...c, deadOnly: typeof v === "function" ? v(c.deadOnly) : v })),
         setActiveTags: v => setCtl(c => ({ ...c, activeTags: typeof v === "function" ? v(c.activeTags) : v })),
+        setGroupFilter: v => setCtl(c => ({ ...c, groupFilter: typeof v === "function" ? v(c.groupFilter) : v })),
         setSearchFocused: v => setCtl(c => ({ ...c, searchFocused: typeof v === "function" ? v(c.searchFocused) : v })),
         setSearchQuery: v => setCtl(c => ({ ...c, searchQuery: typeof v === "function" ? v(c.searchQuery) : v })),
         setActiveResult: () => {},
@@ -121,6 +127,7 @@ function Harness({
             <span data-testid='dropdown'>{String(s.dropdownOpen)}</span>
             <span data-testid='current'>{JSON.stringify(s.currentGroupSites.map(x => x.id))}</span>
             <span data-testid='anim'>{String(s.reduceEntryAnimation)}</span>
+            <span data-testid='facets'>{JSON.stringify(s.facets)}</span>
         </div>
     );
 }
@@ -171,11 +178,13 @@ function baseParams(over: Partial<UseSiteSearchParams> = {}) {
         | "starFilter"
         | "deadOnly"
         | "activeTags"
+        | "groupFilter"
         | "searchFocused"
         | "searchQuery"
         | "setStarFilter"
         | "setDeadOnly"
         | "setActiveTags"
+        | "setGroupFilter"
         | "setSearchFocused"
         | "setSearchQuery"
     >;
@@ -185,6 +194,7 @@ const initial: Ctl = {
     starFilter: false,
     deadOnly: false,
     activeTags: [],
+    groupFilter: null,
     searchFocused: false,
     searchQuery: "",
 };
@@ -551,5 +561,156 @@ test("openResult：记进搜索历史、收起面板，并打开站点", async (
     assert.equal(groups.length, 1);
     await run(() => s().openResult(s().flatResults[0].site));
     assert.deepEqual(log.history, ["git"], "从面板打开的，关键词要记进历史");
+    cleanup();
+});
+
+// ---------------- 搜索分面（2026-12-20） ----------------
+//
+// 分面与筛选的自洽性在这一层验：facet 计数来自 semanticGroups（只含查询命中），
+// 点标签 / 星标 / 失效 / 分组只是**再叠一层**收窄，计数不变；清空搜索后分组 facet
+// 必须跟搜索一起复位（否则是个界面上看不见的过滤）。
+
+/** 分面用数据集：三个分组、五张卡全含「站」 */
+const facetGroups = (): GroupWithSites[] => [
+    { id: 1, name: "开发工具", order_num: 0, sites: [site(10, 1, "甲站"), site(11, 1, "乙站")] },
+    { id: 2, name: "设计", order_num: 1, sites: [site(20, 2, "丙站"), site(21, 2, "丁站")] },
+    {
+        id: 3,
+        name: "阅读",
+        order_num: 2,
+        sites: [site(30, 3, "戊站", "https://wu.example.com")],
+    },
+];
+
+const facetTags = (): TagMap => ({
+    "10": ["工作", "工作/项目A"],
+    "11": ["工作/项目A"],
+    "20": ["设计/灵感"],
+    "21": ["学习"],
+});
+const facetStarred = [10, 20];
+const facetDead = { [normalizeKey("https://wu.example.com")]: 1700000000000 };
+const facetParams = () =>
+    baseParams({
+        groups: facetGroups(),
+        tags: facetTags(),
+        starred: facetStarred,
+        deadLinks: facetDead,
+    });
+type FacetsView = {
+    total: number;
+    groups: Array<{ id: number; name: string; count: number }>;
+    tags: Array<{ tag: string; label: string; depth: number; count: number }>;
+    starred: number;
+    dead: number;
+};
+const facetsNow = (): FacetsView | null => JSON.parse(text("facets")) as FacetsView | null;
+
+test("分面计数来自查询命中集合；点标签/星标/失效/分组只是收窄，计数保持稳定", async () => {
+    const log: Log = { history: [], opened: [] };
+    mount(<Harness params={facetParams()} log={log} initial={{ ...initial, searchQuery: "站" }} />);
+    await flush();
+
+    assert.equal(text("matched"), "5", "前提：五张卡都命中");
+    const f0 = facetsNow()!;
+    assert.equal(f0.total, 5);
+    assert.deepEqual(
+        f0.groups.map(g => [g.id, g.count]),
+        [
+            [1, 2],
+            [2, 2],
+            [3, 1],
+        ],
+        "分组 facet：按命中数排（开发工具 2 / 设计 2 / 阅读 1）"
+    );
+    assert.equal(f0.starred, 2, "星标 facet：命中里 10、20 是星标");
+    assert.equal(f0.dead, 1, "失效 facet：命中里只有戊站被判失效");
+    const tagCount = new Map(f0.tags.map(t => [t.tag, t.count]));
+    assert.equal(tagCount.get("工作"), 2, "父标签按 tagMatches 含子标签：甲站、乙站");
+    assert.equal(tagCount.get("工作/项目A"), 2);
+    assert.equal(tagCount.get("学习"), 1);
+
+    // 点标签 chip（App 侧调用 toggleActiveTag）→ 命中收窄，但 facet 计数不动
+    await run(() => s().toggleActiveTag("工作"));
+    assert.equal(text("matched"), "2");
+    assert.deepEqual(facetsNow(), f0, "标签筛选不参与 facet 计数（口径：只算查询命中集合）");
+
+    // 再叠星标 → 只剩甲站；计数依然不变
+    await patch({ starFilter: true });
+    assert.equal(text("matched"), "1");
+    assert.deepEqual(facetsNow(), f0, "星标开关也不参与 facet 计数");
+
+    // 清除全部筛选
+    await run(() => s().clearAllFilters());
+    await flush();
+    assert.equal(text("matched"), "5");
+
+    // 点分组 facet（单选）：只留设计组
+    await patch({ groupFilter: 2 });
+    assert.equal(text("matched"), "2");
+    assert.deepEqual(JSON.parse(text("groups")), [["设计", [20, 21]]]);
+    assert.deepEqual(facetsNow(), f0, "分组 facet 选择同样不改计数");
+
+    // 分组 facet 上再叠失效 → 设计组里没有失效站点，如实为空
+    await patch({ deadOnly: true });
+    assert.equal(text("matched"), "0");
+    await patch({ deadOnly: false });
+
+    // clearAllFilters 把分组 facet 一起清掉
+    await run(() => s().clearAllFilters());
+    await flush();
+    assert.equal(text("matched"), "5", "清除筛选后应回到全部命中");
+    assert.equal(JSON.parse(text("groups")).length, 3);
+    cleanup();
+});
+
+test("清空搜索后分组 facet 过滤不残留（不会变成一个界面上看不见的过滤）", async () => {
+    const log: Log = { history: [], opened: [] };
+    mount(<Harness params={facetParams()} log={log} initial={{ ...initial, searchQuery: "站" }} />);
+    await flush();
+    await patch({ groupFilter: 2 });
+    assert.equal(text("matched"), "2", "前提：分组 facet 生效");
+
+    await patch({ searchQuery: "" });
+    await flush();
+    assert.equal(text("facets"), "null", "没有搜索词就没有分面");
+    assert.equal(text("matched"), "5", "搜索清空后分组 facet 必须一起复位，回到全部站点");
+    assert.equal(
+        (JSON.parse(text("groups")) as unknown[]).length,
+        3,
+        "三个分组都要回来 —— 少一个就说明分组 facet 残留成了不可见过滤"
+    );
+    cleanup();
+});
+
+test("高级语法 group: 与分组 facet 互不破坏：同向仍命中，相悖如实为空", async () => {
+    const log: Log = { history: [], opened: [] };
+    mount(
+        <Harness
+            params={facetParams()}
+            log={log}
+            initial={{ ...initial, searchQuery: "站 group:设计" }}
+        />
+    );
+    await flush();
+    assert.equal(text("matched"), "2", "group:设计 先收窄到设计组的两张");
+    assert.deepEqual(JSON.parse(text("groups")), [["设计", [20, 21]]]);
+    const f = facetsNow()!;
+    assert.equal(f.total, 2, "facet 计数建立在「查询 + 高级语法」命中之上");
+    assert.deepEqual(
+        f.groups.map(g => [g.id, g.count]),
+        [[2, 2]],
+        "语义组里只剩设计组，分组 facet 也只有它"
+    );
+
+    // 同向：facet 也选设计 → 仍命中两张（AND 同一条件不互相破坏）
+    await patch({ groupFilter: 2 });
+    assert.equal(text("matched"), "2");
+    assert.deepEqual(JSON.parse(text("groups")), [["设计", [20, 21]]]);
+
+    // 相悖：group:设计 + facet 开发工具 → 两条指令都生效，如实给空
+    await patch({ groupFilter: 1 });
+    assert.equal(text("matched"), "0", "互斥时不能偷偷丢掉其中一条指令");
+    assert.deepEqual(JSON.parse(text("groups")), []);
     cleanup();
 });

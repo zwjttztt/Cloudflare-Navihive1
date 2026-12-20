@@ -100,6 +100,7 @@ import HeaderSearchBox from "./components/HeaderSearchBox";
 import HeaderActionsSlot from "./components/HeaderActionsSlot";
 import LoginScreen from "./components/LoginScreen";
 import SearchStatusLine from "./components/SearchStatusLine";
+import SearchFacets from "./components/SearchFacets";
 import DisplayControls from "./components/DisplayControls";
 import HeaderGroupsButton from "./components/HeaderGroupsButton";
 // 新增卡片 / 新建分组：点「新增」才用得到，懒加载。
@@ -162,7 +163,10 @@ const TagBar = lazy(() => import("./components/TagBar"));
 // 超宽屏右侧辅助栏：只在 ≥1920 挂载，懒块避免首屏预算被它吃掉。
 const NavAuxRail = lazy(() => import("./components/NavAuxRail"));
 // 加载态直接用 components/Spinner（自带样式，首屏已有），不再单独 lazy 一个骨架屏组件：
-// 那张「假卡片骨架」2026-11-06 按用户反馈退场了，见下面 loading 分支的注释。
+// 那张「假卡片骨架」2026-11-06 按用户反馈退场；2026-12-20 用户明确要求恢复**列表加载骨架**
+// （components/SiteListSkeleton，静态 import 进首屏 —— loading 正是首屏可能撞上的状态，懒块
+// 会在最该出现时多一次往返）。它只替换下面的列表 loading 分支：index.html 的启动圆环与
+// LoginScreen 的认证检查态仍用 <Spinner />。
 // 断网提示 / 维护横幅 / 提示条 / 限流条的懒加载与常驻决定，都跟着挂载点搬到了
 // components/app/AppOverlays.tsx（每条为什么 lazy、为什么常驻，注释一起搬过去了）。
 // ⚠️ 维护横幅那条「别改回 lazy」的结论仍然有效，只是现在写在那边。
@@ -188,7 +192,10 @@ import { Container, Box, ThemeProvider, CssBaseline, useMediaQuery } from "@mui/
 // 2026-11-06 之前这里用的是 MUI 的
 // <CircularProgress>（SVG 弧线），跟启动占位那个环是两种观感 ——
 // 用户的原话是「两个转圈不一样统一一下」，别再把 CircularProgress 用回整页加载态。
-import Spinner from "./components/Spinner";
+// ⚠️ 2026-12-20 起 App 自己**不再直接用 <Spinner />**：列表 loading 分支换回
+// 布局同构骨架 <SiteListSkeleton />（见该文件头注）。整页级转圈的仅存调用点是
+// LoginScreen（认证检查态 + 懒块兜底），tests/spinnerUnified.test.ts 按这个钉住。
+import SiteListSkeleton from "./components/SiteListSkeleton";
 import ChunkBoundary from "./components/ChunkBoundary";
 // 记事本加载骨架：做成**懒块**（动态 import），不写进 index.html 的 preload，
 // 因此不计入首屏预算（那条 5% 余量红线盯的是首屏字节，骨架只在打开记事本时才按需下载）。
@@ -673,6 +680,9 @@ function App() {
     // 「标签管理」弹窗的开关在 useAppDialogs 里
     // 「只看失效」：失效检测跑完后可以一键把可疑链接筛出来
     const [deadOnly, setDeadOnly] = useState(false);
+    // 搜索分面的「分组」单选筛选（2026-12-20）：只在有搜索词时有意义 —— 搜索一清空
+    // useSiteSearch 会把它复位成 null（否则会留一个界面上看不见的过滤）。
+    const [groupFilter, setGroupFilter] = useState<number | null>(null);
 
     // 退出多选 / 勾选切换的逻辑在 useMultiSelect 里
 
@@ -1369,6 +1379,7 @@ function App() {
         toggleActiveTag,
         deadCount,
         favoritesGroup,
+        facets,
         matchedCount,
         searchTruncated,
         searchExpanded,
@@ -1395,9 +1406,11 @@ function App() {
         starFilter,
         deadOnly,
         activeTags,
+        groupFilter,
         setStarFilter,
         setDeadOnly,
         setActiveTags,
+        setGroupFilter,
         searchFocused,
         searchHistory,
         pushSearchHistory,
@@ -2148,7 +2161,13 @@ function App() {
                     <SearchStatusLine
                         filtering={
                             sortMode === SortMode.None &&
-                            Boolean(query || starFilter || deadOnly || activeTags.length > 0)
+                            Boolean(
+                                query ||
+                                    starFilter ||
+                                    deadOnly ||
+                                    activeTags.length > 0 ||
+                                    groupFilter !== null
+                            )
                         }
                         matchedCount={matchedCount}
                         renderedCount={renderedCount}
@@ -2166,6 +2185,25 @@ function App() {
                         onBuildSemanticIndex={() => void buildSemanticIndex(true)}
                     />
 
+                    {/* 搜索分面（2026-12-20）：有搜索词且算出了分面才显示（facets 为 null
+                        就是没搜索词）。只在正常浏览模式出现 —— 排序模式里没有「结果」可筛。
+                        每个 chip 都落到现有筛选状态上（分组单选 / 标签交集 / 星标 / 失效），
+                        计数不随这些选择变化，见 utils/searchFacets.ts 头注。 */}
+                    {sortMode === SortMode.None && facets && (
+                        <SearchFacets
+                            facets={facets}
+                            groupFilter={groupFilter}
+                            onToggleGroup={id => setGroupFilter(prev => (prev === id ? null : id))}
+                            activeTags={activeTags}
+                            onToggleTag={toggleActiveTag}
+                            starFilter={starFilter}
+                            onToggleStar={() => setStarFilter(prev => !prev)}
+                            deadOnly={deadOnly}
+                            onToggleDead={() => setDeadOnly(prev => !prev)}
+                            onClearAll={clearAllFilters}
+                        />
+                    )}
+
                     {/* 三态，顺序是 error → loading → 列表。
                         ⚠️ error 必须排在最前面：它是「真的加载失败」的唯一信号
                         （见 useSites 的 catch）。排在 loading 之后的话，重试时
@@ -2175,26 +2213,17 @@ function App() {
                     {error ? (
                         <SiteListErrorState message={error} onRetry={handleRetryLoad} />
                     ) : loading ? (
-                        // 加载态只给一个转圈（2026-11-06 用户反馈）：原来这里画的是
-                        // SiteListSkeleton 那张「假卡片骨架」，而 index.html 的启动占位
-                        // 也是同一套假骨架 —— 弱网下用户先看几秒假卡片、再跳成骨架、
-                        // 数据到位后再跳成真卡片，三次形态跳变，每次都像「快好了」其实没到。
-                        // 现在从 HTML 到这批列表之间**全程只有一个转圈**：index.html 的
-                        // 静态圆环（.bs-spinner）→ 这里的 <Spinner>（同一个类名、同一份
-                        // 定义，都在 index.html 文档头那条规则里），接续处没有跳变。
-                        // role=status + aria-label 给读屏一句话；转圈常驻会让人误以为
-                        // 一直在加载，所以只在 loading 期间挂载（error 分支在上面）。
-                        <Box
-                            role='status'
-                            aria-label='正在加载站点'
-                            sx={{
-                                display: "flex",
-                                justifyContent: "center",
-                                py: 10,
-                            }}
-                        >
-                            <Spinner />
-                        </Box>
+                        // 列表加载态：**布局同构骨架**（2026-12-20 按用户明确要求恢复）。
+                        // 2026-11-06 曾因「假卡片 → 转圈 → 骨架 → 真卡片」多次形态跳变把
+                        // 骨架一律拿掉、这里只留转圈；现在只把这**一段**换回来 ——
+                        // 占位画的是与真实列表同构的分组标题 + 卡片网格（列宽断点同
+                        // GroupCard），数据到位是「同构占位 → 真卡片」的一次替换。
+                        // index.html 的启动占位（静态圆环）与 LoginScreen 的认证检查态
+                        // （不是列表）仍是 <Spinner />，那两处不动。
+                        // ⚠️ 别再改成 MUI <Skeleton> 或另起一个「假卡片」组件：骨架自身
+                        //    role=status + aria-label 给读屏一句话，内部占位 aria-hidden；
+                        //    常驻会让人误以为一直在加载，所以只在 loading 期间挂载。
+                        <SiteListSkeleton density={density} />
                     ) : (
                         // ⚠️ 必须常驻（不能传 when 之类的条件）：它得在**卡片渲染崩掉的那一刻**
                         // 已经在树上，才接得住异常。包在这一层而不是更外层，是因为外层还有
