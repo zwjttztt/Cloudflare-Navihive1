@@ -12,6 +12,23 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-20 · v45.1.6（@cloudflare/vite-plugin 2.0.3 → 2.2.0）
+
+- `工程` **上轮依赖评估唯一留下的 minor 项单独评估后升级（708e933）**：`@cloudflare/vite-plugin`
+  2.0.3 → **2.2.0**。peer `vite: ^7.0.0 || ^8.0.0` 与当前 vite 8.4.4 兼容，安装无 ERESOLVE；
+  2.2.0 需要的 `miniflare 5.20261216.0` / `workerd 1.20261216.1` 与已装的 wrangler 4.176.0
+  完全同版，所以 lock 只是把旧插件自带的整套嵌套副本（miniflare / workerd / 各平台二进制 /
+  undici / workers-types）并入根上同一份（−327 / +23 行），没有新增顶层包。
+  `package.json` 只改一行（保持精确写法，键序不变）；`overrides` 一字未动（rolldown 仍钉
+  1.3.4）。产物：`.cloudflare/output/v1/workers/default` 正常产出 `bundle/index.js`
+  （790,849 B）与 `assets/`（3 个 js），入口 `assets/index-CrO6M86C.js`；首屏预算 37/37
+  （未抬预算）。
+- `验证` 本地全链：typecheck 0；lint 0 error（既有 react-refresh 警告，预算 0/0）；
+  全量单测 4573 pass + 1 skip / 0 fail（NAVIHIVE_TEST_CONCURRENCY=2 + 2GB 堆）；
+  build 成功；budget 37/37；smoke 全通过；a11y 0 不合格、contrast 0 不合格；
+  strict-idx 0 处；OpenAPI 188 端点一致；品牌三处一致。版本按 bump 规则判 patch
+  （依赖变化在 package.json / package-lock.json，按规则不计入规模）：**v45.1.6**。
+
 ## 2026-12-19 · v45.1.5（依赖升级：11 个包，patch 6 + minor 5）
 
 - `工程` **低风险依赖升级评估落地（6215a77），11 个包（patch 6 + minor 5），不含任何大版本**：

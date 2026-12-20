@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "45.1.5",
+  "version": "45.1.6",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -103,7 +103,7 @@
     }
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.3",
+    "@cloudflare/vite-plugin": "2.2.0",
     "cf": "^1.1.0",
     "@cloudflare/workers-types": "^5.20261217.1",
     "@eslint/js": "^10.0.1",
