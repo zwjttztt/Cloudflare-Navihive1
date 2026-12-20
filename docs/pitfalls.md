@@ -131,3 +131,21 @@ v2.0.0 的登录设备去重当时没写单测，回归时无声无息。
 
 参数集中在 `script/testMemoryPlan.mjs`（纯函数），`tests/testMemoryGuard.test.ts`
 对解析逻辑做表驱动断言、对 `unit-tests.mjs` / `coverage.mjs` 做静态守卫。
+
+### 22. 网页一键升级：`state.json` 是上次运行的快照，不是当前脚本的证据；`/spool` 卷属主不是 1000
+2026-12-20 生产演练实测，一条链上三个坑，都是「看起来通、实际不通」：
+1. **`/spool` 是 docker 新建的命名卷，默认 `root:root 755`**；应用容器以 `node`(1000) 运行，
+   写 `/spool/request` 直接 `EACCES` → 网页点更新 500。新版 compose 的 upgrader entrypoint
+   启动时 `chown 1000:1000 /spool`（幂等、失败不拦启动）；老部署要同步 compose 并重建
+   upgrader，或手工 `docker exec navihive-upgrader chown 1000:1000 /spool`。
+2. **应用侧不能拿旧 `state.json` 一票否决**：旧脚本（v39.6 之前）写出的 state 没有
+   `scriptHash`。若 `requestUpgradeViaSpool` 见到「有 phase 无 scriptHash」就抛错，请求
+   永远写不出去；之后同步新脚本、重建 upgrader 也没用（陈旧 state 还在），只能手工删
+   `state.json` 才恢复 —— 死锁。修法：应用侧只 `readSpoolState()` 告警（缺哈希 warn、
+   不一致 error），请求照写并带 `expectedScriptHash`；**权威门禁在脚本侧**，升级器拿
+   `SCRIPT_HASH` 比对，不一致写 `failed` 且不 pull / 不重建。
+3. **同步脚本 ≠ 生效**：`upgrade-loop.sh` 是宿主文件，不随镜像走；改了它或 compose 必须
+   `docker compose up -d --force-recreate upgrader`。另外每次升级 `navihive:previous` 会被
+   重打，**同版升级会把锚点覆盖成同一个镜像 ID**，真回滚前先核对它指向谁。
+4. 前端别把 500 的 `error` 文案吞掉：服务端明确说了原因（如哈希不匹配）就直接展示并让
+   按钮可重试；只有 404/501（未启用 spool）/网络错误才回落成复制 `docker pull` 命令。

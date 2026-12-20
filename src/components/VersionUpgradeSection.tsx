@@ -190,9 +190,12 @@ export default function VersionUpgradeSection({ version }: { version?: string })
      *     里 compose 重建本容器」—— 约 10-30s 后服务短暂重启。
      *     拿到 200 后立刻开始跟进（watchUpgrade）：成功就自动刷到新版，
      *     失败就把服务端给的原因摆出来，不再让用户对着「升级中」干等。
-     *  2. 回落：404（Workers 部署没有这个端点）/ 501（没挂 docker.sock）/
-     *     任何网络错误 → 复制 docker pull 命令，用户到服务器粘贴执行；
-     *     复制失败时命令原文直接摆出来。
+     *  2. 服务端给了明确失败原因（500 + error 文案，例如 spool 写不进去 / 升级器拒绝）：
+     *     直接把原因摆出来（data-update-failed），不再静默回落复制命令 ——
+     *     2026-12-20 演练里就出现过「点更新只复制了命令，真实报错没人看见」。
+     *  3. 回落：404（Workers 部署没有这个端点）/ 501（没挂 docker.sock）/
+     *     任何网络错误 / 没有 error 文案的失败 → 复制 docker pull 命令，
+     *     用户到服务器粘贴执行；复制失败时命令原文直接摆出来。
      */
     const onUpdate = async () => {
         try {
@@ -201,11 +204,20 @@ export default function VersionUpgradeSection({ version }: { version?: string })
                 credentials: "same-origin",
             });
             if (res.status === 404 || res.status === 501) throw new Error("unsupported");
-            const data = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+            const data = (await res.json().catch(() => null)) as
+                | { ok?: boolean; error?: unknown }
+                | null;
             if (res.ok && data?.ok) {
                 setCopyState("upgrading");
                 setUpgradeOutcome(null);
                 void watchUpgrade();
+                return;
+            }
+            const reason = typeof data?.error === "string" ? data.error.trim() : "";
+            if (reason) {
+                // 服务端明说了为什么没提交成功：原样展示，按钮留在可用状态可重试
+                setCopyState(null);
+                setUpgradeOutcome({ kind: "failed", message: reason });
                 return;
             }
             throw new Error("upgrade-failed");

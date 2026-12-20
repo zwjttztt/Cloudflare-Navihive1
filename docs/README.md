@@ -87,12 +87,13 @@
 >
 > 顶层另外还有两份带日期的文件，但它们**不是快照**、已在 §1：`dual-deploy-arch-2026-10-14.md`
 > （架构决策记录，日期是决策日不是过期日）与 `mobile-touch-audit-2026-11-02.md`（当前有效的移动端触控规范）。
-> 于是 `docs/` 顶层带日期的一共 5 份 = 本节 3 份 + §1 那 2 份，其余 27 份都在 `archive/`。
+> 于是 `docs/` 顶层带日期的一共 5 份 = 本节 3 份 + §1 那 2 份，其余一次性报告都在 `archive/`（见 §3.2 与 §3.3）。
 
-### 3.2 `docs/archive/` 归档表（2026-10-04 ~ 2026-12-18 的一次性结论）
+### 3.2 `docs/archive/` 归档表（2026-10-04 ~ 2026-12-20 的一次性结论）
 
 | 文档 | 结论 / 状态 |
 |---|---|
+| [`archive/ops-drill-2026-12-20.md`](archive/ops-drill-2026-12-20.md) | 第 10 批运维演练：一键升级真实往返（发现并修复 `/spool` 属主、陈旧 `state.json` 死锁、失败原因被吞 3 个缺陷）、WebDAV 真实备份恢复往返、拨测与 mock webhook · `已落地`（真实 webhook / 定时快照 / 真实回滚仍未做） |
 | [`archive/credential-rotation-check-2026-12-18.md`](archive/credential-rotation-check-2026-12-18.md) | 历史明文 `AUTH_*` 两站实测失效、决定保留历史不重写 · `仅历史`（现状指引见 `SECURITY.md`） |
 | [`archive/engineering-review-2026-10-28.md`](archive/engineering-review-2026-10-28.md) | 工程健康度复审，列出静默出错点与 P0/P1 行动项 · `仅历史`（行动项另见计划文档） |
 | [`archive/quality-review-2026-10-25.md`](archive/quality-review-2026-10-25.md) | 五维质量评估（视觉/功能/架构/安全/性能），3 条关键结论复核 · `仅历史` |

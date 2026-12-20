@@ -222,6 +222,21 @@ test("compose 单副本 + 崩溃自愈", () => {
     assert.match(compose, /replicas:\s*1/, "compose 没锁单副本（SQLite 单写者，多副本各写各的库）");
 });
 
+test("compose 的 upgrader 启动时把 /spool 共享卷交给应用用户（1000:1000）", () => {
+    const compose = read("docker-compose.yml");
+    // 2026-12-20 运维演练实测：docker 新建的命名卷属主是 root:root 755，而应用容器
+    // 以 node(1000) 运行 —— 写 /spool/request 直接 EACCES，网页一键升级 500。
+    // 升级器容器以 root 运行，入口里幂等 chown 是最省事且覆盖「老卷 + 重建」的修法
+    //（手动 chown 只修当下，下一次新机器/新卷又会复现）。
+    const chownAt = compose.indexOf("chown 1000:1000 /spool");
+    const execAt = compose.indexOf("exec /bin/sh deploy/upgrader/upgrade-loop.sh");
+    assert.ok(chownAt > 0, "upgrader entrypoint 缺少 chown 1000:1000 /spool");
+    assert.ok(execAt > chownAt, "chown 必须排在 exec 升级循环之前（否则跑起来时卷还是 root 的）");
+    // 失败不能拦住升级器启动（例如只读 / 无 chown 权限的环境）
+    const line = compose.split("\n").find(l => l.includes("chown 1000:1000 /spool")) ?? "";
+    assert.match(line, /\|\|\s*true/, "chown 失败要吞掉，不能把升级器拦在启动前");
+});
+
 // ============ 密钥卫生 ============
 
 test(".env 不进版本库，.env.example 进", () => {

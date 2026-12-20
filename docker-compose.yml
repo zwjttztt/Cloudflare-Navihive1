@@ -202,6 +202,10 @@ services:
           echo "[upgrader] 原因：compose 是新的，但部署目录里没有 deploy/upgrader/ —— 把 deploy/upgrader/ 与 docker-compose.yml 一起同步到部署目录，再 docker compose up -d" >&2
           exit 1
         fi
+        # /spool 是 docker 新建的命名卷，默认属主 root:root 755；而应用容器以 node(1000)
+        # 运行，写不进 /spool/request（2026-12-20 演练实测 EACCES），网页一键升级直接 500。
+        # 升级器以 root 运行，启动时幂等把共享卷交给 1000:1000；chown 失败不拦启动。
+        chown 1000:1000 /spool 2>/dev/null || true
         exec /bin/sh deploy/upgrader/upgrade-loop.sh
     volumes:
       # 只有这个容器持有 sock

@@ -22,7 +22,14 @@ import { fileURLToPath } from "node:url";
 import { logger } from "../../shared/logger";
 import { rollbackTerminalEvent } from "../upgradeHealth";
 
-const UPGRADE_SPOOL = (process.env.NAVIHIVE_UPGRADE_SPOOL || "").trim();
+/**
+ * spool 目录：每次调用现读环境变量（而不是模块加载时定死）。
+ * 2026-12-20 演练后改为函数：单测要在同一进程里切换目录验证多种 state 形态；
+ * 线上行为不变（env 启动后就不再变）。
+ */
+export function spoolDir(): string {
+    return (process.env.NAVIHIVE_UPGRADE_SPOOL || "").trim();
+}
 
 /** 与 `deploy/upgrader/upgrade-loop.sh` 里 `sha256sum "$0"` 同口径 */
 export function hashUpgraderScript(content: string | Uint8Array): string {
@@ -67,7 +74,7 @@ export interface SpoolState {
 }
 
 export function spoolEnabled(): boolean {
-    return UPGRADE_SPOOL.length > 0;
+    return spoolDir().length > 0;
 }
 
 /** 旧版脚本告警去重：同一进程只喊一次，别让每个轮询请求都刷一条 */
@@ -76,9 +83,10 @@ let warnedScriptMismatch = false;
 
 /** 读升级器写的状态；读不到/坏掉一律当 idle（前端会退化成「看版本号变没变」） */
 export function readSpoolState(): SpoolState {
-    if (!spoolEnabled()) return {};
+    const dir = spoolDir();
+    if (!dir) return {};
     try {
-        const parsed = JSON.parse(readFileSync(`${UPGRADE_SPOOL}/state.json`, "utf8")) as SpoolState;
+        const parsed = JSON.parse(readFileSync(`${dir}/state.json`, "utf8")) as SpoolState;
         if (!parsed || typeof parsed !== "object") return {};
         // P2-11：新版 upgrade-loop.sh 会自报 scriptHash；没有这个字段 = 宿主机还在跑旧脚本。
         // 这是「为什么线上行为与仓库不一致」的经典来源，必须喊出来而不是静默继续。
@@ -135,31 +143,39 @@ export function reportRollbackOnce(state: SpoolState): void {
     logger[event.level](event.message, event.fields);
 }
 
+/** 仅测试用：清掉进程级去重标记（同一进程里的多个用例要反复验证告警与回滚上报） */
+export function resetSpoolStateForTests(): void {
+    warnedMissingScriptHash = false;
+    warnedScriptMismatch = false;
+    lastReportedRollback = "";
+}
+
 /**
  * 提交升级请求。
  * ⚠️ 先写临时文件再 rename：升级器可能在同一瞬间读到半截 JSON，
  *    原子替换能保证它要么看到完整文件、要么看不到。
  */
 export function requestUpgradeViaSpool(by: string): void {
+    const dir = spoolDir();
+    if (!dir) {
+        throw new Error("未启用 spool 升级（NAVIHIVE_UPGRADE_SPOOL 未设置）");
+    }
     const expectedScriptHash = expectedUpgraderScriptHash();
-    // 已知状态先做一次应用侧拒绝：旧脚本（没有 scriptHash）或上一次已证明哈希不一致时，
-    // 连请求都不写 —— 否则用户只会看到「提交成功」然后升级器再失败/旧脚本照跑。
-    // 全新部署没有 state.json，无从判断，仍允许第一次升级（脚本侧还有握手兜底）。
-    const state = readSpoolState();
-    if (state.phase && !state.scriptHash) {
-        throw new Error(
-            "宿主机升级器脚本过旧（未上报 scriptHash），请先把 deploy/upgrader/upgrade-loop.sh 同步到部署目录"
-        );
-    }
-    if (expectedScriptHash && state.scriptHash && state.scriptHash !== expectedScriptHash) {
-        throw new Error("宿主机升级器脚本与当前镜像版本不一致，已拒绝升级；请同步 deploy/upgrader/upgrade-loop.sh");
-    }
+    // 只读一次状态用于告警（陈旧脚本 / 哈希不一致），**不再据此拒绝提交**。
+    //
+    // 2026-12-20 演练实测：state.json 是**上一次运行**留下的快照，不是「当前运行脚本」
+    // 的证据 —— 旧脚本写出的 state 没有 scriptHash，按它一票否决会让请求永远写不出去；
+    // 即便之后同步了新脚本并重建 upgrader，那份陈旧 state 仍在，死锁照样成立
+    //（只能手工删 state.json 才能恢复）。同理，旧 state 里的旧哈希也不代表现在。
+    // 权威门禁在脚本侧：请求携带 expectedScriptHash，升级器拿自己的
+    // SCRIPT_HASH 比对，不一致就写 phase:failed 且不 pull / 不重建。
+    readSpoolState();
 
-    const tmp = `${UPGRADE_SPOOL}/request.tmp`;
+    const tmp = `${dir}/request.tmp`;
     writeFileSync(
         tmp,
         JSON.stringify({ at: Date.now(), by, ...(expectedScriptHash ? { expectedScriptHash } : {}) }),
         "utf8"
     );
-    renameSync(tmp, `${UPGRADE_SPOOL}/request`);
+    renameSync(tmp, `${dir}/request`);
 }

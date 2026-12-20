@@ -296,8 +296,28 @@ docker compose up -d --force-recreate upgrader
 
 > ⚠️ 别把「升级」理解成只拷 compose 一个文件 —— 这条链上有**两个**宿主文件参与升级。
 > 顺便说清楚：这次抽取**没有**让脚本随镜像走，同步负担反而从 1 个文件变成 2 个；
-> 换来的是它终于可测（三个终态有真执行覆盖）、可 review。根治「宿主机脚本陈旧」要靠
-> 版本握手（脚本自报哈希、应用侧比对），还没做。
+> 换来的是它终于可测（三个终态有真执行覆盖）、可 review。
+>
+> **「宿主机脚本陈旧」现在有握手了（2026-12-20 演练实测）**：应用写 `/spool/request` 时
+> 会带上镜像内脚本的 `expectedScriptHash`；升级器拿自己的 `SCRIPT_HASH` 比对，不一致就
+> 写 `phase:failed` 并**拒绝** pull / 重建，不会「旧脚本跑新协议」。每个相位的
+> `state.json` 也自带 `scriptHash`。
+>
+> 两个容易误解的点（都是演练踩出来的）：
+>
+> - **门禁在脚本侧，不在应用侧**。应用读 `state.json` 只为告警（缺 `scriptHash` 打 warn、
+>   哈希不一致打 error），**不会**因此拒绝提交请求。`state.json` 是**上一次运行**留下的
+>   快照，不是「当前运行脚本」的证据；旧脚本（v39.6 之前）写出的 state 没有 `scriptHash`，
+>   若拿它一票否决，请求永远写不出去，同步新脚本、重建升级器也解不开（只能手工删
+>   `state.json`）。应用侧只告警、请求照写，才能真正自愈。
+> - **同步新脚本后必须重建 `upgrader`**（`docker compose up -d --force-recreate upgrader`）
+>   再让新版去升级；否则旧脚本还在跑，`expectedScriptHash` 对不上只会得到 `failed`。
+>   宿主机旧脚本即使不认 `expectedScriptHash`，也最多跑完一次旧协议，最坏结果是触发一次
+>   镜像重建 —— 但**别依赖这条**，改脚本就同步 + 重建。
+>
+> 升级器每轮会 `docker tag "$PREV_ID" navihive:previous` 做回滚锚点；**同版升级会把这个
+> 锚点覆盖成同一个镜像 ID**（演练实测）。真回滚前先确认 `navihive:previous` 是不是你想回
+> 去的那个。
 
 
 ##### 这个隔离解决了什么
@@ -373,6 +393,21 @@ Dockerfile 已经 `USER node` 并把 `/app` chown 给 node；命名卷 `navihive
 > docker run --rm -v navihive-data:/data alpine chown -R 1000:1000 /data
 > ```
 > 全新部署（卷还是空的）不用管。
+
+> ⚠️ **共享卷 `upgrade-spool` 也有同样的属主问题（2026-12-20 演练实测）**：docker 新建的
+> 命名卷默认 `root:root 755`，而应用容器以 `node`(1000) 运行，写 `/spool/request` 直接
+> `EACCES`，网页一键升级 500。
+>
+> - 新版 `docker-compose.yml` 的 upgrader entrypoint 启动时会 `chown 1000:1000 /spool`
+>   （幂等，失败不拦启动）—— **必须把新版 compose 同步到部署目录并重建 upgrader**，这条
+>   修复才生效（`docker compose up -d --force-recreate upgrader`）。
+> - 还没同步 compose 的老部署，或升级后想确认，手工改一次：
+>   ```bash
+>   # 升级器在跑时（它内部有 /spool）
+>   docker exec navihive-upgrader chown 1000:1000 /spool
+>   # 或直接改宿主卷目录（卷名 = 项目名_upgrade-spool，通常是 navihive_upgrade-spool）
+>   ls -ld /var/lib/docker/volumes/navihive_upgrade-spool/_data   # 应为 1000:1000
+>   ```
 
 ##### 为什么升级不能「在容器里自己重启自己」
 
@@ -645,8 +680,7 @@ node script/backup-drill.mjs --file /backup/navihive-2026-12-08.db --expect-note
 4. 站点列表能出来，且**站点密码能复制**（这一项验的是 `AUTH_SECRET` /
    `DATA_ENCRYPTION_KEY` 有没有跟着一起换 —— 换错了这里会出乱码，见第九节）。
 
-> ⚠️ **演练状态：命令级做过了，真实数据级还没做。** 这两件事的差别，决定你现在该不该相信
-> 这份备份：
+> ⚠️ **演练状态（2026-12-20 更新）：真实数据级已经做过一半，整站恢复仍未做。**
 >
 > **已做（2026-10-28）**：命令级演练，**合成库、没碰任何真实数据**。做法是造一个 WAL 模式
 > 的库（`users` / `sites` / `notes` 三张表，252 行），**故意不 checkpoint**，让 `-wal` 里
@@ -658,10 +692,18 @@ node script/backup-drill.mjs --file /backup/navihive-2026-12-08.db --expect-note
 > 顺带实证了 7.1 那句「不能直接 `cp`」：快照只有 16 KB，而现役 `-wal` 有 1 MB，
 > 快照却拿到了全部 252 行 —— 直接 `cp` 主文件会丢掉那 1 MB。
 >
-> **未做：真实库演练。** 合成库证明的是**步骤和命令对**，证明不了「你这份备份里的数据本身
-> 是好的」——`integrity_check` 只验文件结构，行数只验量不验质（252 行全是垃圾也是 252 行）。
-> 第一次真实演练请留出完整的一小时、在**另一台机器**上做（把备份拷过去恢复，别拿生产库试），
-> 做完把「哪一步卡住了」写回本节。
+> **已做（2026-12-20，真实生产库）**：在运行中的 `navihive` 容器里对**真实库**做了
+> `VACUUM INTO` 快照（落宿主 `_bak/`，512000 字节，SHA-256 与容器内一致），并以只读方式
+> 重开快照跑 `integrity_check` = `ok`、表数与现役一致（31 张），核对现役数据量
+> （users 2 / sites 43 / groups 8 / notes 3 / configs 39）。同一天对生产**已配置的真实
+> WebDAV** 做了备份下载 + 解密 + `integrity` 校验（SHA-256 对上），并跑通
+> upload → list → download → delete 往返后清理（细节见
+> `docs/archive/ops-drill-2026-12-20.md`）。**没有**停服、**没有**覆盖现役库。
+>
+> **未做：整站恢复演练。** 上面两次只证明「快照能产、能读、结构完整、数据量对得上」，
+> 证明不了「按 7.3 把备份放回去之后整站能起来」。第一次真实整站恢复请留出完整的一小时、
+> 在**另一台机器**上做（把备份拷过去恢复，别拿生产库试），做完把「哪一步卡住了」写回本节。
+> 自动定时快照、外部告警 webhook 也还没配（见 7.4 与第 8 节）。
 
 ---
 
@@ -696,6 +738,27 @@ crontab 示例（每天 03:25，避开整点定时任务；日志留着，出问
 # NaviHive 本地快照：每天 03:25，日志留着排查
 25 3 * * * cd /opt/navihive && /usr/bin/node scripts/backup-sqlite.mjs --out /backup >> /var/log/navihive-backup.log 2>&1
 ```
+
+> ⚠️ **宿主机没装 Node 的部署（比如本仓的 VPS，只有 docker）**：上面的 cron 跑不起来。
+> 两种容器内做法，任选其一：
+>
+> ```bash
+> # A) 进正在跑的 navihive 容器里做快照（库在 /app/data，快照写到同卷 _bak/ 子目录）
+> docker exec navihive node --disable-warning=ExperimentalWarning --input-type=module -e \
+>   'import { DatabaseSync } from "node:sqlite";
+>    const db = new DatabaseSync("/app/data/navihive.db");
+>    db.exec("VACUUM INTO '"'"'/app/data/_bak/navihive-'"$(date +%F-%H%M%S)"'.db'"'"'");
+>    db.close();'
+>
+> # B) 不依赖正在跑的容器（只读挂卷，起一次性容器跑仓库自带的脚本）
+> docker compose run --rm --no-deps --entrypoint node navihive \
+>   scripts/backup-sqlite.mjs --db /app/data/navihive.db --out /app/data/_bak
+> ```
+>
+> 两者都把快照落进 `navihive-data` 卷的 `_bak/`（1000 属主，容器内可写），再从宿主
+> `/var/lib/docker/volumes/navihive_navihive-data/_data/_bak/` 取走做异地。做法 A 的
+> `VACUUM INTO` 2026-12-20 已在生产实测；B 依赖镜像内保留 `scripts/`，换镜像后先试一次。
+> 写进 crontab 时注意 `$(date …)` 在 cron 里要转义成 `\%` 或改成固定文件名 + 脚本内时间戳。
 
 > ⚠️ **脚本只负责「产生快照」，不负责「保留策略」和「异地」**，这两件还要你自己加：
 > - 保留：每天一份会无限涨，`find /backup -name 'navihive-*.db' -mtime +30 -delete` 保留 30 天（按 7.1 的建议）。

@@ -12,6 +12,60 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-20 · v45.3.0（第 10 批运维演练：一键升级 / WebDAV 真实备份恢复 / 外部告警 + 3 个缺陷修复）
+
+**要点**：把「网页一键升级、真实 WebDAV 备份恢复、外部拨测告警」三条运维链路在生产上真跑
+一遍，修掉演练暴露的 3 个缺陷；演练记录见
+[`docs/archive/ops-drill-2026-12-20.md`](docs/archive/ops-drill-2026-12-20.md)。
+
+- `修复` **`/spool` 共享卷属主 root → 应用写不进（P0，演练实测）**：docker 新建的命名卷
+  默认 `root:root 755`，应用容器以 `node`(1000) 运行，写 `/spool/request` 直接 `EACCES`，
+  网页一键升级 500。`docker-compose.yml` 的 upgrader entrypoint 在 `exec` 之前
+  `chown 1000:1000 /spool 2>/dev/null || true`（幂等、失败不拦启动）；老部署同步新 compose
+  并 `--force-recreate upgrader` 即生效，或手工 `docker exec navihive-upgrader chown
+  1000:1000 /spool`。`tests/dockerDeploy.test.ts` 新增 compose 守卫（chown 在 exec 之前、
+  带 `|| true`）。
+- `修复` **陈旧 `state.json` 死锁（P1，演练实测）**：`requestUpgradeViaSpool` 曾按
+  「有 `phase` 但无 `scriptHash`（旧脚本写出的 state）」直接拒绝提交。`state.json` 是**上
+  次运行**留下的快照，不是「当前运行脚本」的证据；旧 state 一票否决会让请求永远写不出去，
+  同步新脚本、重建升级器都解不开（只能手工删 `state.json`）。现在应用侧只
+  `readSpoolState()` 告警（缺哈希 warn、哈希不一致 error）、请求照写并带
+  `expectedScriptHash`；**权威门禁在脚本侧**（升级器拿 `SCRIPT_HASH` 比对，不一致写
+  `failed` 且不 pull / 不重建）。新增 `server/upgrade/spool.ts` 导出 `spoolDir()` 与
+  `resetSpoolStateForTests()`（清理进程级告警/回滚去重标记），新增
+  `tests/upgradeSpool.test.ts`（11 条：环境变量每次读、坏 JSON、缺哈希/不一致各只告警一次、
+  未启用抛错、哈希匹配零告警、原子覆盖旧 request、**死锁回归**（旧 state 仍写 request 且
+  state.json 原样）、`reportRollbackOnce` 去重与 `rollback_failed`），并做过变异验证
+  （恢复旧拒绝分支 → 死锁回归用例精确变红）。
+- `修复` **服务端失败原因被吞（P2，演练实测）**：`VersionUpgradeSection` 对 `POST
+  /api/system/upgrade` 的 500 原先一律回落成复制 `docker pull` 命令，用户看不到原因。
+  现在响应 JSON 有非空 `error` 时直接展示「升级未完成：…」（`data-update-failed`），按钮恢复
+  可重试、不写剪贴板；仅 404 / 501（未启用 spool）/ 网络错误 / 无文案时才回落复制。
+  `tests/versionUpgrade.dom.test.tsx` 新增 DOM 用例（500 文案展示、`clipboard.writeText`
+  零调用、按钮可点）。
+- `工程` **运维演练（第 10 批）**：
+  - 一键升级：owner 端点真实往返，`/spool/state.json` 全相位（`pulling` → `recreating` →
+    `done`，带 `scriptHash`）、容器 image/health/version、`navihive:previous` 锚点、
+    `system-upgrade` 审计（非 owner 403 + `system-upgrade.denied`）；评估了回滚路径。
+    注意同版升级会把 `navihive:previous` 覆盖为同一镜像 ID。
+  - WebDAV：对生产已配置的真实网盘做 4 份清单下载 + 解密 + `integrity` SHA-256 复核，
+    并跑通 upload → list → download → delete 往返后清理（`webdav.lastBackup*` 三键恢复原值）。
+  - 外部告警：`script/uptime-check.mjs` 对两个生产站真跑（全通过、exit 0）；mock webhook
+    验证失败路径 `POST {base, failures, at, text}` 形态与「通过不发」；生产 VPS 现状无
+    cron、无 node、`ALERT_WEBHOOK` 为空（真实地址待用户提供）。
+  - 真实库快照：容器内 `VACUUM INTO` 产出 512000 字节快照，只读 `integrity_check` = `ok`。
+- `工程` **文档同步**：`deploy/selfhost.md`（§4B 握手已落地 + 应用侧只告警、`/spool` 属主与
+  手工修复命令、§7.3 演练状态、§7.4 无 node 宿主的容器内快照方案）、`docs/pitfalls.md`
+  第 22 条、`docs/README.md` 登记演练报告。
+- `工程` **修正 v39.8.0 的历史表述**：原文写「应用会拒绝再提交升级，直到部署目录同步新
+  脚本」—— 演练证明那样会死锁；准确说法是「脚本侧握手为唯一门禁，应用侧只告警、请求照
+  写；同步新脚本后须重建 upgrader」。
+- **验证**：typecheck / lint（0 error，警告预算通过）/ 全量单测 **4631 pass + 1 skip / 0 fail**
+  （并发 2，5m03s）/ build / check:budget 37/37（index 257.19 KB，预算 272；真实首屏
+  875.49 / 275.30 KB gzip，预算 928/306）/ smoke / audit:a11y（0 不合格）/ audit:contrast
+  （亮暗两态 0 处）/ check:strict-idx / check:api（188 端点）/ check:brand 全绿；
+  文档守卫 docsIndex + docsFreshness + changelogFreshness 10/10。
+
 ## 2026-12-20 · v45.2.0（笔记列表逐行虚拟化 + 测试内存治理）
 
 - `新增` **第 9 批 · 笔记列表逐行虚拟化（abdddbc）**：`NotesListPane` 把原来内联在
@@ -2141,6 +2195,12 @@ v39.9.0 的 1880 断点在「1920 屏 + 125% 缩放」上永远不触发：CSS �
 旧版脚本（v39.6 之前）本身不认 `expectedScriptHash`，所以第一次升级仍可能由旧脚本执行；
 它的 state 没有 `scriptHash`，之后应用会拒绝再提交升级，直到部署目录同步新脚本。
 这是在没有宿主机文件系统访问权限的前提下能做到的最强拒绝。
+
+> **2026-12-20 修正**（v45.3.0，演练实测）：上面这条「应用会拒绝再提交升级」会让旧 state
+> 变成死锁 —— 同步新脚本、重建升级器之后，陈旧 `state.json` 仍在，请求永远写不出去，只能
+> 手工删 state。现在应用侧只读 state 告警、请求照写并带 `expectedScriptHash`，权威门禁在
+> 脚本侧（不一致写 `failed` 且不 pull / 不重建）。详见下方 v45.3.0 与
+> `docs/archive/ops-drill-2026-12-20.md`。
 
 ## 2026-12-03 · v39.7.0（依赖批 + 版本源收敛 + MUI 脚注回归）
 

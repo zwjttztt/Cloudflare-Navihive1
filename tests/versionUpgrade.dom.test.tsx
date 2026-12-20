@@ -325,6 +325,56 @@ test("「更新」按钮优先走网页直接升级；端点不可用时回落�
     }
 });
 
+test("服务端 500 带 error 文案 → 直接展示失败原因，不静默回落复制命令", async t => {
+    t.after(cleanup);
+    const writes: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text: string) => { writes.push(text); } },
+    });
+    t.after(() => { Reflect.deleteProperty(navigator, "clipboard"); });
+
+    // 2026-12-20 运维演练：spool 写不进去 / 脚本被拒时服务端回 500 + error，
+    // 旧实现把它吞成「复制升级命令」，用户看不到真正原因（操作者只能翻审计表）。
+    globalThis.fetch = (async (url: string) => {
+        if (String(url).includes("/api/system/upgrade")) {
+            return {
+                ok: false,
+                status: 500,
+                json: async () => ({
+                    ok: false,
+                    error: "提交升级请求失败：宿主机升级器脚本与当前镜像版本不一致",
+                }),
+            };
+        }
+        return { ok: true, status: 200, json: async () => ({ version: "3.5.0" }) };
+    }) as unknown as typeof fetch;
+    try {
+        mount(<VersionUpgradeSection version="v3.4.0+abc123" />);
+        await click(document.querySelector("[data-check-update]"));
+        await flushAsync();
+        await click(document.querySelector("[data-update-action]"));
+        await flushAsync();
+
+        const failed = document.querySelector("[data-update-failed]");
+        assert.ok(failed, "服务端给了失败原因就要展示失败提示");
+        assert.ok(
+            failed!.textContent!.includes("宿主机升级器脚本与当前镜像版本不一致"),
+            `失败提示要带服务端原因，实际：${failed!.textContent}`,
+        );
+        assert.deepEqual(writes, [], "有明确失败原因时不该悄悄复制命令");
+        assert.equal(document.querySelector("[data-update-copied]"), null);
+        assert.equal(document.querySelector("[data-update-running]"), null);
+        assert.equal(
+            (document.querySelector("[data-update-action]") as HTMLButtonElement).disabled,
+            false,
+            "提交失败后按钮应恢复可用，允许重试",
+        );
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+});
+
 test("升级进行中要显示「已等 N 秒」，别让人以为卡死了", async t => {
     t.after(cleanup);
     globalThis.fetch = (async (url: string) => {
