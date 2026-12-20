@@ -62,7 +62,7 @@ export default function GroupShareDialog({
             const current = await api.getGroupShareConfig(groupId);
             setConfig(current);
             if (current) {
-                setDays(current.expires_at === null ? null : ((current.expires_at - Date.now() > 3 * 86_400_000 ? 30 : 7) as Days));
+                setDays(current.expires_at === null ? null : ((current.expires_at - Date.now() > 3 * 86_400_000 ? 30 : 7)));
             }
         } finally {
             setLoadedOnce(true);

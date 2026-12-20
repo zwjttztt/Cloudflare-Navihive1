@@ -124,9 +124,9 @@ export function readRecentCommands(): string[] {
     try {
         const raw = localStorage.getItem(RECENT_KEY);
         if (!raw) return [];
-        const parsed = JSON.parse(raw);
+        const parsed: unknown = JSON.parse(raw);
         if (!Array.isArray(parsed)) return [];
-        return parsed.filter((v): v is string => typeof v === "string");
+        return (parsed as unknown[]).filter((v): v is string => typeof v === "string");
     } catch {
         return [];
     }

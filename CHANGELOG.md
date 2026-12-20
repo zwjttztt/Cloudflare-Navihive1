@@ -12,6 +12,60 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-20 · v46.0.0（第 11 批：RUM 版本阈值 + type-aware lint 余量 + 大文件拆分）
+
+**要点**：前端体感采集（RUM）改为**按构建版本分组判定**，版本混在一起的假绿假红不再出现；
+ESLint type-aware 规则补齐到 9 条 error（业务代码零 disable）；`App.tsx` / `useNotes.ts` /
+`NotesPageShell.tsx` / `useNotesPageModel.tsx` 四个超大文件按域拆出 15 个 hook/组件，
+行为与 DOM 锚点零变化，首屏预算一分未抬。
+
+- `新增` **RUM 版本阈值：按版本分组判 P75**：`worker/rum.ts` 新增 `RUM_THRESHOLDS`
+  （fcp 1800/3000、lcp 2500/4000、inp 200/500、cls 0.1/0.25、ttfb 800/1800）、
+  `MIN_VERDICT_SAMPLES=5`（样本不足不下结论，记 `unknown`）、`MAX_SNAPSHOT_VERSIONS=6`
+  （快照最多列 6 个版本，其余并入顶层聚合）、`sanitizeRumVersion`（`VERSION_RE` 长度 1–40，
+  非法记 `unknown`，缺版本记「未知版本（旧样本）」）。**判定只对单版本内的 P75 生效**——
+  把不同版本的样本混在一起算，新版本变差会被旧版本好数据平均掉（假绿），旧版本拉后腿又会
+  误报（假红）。`rumSnapshot` 输出 `versions[]`（按样本数降序）与 `alert` 标记；
+  `src/utils/rum.ts` 新增 `paint` observer 取 `first-contentful-paint` 记 `fcp`，
+  `flush` 时带上 `v: appVersion()`（构建期常量，开发/单测为空串不传）；
+  `StatsPanel.tsx` 的 RUM 区块按版本分块渲染（`data-rum-version` / `data-rum-alert='true'` /
+  未知版本标注）。`docs/api.md` 补 `POST /api/rum`、`GET /api/ops/rum` 两行；
+  `tests/rum.test.ts` 9/9、`tests/statsDashboard.dom.test.tsx` 4/4。
+- `工程` **type-aware lint 余量清零（零 disable）**：`eslint.config.js` 启用 9 条 error 规则
+  （`no-floating-promises` / `require-await` / `no-misused-promises` /
+  `no-unnecessary-type-assertion` / `no-unsafe-assignment` / `-member-access` / `-argument` /
+  `-return` / `-call`），Mock API 层仅保留 `require-await` 一处关闭（带理由）；
+  `eslint --fix` 清掉 85 处冗余类型断言（跨 47 个文件）+ 1 处泛型显式类型参数，另逐类修掉
+  68 处 `no-unsafe-*`；顺手修 `src/utils/siteMutations.ts` 与 `SiteHygieneDialog.tsx`
+  两处 strict-idx 遗留违规。`lint-warnings-budget`：`react-hooks/exhaustive-deps` 0/0。
+- `重构` **大文件拆分（15 个新文件，行为/DOM 锚点零放宽）**：
+  - `App.tsx` 2634 → 2479 行：抽出 `useReducedMotionHint` / `useOfflineSyncEffects` /
+    `useBulkMaintenanceRunner` / `useAddBookmarklet` / `useDeepLinkOpen` /
+    `useCommandPaletteSources` / `useFirstRunGuideState` 7 个 hook；
+  - `useNotes.ts` 1436 → 986 行：抽出 `useNotesTrash`（134）/ `useNotesRevisions`（130）/
+    `useNotesTaxonomy`（389），`tests/folderViewGuard.test.ts` 读取路径跟随；
+  - `NotesPageShell.tsx` 1284 → 1033 行：弹窗/浮层 254 行 JSX 原样搬进
+    `NotesShellOverlays.tsx`（405 行，含分享、设置层、模板菜单、图谱、附件管理器/预览、
+    命令面板、快捷键、版本历史、图片灯箱、反向链接菜单；无颜色字面量，硬编码色守卫不需豁免）；
+  - `useNotesPageModel.tsx` 1012 → 718 行：抽出 `useNotesExportImport`（72，整库导出/导入）/
+    `useNotesCommands`（146，命令表 + 版本读取/恢复）/ `useNotesLightbox`（80，灯箱 Esc/缩放
+    与焦点陷阱）/ `useNotesSearchField.tsx`（161，三处复用的搜索框渲染，留在同目录使
+    `notesSource()` 文本守卫照旧命中）；
+  - `docs/codes.md` 3 处行号台账同步；`NotesOverlayLayer.tsx`（812 行）**暂不拆**——
+    其 `data-row-op='bind-site'`×2 / `open-side` / `data-sort-op` 被两个 DOM 测试按文件名
+    直读钉死，拆走会假红，且内部 9 个小菜单紧耦合、收益低。
+- `工程` **首屏预算未抬**：`BUDGET_KB` 仍 272、`BASELINE_KB` 仍 250.46；index **258.80 KB**
+  （余量 5.10%，较上轮 257.44 KB 增 1.36 KB，来自 App 新拆的 7 个 hook），真实首屏
+  **877.10 KB / 276.20 KB gzip**（预算 928/306，余量 5.8% / 10.8%），笔记拆分产物仍全部
+  留在懒块（首屏 JS 块 7 个不变）。
+- **验证**：typecheck 0 / lint 0 error（25 警告，exhaustive-deps 0/0）/ 全量单测
+  **4636 pass + 1 skip / 0 fail**（4637 tests，并发 2，5m06s）/ build / check:budget 37/37 /
+  smoke / audit:a11y（0 不合格）/ audit:contrast（亮暗两态 0 处）/ check:strict-idx（0 处）
+  / check:api（188 端点一致）/ check:brand 全绿；coverage 两层通过——第 1 层 **518/518 = 100%**
+  （15 个新文件全部被现有测试 import 链触及），第 2 层行 **90.7%** / 分支 **88.6%** /
+  函数 **76.6%**（`src/utils` 90.6、`src/API/methods` 94.6、`worker` 91.9、`server` 89.0、
+  `shared` 97.7，各目录函数地板全部达标）。
+
 ## 2026-12-20 · v45.3.0（第 10 批运维演练：一键升级 / WebDAV 真实备份恢复 / 外部告警 + 3 个缺陷修复）
 
 **要点**：把「网页一键升级、真实 WebDAV 备份恢复、外部拨测告警」三条运维链路在生产上真跑

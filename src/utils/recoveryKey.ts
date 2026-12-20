@@ -82,7 +82,7 @@ export async function generateRecoveryKeyPair(): Promise<{
         const kp = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
             "sign",
             "verify",
-        ])) as CryptoKeyPair;
+        ]));
         return {
             alg: "EdDSA",
             publicKey: b64urlEncode(new Uint8Array(await crypto.subtle.exportKey("spki", kp.publicKey))),
@@ -98,7 +98,7 @@ export async function generateRecoveryKeyPair(): Promise<{
         { name: "ECDSA", namedCurve: "P-256" },
         true,
         ["sign", "verify"]
-    )) as CryptoKeyPair;
+    ));
     return {
         alg: "ES256",
         publicKey: b64urlEncode(new Uint8Array(await crypto.subtle.exportKey("spki", kp.publicKey))),

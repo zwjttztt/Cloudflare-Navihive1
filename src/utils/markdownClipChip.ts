@@ -91,7 +91,7 @@ export function registerClipChip(md: { inline: { ruler: unknown } }): void {
     const inlineRuler = md.inline.ruler as {
         after: (name: string, id: string, fn: unknown, opts?: unknown) => void;
     };
-    inlineRuler.after("escape", CLIP_CHIP_TOKEN, clipInline as never, { alt: [] });
+    inlineRuler.after("escape", CLIP_CHIP_TOKEN, clipInline, { alt: [] });
 }
 
 /**

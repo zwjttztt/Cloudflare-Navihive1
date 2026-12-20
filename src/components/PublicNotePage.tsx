@@ -50,7 +50,7 @@ export default function PublicNotePage({ token }: { token: string }) {
             // 服务端 2026-10-13 起回的是统一错误形状 { error: { code, message } }
             // （旧服务端回 { error: "需要访问口令" }）—— parseApiError 两种都认，
             // 直接读 `data.error` 的话新形状下会拿到对象、界面上显示 [object Object]。
-            const data = await response.json().catch(() => null);
+            const data: unknown = await response.json().catch(() => null);
             setNeedPw(true);
             setPwError(parseApiError(data, 401)?.message || "需要访问口令");
             setBody("这条分享受访问口令保护。");

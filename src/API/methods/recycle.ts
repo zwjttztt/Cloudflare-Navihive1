@@ -255,13 +255,13 @@ export const recycleImpl: RecycleApi = {
             .bind(
                 this.currentUserId,
                 uuid,
-                (note.title as string) ?? "",
-                (note.content as string) ?? "",
+                (note.title) ?? "",
+                (note.content) ?? "",
                 note.pinned ? 1 : 0,
                 note.starred ? 1 : 0,
-                (note.order_num as number) ?? 0,
+                (note.order_num) ?? 0,
                 restoredSiteId,
-                (note.folder_id as number | null) ?? null,
+                (note.folder_id) ?? null,
                 note.archived ? 1 : 0
             )
             .first<{ id: number }>();

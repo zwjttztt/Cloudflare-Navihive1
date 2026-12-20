@@ -182,7 +182,7 @@ export function registerCallout(md: MarkdownIt): void {
             }
             const meta = { callout: marker.type, foldTitle: marker.title };
 
-            openTok.meta = { ...(openTok.meta ?? {}), ...meta };
+            openTok.meta = { ...((openTok.meta ?? {}) as Record<string, unknown>), ...meta };
             const open = new state.Token("callout_open", "div", 1);
             open.meta = meta;
             const closeTok = new state.Token("callout_close", "div", -1);

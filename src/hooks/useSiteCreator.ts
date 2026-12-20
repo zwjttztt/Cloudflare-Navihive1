@@ -83,7 +83,7 @@ export function useSiteCreator({
                 const created = await api.createGroup({
                     name: groupName,
                     order_num: groupsRef.current.length,
-                } as Group);
+                });
                 // 服务端返回新建分组，直接追加到本地列表，无需重新加载
                 if (created && created.id !== undefined) {
                     setGroups(prev => [...prev, { ...created, id: created.id as number, sites: [] }]);
@@ -97,7 +97,7 @@ export function useSiteCreator({
                     const tempId = error.tempId;
                     setGroups(prev => [
                         ...prev,
-                        { id: tempId, name: groupName, order_num: groupsRef.current.length, sites: [] } as GroupWithSites,
+                        { id: tempId, name: groupName, order_num: groupsRef.current.length, sites: [] },
                     ]);
                     setOpenAddGroup(false);
                     onNotify("网络已断开：分组已暂存本地，联网后自动创建", "info");
@@ -203,7 +203,7 @@ export function useSiteCreator({
                 // 离线：卡片已经排队，本地先显示出来（占位 id），联网重放后换成真实 id。
                 // 分组是离线新建的时候，这里的 group_id 也是占位 id —— 重放时由队列翻译成真实号。
                 if (error instanceof OfflineQueuedError && typeof error.tempId === "number") {
-                    upsertSiteLocally({ ...siteToCreate, id: error.tempId } as Site);
+                    upsertSiteLocally({ ...siteToCreate, id: error.tempId });
                     setOpenAddSite(false);
                     onNotify("网络已断开：卡片已暂存本地，联网后自动创建", "info");
                     return;

@@ -29,7 +29,7 @@ export function buildFavoritesGroup(
         .slice(0, RECENT_GROUP_SIZE)
         .map(item => item.site);
 
-    return { id: -1, name: "最近访问", order_num: -1, sites: scored } as GroupWithSites;
+    return { id: -1, name: "最近访问", order_num: -1, sites: scored };
 }
 
 /**

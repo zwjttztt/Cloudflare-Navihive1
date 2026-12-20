@@ -74,7 +74,7 @@ export default function NotesOverlayLayer(props: Pick<NotesPageCtx, "active" | "
                     // 上传（2026-11-02）：附件管理器的拖拽 / 选择上传走这里；
                     // 老部署没有 uploadAttachment 时整个上传入口自动隐藏（管理器内部门控）。
                     onUploadAttachment: uploadApi?.uploadAttachment
-                        ? (file: File) => uploadApi.uploadAttachment!(file).then(() => undefined)
+                        ? (file: File) => uploadApi.uploadAttachment(file).then(() => undefined)
                         : undefined,
                     // 预览 / 编辑 / 重命名（2026-10-19）：设置页那条入口与左下角
                     // 那个管理器共用同一套能力，不给的话设置页里点文件名只会是死文本。
@@ -196,7 +196,7 @@ export default function NotesOverlayLayer(props: Pick<NotesPageCtx, "active" | "
                                     {note.pinned ? "取消置顶" : "置顶"}
                                 </MenuItem>
                                 {onToggleStar && (
-                                <MenuItem data-row-op='star' onClick={() => void done(() => onToggleStar!(note))}>
+                                <MenuItem data-row-op='star' onClick={() => void done(() => onToggleStar(note))}>
                                     {note.starred ? <StarIcon fontSize='small' sx={{ mr: 1, fontSize: 16, opacity: 0.7 }} /> : <StarBorderIcon fontSize='small' sx={{ mr: 1, fontSize: 16, opacity: 0.7 }} />}
                                     {note.starred ? "取消收藏" : "收藏"}
                                 </MenuItem>
@@ -243,7 +243,7 @@ export default function NotesOverlayLayer(props: Pick<NotesPageCtx, "active" | "
                                 {note.pinned ? "取消置顶" : "置顶"}
                             </MenuItem>
                             {onToggleStar && (
-                            <MenuItem data-row-op='star' onClick={() => void done(() => onToggleStar!(note))}>
+                            <MenuItem data-row-op='star' onClick={() => void done(() => onToggleStar(note))}>
                                 {note.starred ? <StarIcon fontSize='small' sx={{ mr: 1, fontSize: 16, opacity: 0.7 }} /> : <StarBorderIcon fontSize='small' sx={{ mr: 1, fontSize: 16, opacity: 0.7 }} />}
                                 {note.starred ? "取消收藏" : "收藏"}
                             </MenuItem>

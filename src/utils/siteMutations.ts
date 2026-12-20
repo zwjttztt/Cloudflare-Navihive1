@@ -178,7 +178,11 @@ function groupContentEqual(prev: GroupWithSites, next: GroupWithSites): boolean 
     const bSites = next.sites;
     if (aSites.length !== bSites.length) return false;
     for (let i = 0; i < aSites.length; i++) {
-        if (!shallowEqualByValue(aSites[i]!, bSites[i]!)) return false;
+        const a = aSites[i];
+        const b = bSites[i];
+        // noUncheckedIndexedAccess：同长度下两者应同进同出，缺一即视为不一致
+        if (a === undefined || b === undefined) return false;
+        if (!shallowEqualByValue(a, b)) return false;
     }
     return true;
 }
@@ -208,10 +212,13 @@ export function mergeGroupsPreservingRefs(
     if (prev.length !== next.length) return next;
 
     let changed = false;
-    const merged: GroupWithSites[] = new Array(next.length);
+    const merged: GroupWithSites[] = new Array<GroupWithSites>(next.length);
     for (let i = 0; i < next.length; i++) {
-        const oldGroup = prev[i]!;
-        const newGroup = next[i]!;
+        const oldGroup = prev[i];
+        const newGroup = next[i];
+        // noUncheckedIndexedAccess：下标访问带 undefined；长度已对齐，理论不会缺，
+        // 但缺了也不能把它当「内容相同」沿用旧引用（那样会把 undefined 留在结果里）
+        if (oldGroup === undefined || newGroup === undefined) return next;
         if (oldGroup.id !== newGroup.id || !groupContentEqual(oldGroup, newGroup)) {
             merged[i] = newGroup;
             changed = true;

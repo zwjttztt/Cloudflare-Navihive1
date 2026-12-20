@@ -102,7 +102,7 @@ export async function verifyJwt(
 
     let payload: Record<string, unknown>;
     try {
-        payload = JSON.parse(dec.decode(b64urlDecode(body)));
+        payload = JSON.parse(dec.decode(b64urlDecode(body))) as Record<string, unknown>;
     } catch {
         return { valid: false };
     }
@@ -1077,9 +1077,11 @@ export async function verifyRecoveryToken(
     // 验算法声明
     let alg: string;
     try {
-        const header = JSON.parse(dec.decode(b64urlDecode(headerB64)));
-        if (header.typ !== "JWS" || !RECOVERY_ALGS.includes(header.alg)) return { valid: false };
-        alg = header.alg;
+        const header = JSON.parse(dec.decode(b64urlDecode(headerB64))) as Record<string, unknown>;
+        // 逐字比对到字面量联合：既不接受非法 alg，也让下面的 alg 拿到精确类型
+        const algName = header.alg;
+        if (header.typ !== "JWS" || (algName !== "EdDSA" && algName !== "ES256")) return { valid: false };
+        alg = algName;
     } catch {
         return { valid: false };
     }

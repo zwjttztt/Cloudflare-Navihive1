@@ -238,7 +238,8 @@ export class NavigationClient implements ClientThis {
         }
 
         if (response.ok) {
-            return response.json();
+            // 响应体形状由调用方的泛型 T 约定（服务端契约在 worker/routes/*，类型见 responses.ts）
+            return (await response.json()) as T;
         }
 
         // 服务端回写的请求 ID：挂到抛出的 ApiError 上，errorReporter 上报时带出去 ——

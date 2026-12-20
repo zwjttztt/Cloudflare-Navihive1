@@ -2,8 +2,10 @@
 import mermaid from "mermaid";
 let running = false;
 window.addEventListener("message", event => {
-    if (event.source !== parent || running || event.data?.kind !== "render-mermaid") return;
-    const { source, dark } = event.data as { source: string; dark: boolean };
+    // MessageEvent.data 是 any：这里只按约定字段 kind 过滤，再解构 source/dark
+    const data = event.data as { kind?: string; source?: unknown; dark?: unknown } | null;
+    if (event.source !== parent || running || data?.kind !== "render-mermaid") return;
+    const { source, dark } = data as { source: string; dark: boolean };
     if (typeof source !== "string" || source.length > 30_000) return;
     running = true;
     void (async () => {

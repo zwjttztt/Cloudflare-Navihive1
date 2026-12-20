@@ -38,7 +38,7 @@ export default function NotesEditorTab({ settings, set }: NotesEditorTabProps) {
                                         max={22}
                                         step={1}
                                         valueLabelDisplay='auto'
-                                        onChange={(_, v) => set("editorFontSize", v as number)}
+                                        onChange={(_, v) => set("editorFontSize", v)}
                                         sx={{ width: 150 }}
                                     />
                                     <Typography variant='caption' sx={{ width: 32, textAlign: "right" }}>
@@ -123,7 +123,7 @@ export default function NotesEditorTab({ settings, set }: NotesEditorTabProps) {
                                         max={8000}
                                         step={250}
                                         valueLabelDisplay='auto'
-                                        onChange={(_, v) => set("autosaveMs", v as number)}
+                                        onChange={(_, v) => set("autosaveMs", v)}
                                         sx={{ width: 150 }}
                                     />
                                     <Typography variant='caption' sx={{ width: 52, textAlign: "right" }}>
@@ -176,7 +176,7 @@ export default function NotesEditorTab({ settings, set }: NotesEditorTabProps) {
                                             max={120}
                                             step={2}
                                             valueLabelDisplay='auto'
-                                            onChange={(_, v) => set("foldCodeLines", v as number)}
+                                            onChange={(_, v) => set("foldCodeLines", v)}
                                             sx={{ width: 150 }}
                                         />
                                         <Typography variant='caption' sx={{ width: 32, textAlign: "right" }}>

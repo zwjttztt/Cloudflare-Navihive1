@@ -499,7 +499,7 @@ export function UIPrefsProvider({ children }: { children: React.ReactNode }) {
     const restoreLocalPrefs = useCallback(
         (prefs: LocalPrefsBackup | undefined, mode: "replace" | "merge") => {
             const incomingStarred = Array.isArray(prefs?.starred)
-                ? prefs!.starred!.filter(id => typeof id === "number" && Number.isFinite(id))
+                ? prefs.starred.filter(id => typeof id === "number" && Number.isFinite(id))
                 : [];
             const incomingTags =
                 prefs?.tags && typeof prefs.tags === "object" ? prefs.tags : {};

@@ -228,7 +228,7 @@ export function registerMath(md: {
         after: (name: string, id: string, fn: unknown, opts?: unknown) => void;
     };
     const blockRuler = md.block.ruler as { before: (name: string, id: string, fn: unknown, opts?: unknown) => void };
-    inlineRuler.before("escape", "math_paren_inline", mathParenInline as never, { alt: [] });
-    inlineRuler.after("escape", "math_inline", mathInline as never, { alt: ["escape"] });
-    blockRuler.before("fence", "math_block", mathBlock as never, { alt: ["paragraph", "reference", "blockquote", "list"] });
+    inlineRuler.before("escape", "math_paren_inline", mathParenInline, { alt: [] });
+    inlineRuler.after("escape", "math_inline", mathInline, { alt: ["escape"] });
+    blockRuler.before("fence", "math_block", mathBlock, { alt: ["paragraph", "reference", "blockquote", "list"] });
 }

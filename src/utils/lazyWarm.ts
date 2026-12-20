@@ -93,7 +93,7 @@ interface WarmGlobals {
     navigator?: NavLike;
     fetch?: (url: string) => Promise<{ json: () => Promise<unknown> }>;
 }
-const globals = (): WarmGlobals => globalThis as unknown as WarmGlobals;
+const globals = (): WarmGlobals => globalThis;
 
 /**
  * 给 serviceWorker.ready 套一层超时：SW 没注册时 ready 可能永远不 settle，

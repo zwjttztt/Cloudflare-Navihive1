@@ -76,7 +76,7 @@ function coerceNoteAttachment(row: Record<string, unknown>, context: string): No
 
     const out: NoteAttachment = {
         id: row.id,
-        note_id: row.note_id as number | null,
+        note_id: row.note_id,
         filename: row.filename,
         mime: row.mime,
         size: row.size,

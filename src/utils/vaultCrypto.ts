@@ -102,7 +102,7 @@ export async function wrapDek(dek: CryptoKey, wrappingKey: CryptoKey): Promise<E
     const ct = await crypto.subtle.encrypt(
         { name: "AES-GCM", iv: iv as unknown as BufferSource },
         wrappingKey,
-        raw as unknown as BufferSource
+        raw
     );
     return { iv, ciphertext: new Uint8Array(ct) };
 }
@@ -145,7 +145,7 @@ export async function encryptJson(dek: CryptoKey, value: unknown): Promise<Encry
     const ct = await crypto.subtle.encrypt(
         { name: "AES-GCM", iv: iv as unknown as BufferSource },
         dek,
-        pt as unknown as BufferSource
+        pt
     );
     return { iv, ciphertext: new Uint8Array(ct) };
 }

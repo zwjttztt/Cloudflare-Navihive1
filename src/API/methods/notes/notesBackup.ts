@@ -490,7 +490,7 @@ export const backupMethods: Pick<NotesApi,
                     }
                     const sql =
                         `SELECT id FROM note_folder WHERE name = ? AND parent_id IS ${parentExpr}${this.scopeSql(true)}`;
-                    return { sql, params: this.scopeParams([folder.name, ...parentParams]) as unknown[] };
+                    return { sql, params: this.scopeParams<unknown>([folder.name, ...parentParams]) };
                 };
 
                 const add = (folder: NoteFolder, visiting: Set<number>): void => {
@@ -672,7 +672,7 @@ export const backupMethods: Pick<NotesApi,
 
             const units: ImportUnit[] = [];
             for (const n of incoming) {
-                const uuid = n.uuid!;
+                const uuid = n.uuid;
                 const local = localByUuid.get(uuid);
                 const folderKey =
                     n.folder_id !== undefined

@@ -97,13 +97,13 @@ async function recheck(params: BulkMaintenanceParams): Promise<void> {
     let alive = 0;
     let unknown = 0;
     await runPool(sites, 4, async site => {
-        const result = await probeLink(site.url as string);
+        const result = await probeLink(site.url);
         if (result === true) {
             alive += 1;
-            setDeadLinks(markLink(site.url as string, true));
+            setDeadLinks(markLink(site.url, true));
         } else if (result === false) {
             dead += 1;
-            setDeadLinks(markLink(site.url as string, false));
+            setDeadLinks(markLink(site.url, false));
         } else {
             unknown += 1;
         }
@@ -123,7 +123,7 @@ function markAlive(params: BulkMaintenanceParams): void {
         return;
     }
     let next = null as ReturnType<typeof markLinkAlive> | null;
-    for (const site of sites) next = markLinkAlive(site.url as string);
+    for (const site of sites) next = markLinkAlive(site.url);
     if (next) setDeadLinks(next);
     notify(`已把 ${sites.length} 个站点标记为可访问（跳过后续批量检测）`, "success");
 }

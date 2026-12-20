@@ -19,7 +19,7 @@ export async function mapWithConcurrency<T, R>(
     fn: (item: T, index: number) => Promise<R>,
     onProgress?: (done: number, total: number) => void
 ): Promise<R[]> {
-    const out: R[] = new Array(items.length);
+    const out: R[] = new Array<R>(items.length);
     let done = 0;
     // 取件走 entries() 而不是 `items[cursor++]`：严格层（noUncheckedIndexedAccess）下
     // 任何下标读都是 `T | undefined`，而这里的下标由循环条件保证有效 —— 用 `!` 或

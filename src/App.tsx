@@ -53,7 +53,13 @@ import { useSites } from "./hooks/useSites";
 import { useSiteSync } from "./hooks/useSiteSync";
 import { useMultiSelect } from "./hooks/useMultiSelect";
 import { useBulkActions } from "./hooks/useBulkActions";
-import type { BulkMaintenanceKind } from "./utils/bulkMaintenance";
+import { useBulkMaintenanceRunner } from "./hooks/useBulkMaintenanceRunner";
+import { useReducedMotionHint } from "./hooks/useReducedMotionHint";
+import { useOfflineSyncEffects } from "./hooks/useOfflineSyncEffects";
+import { useAddBookmarklet } from "./hooks/useAddBookmarklet";
+import { useDeepLinkOpen } from "./hooks/useDeepLinkOpen";
+import { useCommandPaletteSources } from "./hooks/useCommandPaletteSources";
+import { useFirstRunGuideState } from "./hooks/useFirstRunGuideState";
 import { useTagOpsActions } from "./hooks/useTagOpsActions";
 import { useAiAssistant, useSiteAiMeta } from "./hooks/useAiAssistant";
 import { AiContext } from "./context/AiContext";
@@ -83,9 +89,6 @@ import {
 } from "./hooks/useNavSceneEffects";
 import {
     wrapMutations,
-    installOnlineListener,
-    flushOfflineQueue,
-    pendingCount,
     setAccountUid,
     type MutationApi,
 } from "./API/offlineQueue";
@@ -345,35 +348,9 @@ function App() {
     const [isAuthRequired, setIsAuthRequired] = useState(false);
     const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-    // 首运行向导：登录后库里一个分组都没有时弹一次。写一次性标记，
-    // 以后把分组删空也不会再弹（否则清理数据会被当新用户）。
-    const FIRST_RUN_KEY = "navihive:firstRunDone";
-    const [showFirstRun, setShowFirstRun] = useState(false);
-    useEffect(() => {
-        if (loading || !isAuthenticated || groups.length > 0) return;
-        try {
-            if (localStorage.getItem(FIRST_RUN_KEY) === "1") return;
-        } catch {
-            /* 隐私模式下 localStorage 可能不可写：仍然弹，关闭时再尝试写 */
-        }
-        setShowFirstRun(true);
-    }, [loading, isAuthenticated, groups.length]);
-    const dismissFirstRun = () => {
-        setShowFirstRun(false);
-        try {
-            localStorage.setItem(FIRST_RUN_KEY, "1");
-        } catch {
-            /* 写不进去就下次再弹，不影响本次关闭 */
-        }
-    };
-    const importFromFirstRun = () => {
-        dismissFirstRun();
-        setBookmarkOpen(true);
-    };
-    const addGroupFromFirstRun = () => {
-        dismissFirstRun();
-        handleOpenAddGroup();
-    };
+    // 首运行向导：登录后库里一个分组都没有时弹一次。状态与三个回调搬进
+    // hooks/useFirstRunGuideState.ts（2026-12）；调用点放在 useSiteCreator 之后
+    // （handleOpenAddGroup / setBookmarkOpen 到那里才解构出来，放前面会 TDZ）。
     // 懒弹窗块的空闲预取（2026-10-17 首开延迟排查）：首屏渲染完、浏览器空闲时，
     // 按「常用优先」把「设置」菜单、卡片菜单与各弹窗的块逐个备齐 ——
     // 用户第一次点击任何按键都不用再现场等块下载（详见 utils/lazyPrefetch.ts 头注）。
@@ -867,22 +844,8 @@ function App() {
     useDocumentEffects({ configs, darkMode, accent, glassEffects, liteMode });
 
     // 系统开了「减少动效」时，主动说一句清爽模式的存在。
-    //
-    // 只在「系统要求减动效 + 自己还没开清爽模式 + 从没提醒过」时说一次：
-    // 这块-reactive CSS 已经帮他们把动画降下来了，但毛玻璃、头像模糊这些合成开销
-    // 还得靠清爽模式才能省掉 —— 而那个开关埋在设置深处，不提一句多数人永远不会发现。
-    useEffect(() => {
-        try {
-            if (typeof window.matchMedia !== "function") return;
-            if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-            if (liteMode) return;
-            if (localStorage.getItem("navihive:hintedLiteMode") === "1") return;
-            localStorage.setItem("navihive:hintedLiteMode", "1");
-            notify("检测到系统偏好「减少动效」，可在设置里开启清爽模式省电", "info", 8000);
-        } catch {
-            // 隐私模式下 localStorage 写不进去，提示没出现也不影响使用
-        }
-    }, [liteMode, notify]);
+    // 判定条件与「只说一次」的落盘都在 hooks/useReducedMotionHint.ts。
+    useReducedMotionHint(liteMode, notify);
 
     // PWA：把浏览器给的安装机会存下来，用户点「安装到桌面」时才弹原生安装框
     const { canInstall, promptInstall } = usePwaInstall();
@@ -916,34 +879,10 @@ function App() {
         fetchDataRef.current = fetchData;
     });
 
-    // 离线期间入队的写入，恢复连接后自动重放；重放完顺手后台刷新一次本地数据。
-    // 收敛入口：本次会话只要已经落地过一份 bootstrap（groupsRef 非空），重放只是把
-    // 本地乐观写入补到服务端，再刷一次纯属多余 —— 上游去重后虽然连 groups 引用都不换，
-    // 但 onRemoteExtras 仍会重算配置 / 偏好，整树白重渲染一遍。挂载期那几条刷新源
-    // 交错落地正是抖动的来源，这里能少一条是一条。真需要刷时仍走 fetchData 的
-    // 请求序号 + in-flight 闸门，不会各发各的请求。
-    useEffect(() => {
-        installOnlineListener(api as unknown as MutationApi, (done) => {
-            notify(`已恢复连接，自动同步了 ${done} 项离线改动`, "success");
-            if (groupsRef.current.length > 0) return;
-            void fetchDataRef.current({ silent: true });
-        });
-    }, [notify]);
-
-    // 启动时就绪：若联网且仍有上次离线排队的改动（典型场景：离线时排队 → 关标签页 →
-    // 联网后重新打开），此刻浏览器已处于 online、不会再触发 online 事件，这里主动重放一次
-    useEffect(() => {
-        if (typeof navigator === "undefined" || !navigator.onLine) return;
-        if (pendingCount() === 0) return;
-        // 启动重放是尽力而为：失败不打断首屏（保持原有火忘语义，显式 void 标注）
-        void flushOfflineQueue(api as unknown as MutationApi).then(done => {
-            if (done > 0) {
-                notify(`已自动同步 ${done} 项离线改动`, "success");
-                if (groupsRef.current.length > 0) return;
-                void fetchDataRef.current({ silent: true });
-            }
-        });
-    }, [notify]);
+    // 离线期间入队的写入，恢复连接后自动重放；启动时就绪也主动重放一次。
+    // 两条入口与注释整体搬进 hooks/useOfflineSyncEffects.ts（2026-12）；
+    // 收敛入口与依赖取舍见该文件头注。
+    useOfflineSyncEffects({ api, fetchDataRef, groupsRef, notify });
 
     // 本地状态更新（upsertSiteLocally / removeSiteLocally / removeSitesLocally）已搬进 useSites，
     // 数组怎么变这类纯计算在 utils/siteMutations.ts，那里能脱离 React 单测。
@@ -1023,31 +962,17 @@ function App() {
 
     // 批量维护：实现放在 utils/bulkMaintenance，点「维护」时才动态加载；
     // 首屏只留这个入口，避免把探活/更新逻辑和协议字符串背进主包。
-    const bulkMaintenanceRef = useRef(false);
-    const runBulkMaintenance = useCallback(
-        async (kind: BulkMaintenanceKind) => {
-            if (bulkMaintenanceRef.current || selectedIds.length === 0) return;
-            bulkMaintenanceRef.current = true;
-            try {
-                const { runBulkMaintenance: run } = await import("./utils/bulkMaintenance");
-                await run(kind, {
-                    selectedIds,
-                    groupsRef,
-                    api,
-                    setGroups,
-                    setDeadLinks,
-                    iconApi: configs["site.iconApi"] || "",
-                    notify,
-                    handleError,
-                });
-            } catch (error) {
-                handleError("批量维护失败：" + (error as Error).message);
-            } finally {
-                bulkMaintenanceRef.current = false;
-            }
-        },
-        [selectedIds, groupsRef, setGroups, setDeadLinks, configs, notify, handleError]
-    );
+    // 防连点 + 动态 import 的整体逻辑搬进 hooks/useBulkMaintenanceRunner.ts（2026-12）。
+    const runBulkMaintenance = useBulkMaintenanceRunner({
+        selectedIds,
+        groupsRef,
+        api,
+        setGroups,
+        setDeadLinks,
+        iconApi: configs["site.iconApi"] || "",
+        notify,
+        handleError,
+    });
 
     // ---- 标签重命名 / 合并 ----
     // 改一个标签会同时动几十张卡片，所以走「整份写回 + 提示条上给一次撤销」，
@@ -1205,31 +1130,23 @@ function App() {
         onMenuClose: handleMenuClose,
     });
 
+    // 首运行向导：登录后库里一个分组都没有时弹一次。写一次性标记，
+    // 以后把分组删空也不会再弹（否则清理数据会被当新用户）。
+    // 状态与三个回调搬进 hooks/useFirstRunGuideState.ts；引用点名字保持原样
+    //（showFirstRun / importFromFirstRun / addGroupFromFirstRun / dismissFirstRun）。
+    const { showFirstRun, importFromFirstRun, addGroupFromFirstRun, dismissFirstRun } =
+        useFirstRunGuideState({
+            loading,
+            isAuthenticated,
+            groupCount: groups.length,
+            onOpenBookmarkImport: () => setBookmarkOpen(true),
+            onOpenAddGroup: handleOpenAddGroup,
+        });
+
     // bookmarklet：/?add=<url>&name=<title> 直接进「新增网站」并预填。
     // 只在登录后处理（未登录时参数留着，登录回来再消费）；处理完清掉参数，
-    // 避免刷新重复弹窗。
-    useEffect(() => {
-        if (!isAuthenticated) return;
-        const params = new URLSearchParams(window.location.search);
-        const add = params.get("add");
-        if (!add) return;
-        let parsed: URL;
-        try {
-            parsed = new URL(add);
-        } catch {
-            return;
-        }
-        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
-        const title = params.get("name") || "";
-        // 必须落到一个具体分组：没有分组时先不弹新增（用户需要先建组）。
-        const targetGroup = groups[0]?.id;
-        if (typeof targetGroup !== "number") return;
-        handleOpenAddSite(targetGroup, { url: parsed.toString(), ...(title ? { name: title } : {}) });
-        params.delete("add");
-        params.delete("name");
-        const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}${window.location.hash}`;
-        window.history.replaceState(null, "", next);
-    }, [isAuthenticated, groups, handleOpenAddSite]);
+    // 避免刷新重复弹窗。整个 effect 搬进 hooks/useAddBookmarklet.ts（2026-12）。
+    useAddBookmarklet({ isAuthenticated, groups, handleOpenAddSite });
 
     // 新增站点弹窗的 AI 补全（超时 + 请求号防串台）整套搬到 hooks/useNewSiteAiAssist.ts。
     // 引用点名字保持不变，下面的 JSX 一行都不用改。
@@ -1313,10 +1230,9 @@ function App() {
     const [notesFocusId, setNotesFocusId] = useState<number | null>(null);
     /** 顶栏菜单上那个「记事本（N）」的 N。进面板时由 NotesOverlay 回报。 */
     const [notesCount, setNotesCount] = useState(0);
-    /** 命令面板里的笔记条目：只在面板打开时拉一次，不拖首屏 */
-    const [paletteNotes, setPaletteNotes] = useState<Array<{ id: number; title: string }>>([]);
-    /** 命令面板的分组/标签/失效命令：打开面板时才从懒块加载 */
-    const [paletteJumps, setPaletteJumps] = useState<CommandItem[]>([]);
+    // 命令面板里的笔记条目 / 分组·标签·失效命令：state + 两个 effect 搬进
+    // hooks/useCommandPaletteSources.ts（2026-12）。调用点在 useCollapseController
+    // 之后（jumpToGroup / allTags / deadCount 到那里才齐）。
 
     // 记事本打开期间给 <html> 打标记，交给 index.css 把背景主页面整块停绘。
     //
@@ -1480,51 +1396,17 @@ function App() {
 
     // 命令面板打开时才拉最近笔记；站点命令已在 useAppCommands 里。
     // 关掉不清理：再次打开直接用缓存，避免每次 Ctrl+K 都发一次请求。
-    useEffect(() => {
-        if (!commandOpen) return;
-        let cancelled = false;
-        void api
-            .listNotes({ summary: true, limit: 50 })
-            .then(rows => {
-                if (cancelled) return;
-                setPaletteNotes(
-                    rows
-                        .filter(
-                            (note): note is typeof note & { id: number } =>
-                                typeof note.id === "number"
-                        )
-                        .map(note => ({ id: note.id, title: note.title || "无标题笔记" }))
-                );
-            })
-            .catch(() => {
-                if (!cancelled) setPaletteNotes([]);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [commandOpen]);
-
-    // 分组/标签/失效命令只在面板打开时加载；首屏不为这组字符串买单。
-    useEffect(() => {
-        if (!commandOpen) return;
-        let cancelled = false;
-        void import("./utils/jumpCommands").then(({ buildJumpCommands }) => {
-            if (cancelled) return;
-            setPaletteJumps(
-                buildJumpCommands({
-                    groups,
-                    allTags,
-                    jumpToGroup,
-                    setActiveTags,
-                    setDeadOnly,
-                    deadCount,
-                })
-            );
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [commandOpen, groups, allTags, jumpToGroup, setActiveTags, setDeadOnly, deadCount]);
+    // 两个 effect 与 state 整体搬进 hooks/useCommandPaletteSources.ts（2026-12）。
+    const { paletteNotes, paletteJumps } = useCommandPaletteSources({
+        commandOpen,
+        api,
+        groups,
+        allTags,
+        jumpToGroup,
+        setActiveTags,
+        setDeadOnly,
+        deadCount,
+    });
 
     // 四份本机偏好的上传（失效检测 / 星标标签 / 访问统计 / 折叠态）统一在这里接上，
     // 具体实现见 hooks/usePrefSync.ts
@@ -1614,7 +1496,7 @@ function App() {
                 : groups.find(g => g.id === activeGroupId && g.id !== undefined);
         const target = current ?? groups.find(g => g.id !== undefined);
         if (target) {
-            handleOpenAddSite(target.id as number);
+            handleOpenAddSite(target.id);
             return;
         }
         handleOpenAddGroup();
@@ -1636,50 +1518,13 @@ function App() {
      * （参数也留着），分组一到位就兑现 —— 兑现完立刻抹掉参数，刷新不会再来一次。
      *
      * 落在哪个分组与「新增」主按钮同规则：当前正在看的那个，没有就第一个。
+     * 深链 effect 与 quickAddTargetName 一起搬进 hooks/useDeepLinkOpen.ts（2026-12）。
      */
-    useEffect(() => {
-        const params = new URLSearchParams(location.search);
-        const wantsAdd = params.has("add-site");
-        const wantsShare = params.get("share-target") === "1";
-        if (!wantsAdd && !wantsShare) return; // 普通首访不加载深链解析器
-        const current =
-            activeGroupId === null
-                ? undefined
-                : groups.find(g => g.id === activeGroupId && g.id !== undefined);
-        const target = current ?? groups.find(g => g.id !== undefined);
-        if (!target) return; // 分组还没加载出来：参数留着，等下一次
-        let cancelled = false;
-        void Promise.all([
-            wantsAdd ? import("./utils/addSiteDeepLink") : Promise.resolve(null),
-            wantsShare ? import("./utils/shareTarget") : Promise.resolve(null),
-        ]).then(([deep, share]) => {
-            if (cancelled) return;
-            const prefill = deep?.readAddSitePrefill(location.search) ?? null;
-            if (prefill) {
-                handleOpenAddSite(target.id as number, prefill);
-                deep?.clearAddSiteParam();
-                return;
-            }
-            const shared = share?.readShareTargetPrefill(location.search) ?? null;
-            if (shared) {
-                handleOpenAddSite(target.id as number, shared);
-                share?.clearShareTargetParams();
-            }
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [groups, activeGroupId, handleOpenAddSite]);
-
-    // 「新增」按钮上的目标分组名：让用户点之前就知道卡片会落到哪
-    const quickAddTargetName = useMemo(() => {
-        const current =
-            activeGroupId === null
-                ? undefined
-                : groups.find(g => g.id === activeGroupId && g.id !== undefined);
-        const target = current ?? groups.find(g => g.id !== undefined);
-        return target?.name ?? "";
-    }, [groups, activeGroupId]);
+    const { quickAddTargetName } = useDeepLinkOpen({
+        groups,
+        activeGroupId,
+        handleOpenAddSite,
+    });
 
     // 方向键在卡片之间移动焦点（按几何位置找同行/同列的邻居）
     const focusCardByDirection = (dir: "left" | "right" | "up" | "down") => {
@@ -2479,7 +2324,7 @@ function App() {
                 <VaultDialog
                     open={vaultOpen}
                     onClose={() => setVaultOpen(false)}
-                    client={api as unknown as import("./utils/vaultSession").VaultTransport}
+                    client={api}
                     onNotify={(m, s) => notify(m, s || "info")}
                 />
 

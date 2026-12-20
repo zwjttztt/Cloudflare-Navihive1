@@ -8,8 +8,8 @@ export const COLLAPSED_EVENT = "navihive:collapsed-changed";
 export const readCollapsedGroupIds = (): string[] => {
     try {
         const raw = localStorage.getItem(COLLAPSED_GROUPS_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed.map(String) : [];
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? (parsed as unknown[]).map(String) : [];
     } catch {
         return [];
     }

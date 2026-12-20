@@ -26,6 +26,19 @@ import { rawError, setSessionCookie } from "../transport";
 import type { ClientThis } from "../transport";
 import { isAuthError } from "../apiError";
 
+/**
+ * 裸 fetch 端点（注册 / 邀请码 / 注销账号 / 恢复 / 恢复公钥）的响应体形状：
+ * 这些端点不走 request()，响应体直接 `response.json()`，类型只能就地声明。
+ * 字段全可选——失败时服务端回的是 `{ error: { code, message } }`，由 rawError 兜底翻文案。
+ */
+interface RawAuthBody {
+    success?: boolean;
+    message?: string;
+    code?: string;
+    expiresAt?: number;
+    user?: { username?: string };
+}
+
 export const authImpl = {
     async login(this: ClientThis, username: string, password: string, remember = false): Promise<LoginResponse> {
         try {
@@ -101,7 +114,7 @@ export const authImpl = {
                 credentials: "same-origin",
                 body: JSON.stringify({ username, password, inviteCode, remember, ...deviceIdField() }),
             });
-            const data = await response.json().catch(() => ({ success: false }));
+            const data = (await response.json().catch(() => ({ success: false }))) as RawAuthBody;
             if (data.success) {
                 setSessionCookie(remember ? REMEMBER_TOKEN_TTL : DEFAULT_TOKEN_TTL);
                 return { success: true, message: data.message || "注册成功", username: data.user?.username };
@@ -119,7 +132,7 @@ export const authImpl = {
                 headers: { "Content-Type": "application/json" },
                 credentials: "same-origin",
             });
-            const data = await response.json().catch(() => ({ success: false }));
+            const data = (await response.json().catch(() => ({ success: false }))) as RawAuthBody;
             if (!data.success) {
                 return { success: false, message: rawError(data, response.status) || "生成邀请码失败，请稍后再试" };
             }
@@ -139,7 +152,7 @@ export const authImpl = {
                 credentials: "same-origin",
                 body: JSON.stringify({ currentPassword }),
             });
-            const data = await response.json().catch(() => ({ success: false }));
+            const data = (await response.json().catch(() => ({ success: false }))) as RawAuthBody;
             if (data.success) this.clearToken();
             return {
                 success: !!data.success,
@@ -183,13 +196,15 @@ export const authImpl = {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ token }),
             });
-            const data = await response.json().catch(() => ({ success: false }));
+            const data = (await response.json().catch(() => ({ success: false }))) as RawAuthBody;
             const reason = rawError(data, response.status);
             if (!response.ok && !reason) {
                 return { success: false, message: "恢复失败，请稍后再试" };
             }
             // 失败时服务端回新形状，调用方只认 success / message，统一翻过去
-            return response.ok ? data : { success: false, message: reason };
+            return response.ok
+                ? { success: data.success !== false, message: data.message }
+                : { success: false, message: reason };
         } catch (error) {
             reportError(error, { source: "auth-recover" });
             return { success: false, message: "恢复请求失败，请检查网络连接" };
@@ -208,11 +223,11 @@ export const authImpl = {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ publicKey, currentPassword }),
             });
-            const data = await response.json().catch(() => ({ success: false }));
+            const data = (await response.json().catch(() => ({ success: false }))) as RawAuthBody;
             if (!response.ok && !data.message) {
                 return { success: false, message: "保存恢复公钥失败，请稍后再试" };
             }
-            return data;
+            return { success: data.success !== false, message: data.message };
         } catch (error) {
             reportError(error, { source: "recovery-key-save" });
             return { success: false, message: "保存恢复公钥请求失败，请检查网络连接" };

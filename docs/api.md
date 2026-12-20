@@ -45,6 +45,7 @@
 | GET | `/api/icons` | 批量图标代理 | 公开 | 首屏十几个 `<img>` 塌缩成一次请求 |
 | POST | `/api/csp-report` | CSP 违规上报 | 公开 | 只进日志，不落库 |
 | POST | `/api/report-error` | 客户端错误上报 | 公开 | 崩溃在登录页外也要能报 |
+| POST | `/api/rum` | 真实用户性能上报 | 公开 | 只存数值 + 构建版本号，不含 URL/IP/账号；永回 204；按 IP 30 次/10s 限流 |
 | GET | `/api/group-shares/{token}` | 公开分组分享页 | 公开 | 口令保护的返回 `{ status: "need-password" }`（HTTP 200） |
 | POST | `/api/group-shares/{token}` | 带口令访问分组分享 | 公开 | 口令错才计一次失败 |
 | GET | `/api/note-shares/{token}` | 公开笔记分享页 | 公开 | 无口令直接回笔记；受口令回 401 + `needPassword: true` |
@@ -85,6 +86,7 @@
 | GET | `/api/audit` | 审计流水 | owner | `limit` 1–200、`offset`、`actor` |
 | GET | `/api/stats` | 运维统计看板聚合 | owner | 内容计数 / 30 天活跃 / 分享浏览 Top / 链接健康 |
 | GET | `/api/client-errors` | 前端错误上报聚合 | owner | `limit` 1–500 |
+| GET | `/api/ops/rum` | 真实用户性能分位数（按构建版本分组 + 阈值判定） | owner | `days` 1–30；单版本样本不足不下结论，避免版本混算假红假绿 |
 | GET | `/api/recycle` | 回收站列表 | 登录 | `?kind=nav\|note` 分家 |
 | POST | `/api/recycle/restore` | 还原一条 | 登录 | body `{ id }` |
 | POST | `/api/recycle/purge` | 永久删除一条 | 登录 | body `{ id }` |

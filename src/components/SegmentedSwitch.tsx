@@ -59,10 +59,12 @@ export default function SegmentedSwitch<T extends string | number>({
 }: SegmentedSwitchProps<T>) {
     // 基础布局（横排 / 换行 / 不参与 flex 压缩）在前，调用方的 sx 在后可以覆盖；
     // sx 允许是对象 / 数组 / 主题函数（MUI 的 SxProps 三种形态），统一摊成数组入口。
-    const rootSx: SxProps<Theme> = [
+    // Array.isArray 对 readonly 数组会窄化成 any[]：显式断言回 SxProps 数组（元素类型本就是合法形态），
+    // 再整体断言为 SxProps —— SxProps 的类型声明不含「嵌套数组」，而摊平后的数组是它的合法运行时值。
+    const rootSx = [
         { display: "flex", gap: 0.5, flexWrap: "wrap", flexShrink: 0 },
-        ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
-    ];
+        ...(Array.isArray(sx) ? (sx as SxProps<Theme>[]) : sx ? [sx] : []),
+    ] as SxProps<Theme>;
 
     return (
         <Box role='group' aria-label={ariaLabel} sx={rootSx}>

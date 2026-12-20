@@ -43,7 +43,7 @@ function inlineTagStatements(
     // 受同一预期 rev 守卫约束，否则冲突（主 UPDATE 命中 0 行）时旧正文里的标签仍会被
     // 旁写进库。noteColumn === "id" 保证守卫落在笔记主键上；新建笔记走 uuid 且无守卫。
     const needGuard = typeof guardRev === "number" && noteColumn === "id";
-    const tagGuardBinds = needGuard ? [guardRev as number] : [];
+    const tagGuardBinds = needGuard ? [guardRev] : [];
     for (const name of extractNoteTags(content)) {
         statements.push(api.db.prepare(`INSERT INTO note_tag (user_id, name)
             SELECT ?, ? WHERE EXISTS (SELECT id FROM notes WHERE ${noteColumn} = ?${api.scopeSql(true)}${needGuard ? " AND rev = ?" : ""})
@@ -88,7 +88,7 @@ function releaseSiteBindingStatement(
     const guard = needGuard
         ? ` AND EXISTS (SELECT 1 FROM notes WHERE id = ? AND rev = ?${api.scopeSql(true)})`
         : "";
-    const guardBinds = needGuard ? api.scopeParams([keepNoteId as number, guardRev as number]) : [];
+    const guardBinds = needGuard ? api.scopeParams([keepNoteId, guardRev]) : [];
     if (keepNoteId === null) {
         return api.db
             .prepare(`UPDATE notes SET site_id = NULL WHERE site_id = ?${api.scopeSql(true)}`)

@@ -37,7 +37,7 @@ export function readActiveAccount(): number | null {
 export function setActiveAccount(uid: number | null): boolean {
     const prev = readActiveAccount();
     try {
-        (globalThis.localStorage as Storage).setItem(
+        (globalThis.localStorage).setItem(
             ACTIVE_KEY,
             uid === null ? "" : String(uid)
         );
@@ -50,7 +50,7 @@ export function setActiveAccount(uid: number | null): boolean {
 /** 登出：不再有账号归属 */
 export function clearActiveAccount(): void {
     try {
-        (globalThis.localStorage as Storage).removeItem(ACTIVE_KEY);
+        (globalThis.localStorage).removeItem(ACTIVE_KEY);
     } catch {
         // 忽略
     }

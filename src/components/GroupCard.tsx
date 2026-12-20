@@ -611,7 +611,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
                             size='small'
                             variant='outlined'
                             startIcon={<AddIcon />}
-                            onClick={() => onAddSite(group.id!)}
+                            onClick={() => onAddSite(group.id)}
                             sx={{ mt: 0.5 }}
                             className='nav-empty-add-site'
                         >
@@ -745,7 +745,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
 
     // 保存站点排序
     const handleSaveSiteOrder = () => {
-        onSaveSiteOrder(group.id!, sites);
+        onSaveSiteOrder(group.id, sites);
     };
 
     // 正常模式或站点排序模式下渲染完整的分组卡片
@@ -958,7 +958,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
                                     size='small'
                                     className='nav-add-site-btn'
                                     startIcon={<AddIcon />}
-                                    onClick={() => onAddSite(group.id!)}
+                                    onClick={() => onAddSite(group.id)}
                                     sx={{ 
                                         minWidth: 'auto',
                                         fontSize: { xs: '0.75rem', sm: '0.875rem' }
@@ -1017,7 +1017,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
                                         variant='text'
                                         color='primary'
                                         size='small'
-                                        onClick={() => onAddSite(group.id!)}
+                                        onClick={() => onAddSite(group.id)}
                                         startIcon={<AddIcon />}
                                         sx={{ 
                                             minWidth: 'auto',
@@ -1051,7 +1051,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
                                     <MenuItem
                                         onClick={() => {
                                             setToolsAnchor(null);
-                                            onStartSiteSort(group.id!);
+                                            onStartSiteSort(group.id);
                                         }}
                                     >
                                         <SortIcon fontSize='small' sx={{ mr: 1 }} />
@@ -1073,7 +1073,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
                                             data-group-share-entry='1'
                                             onClick={() => {
                                                 setToolsAnchor(null);
-                                                onShareGroup(group.id!);
+                                                onShareGroup(group.id);
                                             }}
                                         >
                                             <ShareIcon fontSize='small' sx={{ mr: 1 }} />
@@ -1120,7 +1120,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
                         color={accentColor}
                         onColorChange={
                             onAccentChange
-                                ? next => onAccentChange(group.id!, next)
+                                ? next => onAccentChange(group.id, next)
                                 : undefined
                         }
                     />

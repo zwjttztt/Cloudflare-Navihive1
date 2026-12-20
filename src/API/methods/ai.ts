@@ -29,7 +29,7 @@ function parseVec(raw: unknown): number[] {
     try {
         const parsed: unknown = JSON.parse(raw);
         if (!Array.isArray(parsed)) return [];
-        return parsed.filter(n => typeof n === "number" && Number.isFinite(n));
+        return (parsed as unknown[]).filter((n): n is number => typeof n === "number" && Number.isFinite(n));
     } catch {
         return [];
     }

@@ -367,7 +367,9 @@ export function SiteHygienePanel({
                             </Typography>
                         ) : (
                             duplicateGroups.map(([key, list]) => {
-                                const keep = list[0]!;
+                                const keep = list[0];
+                                // noUncheckedIndexedAccess：空组在分组阶段已经滤掉，这里再兜一层
+                                if (!keep) return null;
                                 const drops = list.slice(1);
                                 const mergedTags = [...new Set(list.flatMap(({ site }) => tags[String(site.id)] ?? []))];
                                 const star = list.some(({ site }) => site.id != null && starred.includes(site.id));

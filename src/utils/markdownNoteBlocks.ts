@@ -136,7 +136,7 @@ export function registerBlockId(md: MarkdownIt): void {
             // children 已经是 `^only`（前面没空格了）→ stripBlockId 根本不命中。
             // 也就是说「整个段落只剩一个块 ID」这种状态到不了这里，
             // 写一个删段落的分支只是永远不执行的死代码（还会让人误以为它在防什么）。
-            open.meta = { ...(open.meta ?? {}), blockId };
+            open.meta = { ...((open.meta ?? {}) as Record<string, unknown>), blockId };
         }
         return true;
     });

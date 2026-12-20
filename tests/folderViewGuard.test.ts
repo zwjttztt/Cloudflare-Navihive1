@@ -72,7 +72,9 @@ test("中栏过滤：folder 视图靠 activeFolder 筛，且不进「未归类�
 test("前/后移动后必须重排 folders 数组（树按数组顺序 DFS，只改 order_num 看不见）", () => {
     // 2026-10-18 第六批用户报「文件夹向前后实际位置没换」：reorder 换了
     // order_num 但 setFolders 只 map 不 sort，树渲染按数组顺序 → 纹丝不动。
-    const src = readSrc("src/hooks/useNotes.ts");
+    // 2026-12 大文件拆分：reorderFolder 随「文件夹 / 标签」域搬到 hooks/useNotesTaxonomy.ts，
+    // 守卫的断言（map 后 sort(sortFolders)）一字未改，只是读的文件跟着搬。
+    const src = readSrc("src/hooks/useNotesTaxonomy.ts");
     const i = src.indexOf("const reorderFolder");
     assert.ok(i > 0, "要能定位 reorderFolder");
     const block = src.slice(i, i + 1800);

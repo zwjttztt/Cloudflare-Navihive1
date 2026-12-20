@@ -58,5 +58,5 @@ export function registerMark(md: { inline: { ruler: unknown } }): void {
     const inlineRuler = md.inline.ruler as {
         after: (name: string, id: string, fn: unknown, opts?: unknown) => void;
     };
-    inlineRuler.after("escape", "mark_inline", markInline as never, { alt: [] });
+    inlineRuler.after("escape", "mark_inline", markInline, { alt: [] });
 }

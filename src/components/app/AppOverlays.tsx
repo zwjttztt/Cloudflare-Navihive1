@@ -105,7 +105,7 @@ export default function AppOverlays({
                         groupId={shareGroupId}
                         groupName={shareGroupName}
                         onClose={onCloseGroupShare}
-                        api={api as never}
+                        api={api}
                         onNotify={snackbar.notify}
                     />
                 </Suspense>

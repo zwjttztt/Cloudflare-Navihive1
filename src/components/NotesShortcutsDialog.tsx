@@ -29,7 +29,7 @@ export default function NotesShortcutsDialog({ open, onClose }: NotesShortcutsDi
                 <Typography>Ctrl / ⌘ S：保存当前笔记</Typography>
                 {EDITOR_SHORTCUTS.filter(shortcut => shortcut.combo).map(shortcut => (
                     <Box key={shortcut.id} sx={{ display: "flex", justifyContent: "space-between", gap: 2, py: 0.5 }}>
-                        <Typography>{shortcut.label}</Typography><Kbd combo={shortcut.combo!} />
+                        <Typography>{shortcut.label}</Typography><Kbd combo={shortcut.combo} />
                     </Box>
                 ))}
             </DialogContent>

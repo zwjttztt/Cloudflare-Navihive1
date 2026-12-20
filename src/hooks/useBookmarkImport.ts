@@ -63,7 +63,7 @@ export function useBookmarkImport({
                     const saved = await api.createGroup({
                         name: folder.folder,
                         order_num: groups.length + groupSeq,
-                    } as Group);
+                    });
                     groupSeq += 1;
                     target = { ...saved, sites: [] } as GroupWithSites;
                 }

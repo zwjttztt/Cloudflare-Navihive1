@@ -335,5 +335,5 @@ export function applyImportSelection(
         integrity?: unknown;
     };
     void _staleIntegrity;
-    return { ...rest, groups, sites } as ExportData;
+    return { ...rest, groups, sites };
 }

@@ -65,7 +65,7 @@ import type { ClientThis } from "../transport";
 async function importError(client: ClientThis, response: Response): Promise<Error> {
     let reason: string;
     try {
-        const payload = await response.json();
+        const payload: unknown = await response.json();
         // parseApiError 同时认新形状 {error:{code,message}} 与旧的 {message} / {error:"字符串"}
         reason = parseApiError(payload, response.status)?.message || "";
     } catch {
@@ -90,7 +90,7 @@ async function readImportStream(
     const handle = (line: string) => {
         let event: { type?: string; message?: string; result?: ImportResult } & Partial<ImportProgress>;
         try {
-            event = JSON.parse(line);
+            event = JSON.parse(line) as typeof event;
         } catch {
             return; // 半行 / 无关内容，跳过
         }

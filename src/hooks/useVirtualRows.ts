@@ -178,7 +178,7 @@ export function useVirtualRows({
         const rafFn: (cb: FrameRequestCallback) => number =
             typeof requestAnimationFrame === "function"
                 ? cb => requestAnimationFrame(cb)
-                : cb => setTimeout(() => cb(Date.now()), 16) as unknown as number;
+                : cb => Number(setTimeout(() => cb(Date.now()), 16));
         const cancelFn: (id: number) => void =
             typeof cancelAnimationFrame === "function"
                 ? id => cancelAnimationFrame(id)

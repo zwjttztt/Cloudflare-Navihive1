@@ -222,7 +222,7 @@ export function useSiteActions(deps: SiteActionsDeps) {
                     const created = await api.createSite({
                         ...snapshot,
                         id: undefined,
-                    } as Site);
+                    });
                     if (!created || created.id === undefined) throw new Error("重建站点失败");
                     upsertSiteLocally(created);
                     // 撤销是「原样恢复」，把标签与星标也挂回新 id 上
@@ -346,7 +346,7 @@ export function useSiteActions(deps: SiteActionsDeps) {
                         const created = await api.createSite({
                             ...site,
                             id: undefined,
-                        } as Site);
+                        });
                         if (created && created.id !== undefined) {
                             upsertSiteLocally(created);
                             restoredIds.push(created.id);

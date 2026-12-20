@@ -429,7 +429,7 @@ export const readString = (key: string, fallback: string): string => {
 export const readVisits = (): Record<string, VisitStat> => {
     try {
         const raw = localStorage.getItem(scopedVisitsKey());
-        const parsed = raw ? JSON.parse(raw) : null;
+        const parsed: unknown = raw ? JSON.parse(raw) : null;
         if (!parsed || typeof parsed !== "object") return {};
         // 过滤脏数据，保证后续排序不会崩
         const now = Date.now();
@@ -479,8 +479,8 @@ export const writeSyncedVisits = (snapshot: Record<string, VisitStat>): void => 
 export const readSearchHistory = (): string[] => {
     try {
         const raw = localStorage.getItem(scopedSearchKey());
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed.filter(t => typeof t === "string").slice(0, SEARCH_HISTORY_MAX) : [];
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? (parsed as unknown[]).filter((t): t is string => typeof t === "string").slice(0, SEARCH_HISTORY_MAX) : [];
     } catch {
         return [];
     }
@@ -489,8 +489,8 @@ export const readSearchHistory = (): string[] => {
 /** 星标名单：过滤掉非数字脏数据，保证 Set/查询不会崩 */
 export const readStarred = (): number[] => {
     try {
-        const parsed = JSON.parse(localStorage.getItem(scopedStarredKey()) || "[]");
-        return Array.isArray(parsed) ? parsed.filter(id => typeof id === "number") : [];
+        const parsed: unknown = JSON.parse(localStorage.getItem(scopedStarredKey()) || "[]");
+        return Array.isArray(parsed) ? (parsed as unknown[]).filter((id): id is number => typeof id === "number") : [];
     } catch {
         return [];
     }
@@ -499,12 +499,12 @@ export const readStarred = (): number[] => {
 /** 标签表：{ [siteId]: string[] }，脏数据一律丢掉 */
 export const readTags = (): Record<string, string[]> => {
     try {
-        const parsed = JSON.parse(localStorage.getItem(scopedTagsKey()) || "{}");
+        const parsed: unknown = JSON.parse(localStorage.getItem(scopedTagsKey()) || "{}");
         if (!parsed || typeof parsed !== "object") return {};
         const clean: Record<string, string[]> = {};
         for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
             if (!Array.isArray(value)) continue;
-            const list = value.filter(t => typeof t === "string" && t.trim().length > 0);
+            const list = (value as unknown[]).filter((t): t is string => typeof t === "string" && t.trim().length > 0);
             if (list.length > 0) clean[key] = list;
         }
         return clean;

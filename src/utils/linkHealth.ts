@@ -107,7 +107,7 @@ export { deriveDeadLinks, normalizeKey };
 const readNumberMap = (key: string): Record<string, number> => {
     try {
         const raw = localStorage.getItem(key);
-        const parsed = raw ? JSON.parse(raw) : null;
+        const parsed: unknown = raw ? JSON.parse(raw) : null;
         if (!parsed || typeof parsed !== "object") return {};
         const clean: Record<string, number> = {};
         for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
@@ -149,8 +149,8 @@ export function readProbeTimes(): Record<string, number> {
 export function readWhitelist(): string[] {
     try {
         const raw = localStorage.getItem(whitelistKey());
-        const parsed = raw ? JSON.parse(raw) : null;
-        const list = Array.isArray(parsed) ? parsed.filter(v => typeof v === "string") : [];
+        const parsed: unknown = raw ? JSON.parse(raw) : null;
+        const list = Array.isArray(parsed) ? (parsed as unknown[]).filter((v): v is string => typeof v === "string") : [];
         return [...new Set(list.map(normalizeKey).filter(Boolean))];
     } catch {
         return [];

@@ -38,14 +38,16 @@ export function MermaidNode({ source }: { source: string }) {
         let ready = false;
         const receive = (event: MessageEvent) => {
             if (event.source !== frame.current?.contentWindow) return;
-            if (event.data?.kind === "mermaid-loaded") {
+            // MessageEvent.data 是 any：只读约定字段 kind / height（见 mermaidSandbox 的 postMessage）
+            const data = event.data as { kind?: string; height?: unknown } | null;
+            if (data?.kind === "mermaid-loaded") {
                 frame.current?.contentWindow?.postMessage({ kind: "render-mermaid", source,
                     dark: window.matchMedia("(prefers-color-scheme: dark)").matches }, "*");
-            } else if (event.data?.kind === "mermaid-ready") {
+            } else if (data?.kind === "mermaid-ready") {
                 ready = true;
-                const size = Number(event.data.height);
+                const size = Number(data.height);
                 if (Number.isFinite(size)) setHeight(Math.min(900, Math.max(120, size)));
-            } else if (event.data?.kind === "mermaid-error") {
+            } else if (data?.kind === "mermaid-error") {
                 ready = true;
                 setError("图表语法错误或包含不支持的配置，请检查源码。");
             }

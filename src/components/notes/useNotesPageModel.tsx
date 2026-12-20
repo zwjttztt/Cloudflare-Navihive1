@@ -1,14 +1,4 @@
-import SearchIcon from "@mui/icons-material/Search";
-import Box from "@mui/material/Box";
-import InputAdornment from "@mui/material/InputAdornment";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-    NotesImportPayload
-} from "../../API/http";
-import type { NoteImportProgress } from "../../API/types";
-import { HEADER_CONTROL_H, HEADER_RADIUS } from "../../constants";
 import { type EditorDraft } from "../../hooks/useEditorTools";
 import { usePanelBreakpoint } from "../../hooks/usePanelBreakpoint";
 import { useScrollLock } from "../../hooks/useScrollLock";
@@ -18,8 +8,6 @@ import {
     seedAttachmentDimensions
 } from "../../utils/markdownToReact";
 import type { NoteEditorHandle } from "../../utils/noteEditorHandle";
-import { exportNoteAsMarkdown } from "../../utils/noteExport";
-import { exportNoteAsHtml } from "../../utils/noteHtmlExport";
 import { extractOutline } from "../../utils/noteOutline";
 import {
     loadNotesSettings,
@@ -29,9 +17,6 @@ import {
     type NotesUiSettings,
 } from "../../utils/notesSettings";
 import { readReadingPosition, writeReadingPosition } from "../../utils/readingPosition";
-import type { CommandItem } from "../CommandPalette";
-import { exportAllNotesJson, exportAllNotesZip } from "./exportNotes";
-import { importNotesFile as runImportNotesFile } from "./importNotesFile";
 import type { NotesPageProps, Pane } from "./notesPageCtx";
 import { MAX_RATIO, MIN_RATIO, readSplitRatio, SIDE_SPLIT_KEY, useColumnResize } from "./paneChrome";
 import { EMPTY_TAG_LINKS, tagNamesOf } from "./sidebarSection";
@@ -46,6 +31,10 @@ import { useNotesPanels } from "./useNotesPanels";
 import { useNotesRowActions } from "./useNotesRowActions";
 import { useNotesNavigation, useNotesRowMenuActions } from "./useNotesRowMenuActions";
 import { useNotesTaxonomy } from "./useNotesTaxonomy";
+import { useNotesCommands } from "./useNotesCommands";
+import { useNotesExportImport } from "./useNotesExportImport";
+import { useNotesLightbox } from "./useNotesLightbox";
+import { useNotesSearchField } from "./useNotesSearchField";
 
 const EMPTY_REF_COUNTS: ReadonlyMap<string, number> = new Map();
 // RE-C2：正文里的附件引用正则提到模块级，避免在逐笔记循环里反复构造 RegExp。
@@ -517,183 +506,21 @@ export function useNotesPageModel({
         return map;
     }, [notes, settingsOpen, attManagerOpen]);
 
-    const exportAllData = useCallback(async () => {
-        const full = onLoadFullNotes ? await onLoadFullNotes() : notes;
-        // 站点指纹按这次真正导出的 full 现算，不能用组件顶层的 notes：
-        // 没写 boundSites 时服务端会把 notes[].site_id 全部置 null（删笔记再导入就丢绑定）。
-        const ids = new Set(full.map(n => n.site_id).filter((id): id is number => typeof id === "number"));
-        const boundSites = (siteLinkApi?.list() ?? [])
-            .filter(s => typeof s.id === "number" && ids.has(s.id!))
-            .map(s => ({ id: s.id!, name: s.name || "", url: s.url || "" }));
-        exportAllNotesJson({ notes: full, folderTags, uploadApi, onNotify, boundSites });
-    }, [notes, onLoadFullNotes, folderTags, uploadApi, onNotify, siteLinkApi]);
-
-    const exportAllZip = useCallback(async () => {
-        const full = onLoadFullNotes ? await onLoadFullNotes() : notes;
-        const ids = new Set(full.map(n => n.site_id).filter((id): id is number => typeof id === "number"));
-        const boundSites = (siteLinkApi?.list() ?? [])
-            .filter(s => typeof s.id === "number" && ids.has(s.id!))
-            .map(s => ({ id: s.id!, name: s.name || "", url: s.url || "" }));
-        await exportAllNotesZip({ notes: full, folderTags, uploadApi, onNotify, boundSites });
-    }, [notes, onLoadFullNotes, folderTags, uploadApi, onNotify, siteLinkApi]);
-
     const { checkedNotes, bulkArchive, bulkDelete } = useNotesBulkOps({ filtered, checked, onToggleArchive, onDelete, onDeleteMany, onNotify, setChecked, setBulkDeleteOpen, bulkBusy, setBulkBusy });
 
-    const importNotesFile = useCallback(
-        (file: File, onProgress?: (p: NoteImportProgress) => void) =>
-            runImportNotesFile(
-                {
-                    // ⚠️ 包一层箭头函数：importNotes 是类方法（内部用 this.request），
-                    // 直接传 `shareApi.importNotes` 会把这个引用 detached，this 变 undefined
-                    importNotes: shareApi?.importNotes
-                        ? (payload: NotesImportPayload) => shareApi.importNotes!(payload)
-                        : undefined,
-                    uploadApi,
-                    onNotify,
-                    onDatasetChanged,
-                },
-                file,
-                onProgress
-            ),
-        [shareApi, uploadApi, onNotify, onDatasetChanged]
-    );
+    // 2026-12 大文件拆分：整库导出 / 导入（JSON / ZIP）搬进 hooks 层 useNotesExportImport.ts，行为不变。
+    const { exportAllData, exportAllZip, importNotesFile } = useNotesExportImport({
+        notes, onLoadFullNotes, folderTags, uploadApi, onNotify, siteLinkApi, shareApi, onDatasetChanged,
+    });
 
-    const notesCommands = useMemo<CommandItem[]>(() => {
-        const list: CommandItem[] = [
-            { id: "shortcuts", label: "键盘快捷键帮助", section: "帮助", run: () => setShortcutsOpen(true) },
-            { id: "new", label: "新建笔记", section: "笔记", keywords: "new create 新建", run: () => void onCreate() },
-            { id: "welcome", label: "创建欢迎示例笔记", section: "笔记", keywords: "welcome 教程 示例 帮助", run: () => void onCreate({ title: "欢迎使用记事本", content: "# 从这里开始\n\n用 Markdown 记录想法，编辑与预览会同步滚动。\n\n## 常用语法\n\n- **粗体**与 *斜体*\n- [ ] 点击预览中的复选框完成任务\n- [[我的第一条笔记]] 创建双链，使用图谱查看关系\n- 行内输入 #标签 可以补全标签\n\n## 快捷操作\n\nCtrl/⌘K 打开命令面板；Ctrl/⌘S 保存；图片可以粘贴或上传。\n\n## 数据安全\n\n在设置中导出 ZIP（包含附件），也可配置 WebDAV 备份。" }) },
-            { id: "find", label: "查找 / 替换", section: "编辑", keywords: "find search 查找 替换", run: () => textareaRef.current?.openSearch() },
-            { id: "insert-frontmatter", label: "插入 front-matter", section: "编辑", keywords: "frontmatter 属性 yaml", run: () => tools.onInsertFrontMatter() },
-            { id: "insert-wikilink", label: "插入双链", section: "编辑", keywords: "wikilink 双链 链接", run: () => tools.onInsertWikiLink() },
-            { id: "pane-edit", label: "布局：仅编辑", section: "视图", keywords: "edit 编辑", run: () => setPane("edit") },
-            { id: "pane-split", label: "布局：分栏", section: "视图", keywords: "split 分栏", run: () => setPane("split") },
-            { id: "pane-preview", label: "布局：仅预览", section: "视图", keywords: "preview 预览", run: () => setPane("preview") },
-        ];
-        if (active) {
-            list.push(
-                { id: "pin", label: "置顶当前笔记", section: "当前笔记", keywords: "pin 置顶", run: () => void onTogglePin(active) },
-                { id: "star", label: "收藏当前笔记", section: "当前笔记", keywords: "star 收藏", run: () => void onToggleStar?.(active) },
-                { id: "archive", label: "归档当前笔记", section: "当前笔记", keywords: "archive 归档", run: () => void onToggleArchive(active) },
-                { id: "share", label: "分享当前笔记", section: "当前笔记", keywords: "share 分享", run: () => active.id != null && setShareId(active.id) },
-                { id: "revisions", label: "版本历史", section: "当前笔记", keywords: "history 版本", run: () => void openRevisions() },
-                { id: "graph", label: "关系图谱", section: "当前笔记", keywords: "graph 图谱 双链", run: () => setGraphOpen(true) },
-                { id: "export-md", label: "导出 Markdown", section: "当前笔记", keywords: "export md markdown", run: () => { const t = exportTarget(); void exportNoteAsMarkdown(t.title, t.content); } },
-                // 只放命令面板：这是「归档 / 再导回来」的少数派需求，进右键菜单会白白多一行
-                { id: "export-md-raw", label: "导出 Markdown（保留胶囊语法）", section: "当前笔记", keywords: "export md raw keep chip 胶囊 round-trip 归档", run: () => { const t = exportTarget(); void exportNoteAsMarkdown(t.title, t.content, { keepChips: true }); } },
-                { id: "export-html", label: "导出 HTML", section: "当前笔记", keywords: "export html", run: () => { const t = exportTarget(); void exportNoteAsHtml(t.title, t.content); } },
-                { id: "delete", label: "删除当前笔记", section: "当前笔记", keywords: "delete 删除", run: () => void onDelete(active) },
-            );
-        }
-        return list.filter(command => {
-            if (["find", "insert-frontmatter", "insert-wikilink"].includes(command.id)) return !!active && pane !== "preview";
-            if (command.id === "star") return !!onToggleStar;
-            if (command.id === "share") return !!shareApi;
-            if (command.id === "revisions") return !!folderTags?.onGetRevision;
-            return true;
-        });
-    }, [onCreate, tools, active, pane, shareApi, folderTags, onTogglePin, onToggleStar, onToggleArchive, onDelete, setShareId, openRevisions, setGraphOpen, exportTarget, setShortcutsOpen]);
-
-    const loadRevisionContent = useCallback(
-        async (revisionId: number): Promise<string | null> => {
-            const noteId = active?.id;
-            if (noteId === undefined || !folderTags?.onGetRevision) return null;
-            const rev = await folderTags.onGetRevision(noteId, revisionId);
-            return rev ? rev.content : null;
-        },
-        [active?.id, folderTags]
-    );
-
-    const doRestoreRevision = useCallback(
-        async (revisionId: number): Promise<boolean> => {
-            const noteId = active?.id;
-            if (noteId === undefined || !folderTags?.onRestoreRevision) return false;
-            // 恢复前先把未保存草稿落库：否则 updateNote 只把「服务端旧正文」存成快照，
-            // 用户刚敲的字既没进版本，也会被 setDraft(restored) 覆盖掉。
-            if (overlayKeyState.current.dirty) {
-                const flushed = await overlayKeyState.current.save?.();
-                if (flushed === false || flushed === undefined) {
-                    onNotify?.("当前修改还没保存，已取消恢复；请等保存完成后再试", "error");
-                    return false;
-                }
-            }
-            const restored = await folderTags.onRestoreRevision(noteId, revisionId);
-            if (!restored) return false;
-            setRevisions(null);
-            // ⚠️ 必须显式写回草稿：草稿只在「换了笔记」（active.id 变化）时重置，
-            // 而版本恢复 id 是一样的 —— 不塞回去的话界面还停在恢复前的内容，
-            // 看着像「点了没反应」。
-            setDraft({ title: restored.title || "", content: restored.content || "" });
-            onNotify?.("已恢复到该版本（恢复前的内容也存了一份快照）", "success");
-            return true;
-        },
-        [active?.id, folderTags, onNotify, setRevisions]
-    );
-
-    useEffect(() => {
-        if (!lightbox) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
-                e.preventDefault();
-                setLightbox(null);
-                return;
-            }
-            // 输入类按键不要抢：万一将来灯箱里加了输入框
-            const target = e.target as HTMLElement | null;
-            if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-            const zoom = (delta: number | "reset") => {
-                e.preventDefault();
-                setImageScale(s =>
-                    delta === "reset" ? 1 : Math.max(0.3, Math.min(6, s + delta))
-                );
-            };
-            if (e.key === "+" || e.key === "Add" || e.code === "Equal") zoom(0.25);
-            else if (e.key === "-" || e.key === "Subtract" || e.code === "Minus") zoom(-0.25);
-            else if (e.key === "0") zoom("reset");
-        };
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [lightbox, setImageScale, setLightbox]);
-
-    const lightboxRef = useRef<HTMLDivElement | null>(null);
-
-    useEffect(() => {
-        if (!lightbox) return;
-        const opener = document.activeElement as HTMLElement | null;
-        const prevOverflow = document.body.style.overflow;
-        document.body.style.overflow = "hidden";
-        // 焦点交给容器本身（tabIndex=-1 可编程聚焦），Tab 的起点就定了
-        lightboxRef.current?.focus();
-        const trap = (e: KeyboardEvent) => {
-            if (e.key !== "Tab") return;
-            const root = lightboxRef.current;
-            if (!root) return;
-            const focusable = [
-                ...root.querySelectorAll<HTMLElement>(
-                    "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
-                ),
-            ].filter(el => !el.hasAttribute("disabled"));
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            if (!first || !last) {
-                e.preventDefault();
-                return;
-            }
-            if (e.shiftKey && document.activeElement === first) {
-                e.preventDefault();
-                last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
-                e.preventDefault();
-                first.focus();
-            }
-        };
-        window.addEventListener("keydown", trap);
-        return () => {
-            window.removeEventListener("keydown", trap);
-            document.body.style.overflow = prevOverflow;
-            opener?.focus?.();
-        };
-    }, [lightbox]);
+    // 2026-12 大文件拆分：命令面板命令表 + 版本历史读取/恢复搬进 useNotesCommands.ts。
+    const { notesCommands, loadRevisionContent, doRestoreRevision } = useNotesCommands({
+        active, pane, shareApi, folderTags, onCreate, onTogglePin, onToggleStar, onToggleArchive, onDelete,
+        onNotify, setShareId, setRevisions, setDraft, setShortcutsOpen, setGraphOpen, setPane,
+        openRevisions, exportTarget, textareaRef, tools, overlayKeyState,
+    });
+    // 2026-12 大文件拆分：图片灯箱的 Esc/缩放与焦点陷阱 effect 搬进 useNotesLightbox.ts。
+    const { lightboxRef } = useNotesLightbox({ lightbox, setLightbox, setImageScale });
 
     const outline = useMemo(
         () => extractOutline(draft?.content ?? ""),
@@ -832,131 +659,10 @@ export function useNotesPageModel({
 
     const { emptyArt, emptyCopy } = useNotesEmptyState({ view, activeFolder, activeTag, notesLength: notes.length });
 
-    const renderSearchField = useCallback((inputRef: React.RefObject<HTMLInputElement | null>) => (
-        // 用 TextField + InputAdornment：之前是自己画的绝对定位图标，
-        // 那个放大镜飘在框外面右下方，对不齐也很难看。
-        <>
-            <TextField
-                fullWidth
-                size='small'
-                inputRef={inputRef}
-                // 外观与导航页顶栏同一套（2026-10-25）：36px 高、圆角走 --header-radius、
-                // 玻璃底 + 细描边。改造前是 MUI 默认外观（40px 高、4px 圆角、全色描边），
-                // 和顶栏那排玻璃胶囊完全是两套语言。
-                // ⚠️ 用外层 border 而不是 OutlinedInput 的 fieldset：fieldset 在 focused 时
-                // 会被 MUI 换成 2px 描边、圆角也跟着变，压不住。
-                sx={{
-                    "& .MuiOutlinedInput-root": {
-                        // 高度走变量：导航列那份由 NotesNavPanel 传 --notes-search-h（30，比顶栏
-                        // 小一档，用户反馈「白框太大」）；tablet 顶栏 / mobile 列表不设变量，回落到 36。
-                        height: `var(--notes-search-h, ${HEADER_CONTROL_H}px)`,
-                        borderRadius: HEADER_RADIUS,
-                        // 2026-10-27（参考 inkstone 左栏）：底色从「白胶囊」改成**透明**。
-                        // 左栏是浅底，一块白填充加上描边，在 30px 行高里是这一列最重的元素 ——
-                        // 和旁边返回箭头、下面选中行叠在一起就是「拥挤」。inkstone 那块搜索框
-                        // 只有描边、没有填充，轻一档但仍然是「框」。
-                        // ⚠️ 描边仍是 --neutral-border（30% 灰）：v16.0.2 踩过「描边看不见
-                        // 就不像输入框」，别退回 --glass-border。
-                        bgcolor: "transparent",
-                        // 不能用 --glass-border（亮色是 rgba(255,255,255,0.6) 白底白边、
-                        // 暗色是 0.12 白，都几乎看不见）—— 左栏是纯浅底，白边会让搜索框
-                        // 糊成一根灰条、没有「输入框」的形。改用 --neutral-border（30% 灰），
-                        // 正好是 MUI 默认 outlined 输入框的描边强度，亮/暗都读得出。
-                        border: "1px solid var(--neutral-border)",
-                        transition: "border-color 120ms ease, background-color 120ms ease",
-                        "&:hover": {
-                            borderColor: "color-mix(in srgb, var(--accent) 35%, var(--glass-border))",
-                        },
-                        "&.Mui-focused": { borderColor: "var(--accent)" },
-                    },
-                    "& .MuiOutlinedInput-notchedOutline": { border: "none" },
-                }}
-                value={keyword}
-                onChange={e => {
-                    setKeyword(e.target.value);
-                    // 打字即进入「全文搜索」视图（inkstone 的做法：搜索框就是
-                    // 全文搜索的入口，不再单独占一个导航行）。清空时留在搜索视图，
-                    // 给出全部列表（与原来的空关键词回退一致）。
-                    setView("search");
-                    setActiveFolder(null);
-                    setActiveTag(null);
-                    setMiddleHidden(false);
-                }}
-                onFocus={() => {
-                    // 点搜索框 = 打开全文搜索中栏（inkstone 同款交互）
-                    setView("search");
-                    setActiveFolder(null);
-                    setActiveTag(null);
-                    setMiddleHidden(false);
-                }}
-                // 2026-10-27（参考 inkstone）：占位符从「搜索标题与内容」缩成「搜索」。
-                // 这个字段在三处复用，其中左栏是**可调宽**的（默认 128，最小 104）——
-                // 七字占位符在 128px 下连着 ⌘K 胶囊只剩一半，实测被切成「搜」+ 半个「索」，
-                // 看起来像渲染坏了。占位符缩到两字后 104px 也不会被切。
-                // 语义信息不丢：aria-label 仍是「搜索笔记」，屏幕阅读器读得到。
-                placeholder='搜索'
-                slotProps={{
-                    input: {
-                        "aria-label": "搜索笔记",
-                        startAdornment: (
-                            <InputAdornment position='start'>
-                                <SearchIcon fontSize='small' />
-                            </InputAdornment>
-                        ),
-                        // 阶段二：搜索框右侧挂个 ⌘K 提示（⌘/Ctrl+K 会聚焦它）
-                        // 2026-10-27（参考 inkstone）：字段本身变成透明底之后，这枚提示反过来
-                        // 做成**白底小胶囊** —— inkstone 那块搜索框里也是「字段是平的、快捷键
-                        // 是浮起来的白片」。原来的「描边 + 透明」在透明字段上会看不见。
-                        endAdornment: (
-                            <InputAdornment position='end'>
-                                <Box
-                                    component='kbd'
-                                    aria-hidden='true'
-                                    sx={{
-                                        fontSize: 10,
-                                        lineHeight: 1.4,
-                                        px: 0.6,
-                                        py: 0.1,
-                                        borderRadius: 0.75,
-                                        border: "1px solid var(--neutral-hairline)",
-                                        bgcolor: "var(--glass-bg-hover)",
-                                        // ⚠️ 不能用 text.disabled（38% 黑）：这枚胶囊现在是**白底**，
-                                        // 38% 黑压在白底上实测淡到读不出（截图放大后是一团白），
-                                        // 快捷键提示就白挂了。用 text.secondary（60% 黑）。
-                                        color: "text.secondary",
-                                        // ⚠️ 2026-10-27：窄列里这枚提示要**自动隐身**。
-                                        // 算过账：字段宽 112（128 列减左右各 8）－ 内部左右各 14
-                                        // 的内填充 － 放大镜 20+8 － 本胶囊 26.6+8 ⇒ 输入区只剩
-                                        // 19px；16px 字号下连一个字都放不下，占位符被切成半个字。
-                                        // 列宽 ≥ 148 时输入区还有 41px 以上，才值得挂这枚提示。
-                                        // 容器名 notesnav 只在桌面左栏声明（NotesListPane 的
-                                        // data-nav-col）—— tablet 抽屉 / 手机列表里没有这个容器，
-                                        // 提示照常显示，不受影响。
-                                        "@container notesnav (max-width: 147px)": { display: "none" },
-                                    }}
-                                >
-                                    ⌘K
-                                </Box>
-                            </InputAdornment>
-                        ),
-                    },
-                }}
-            />
-            {/* 全文检索降级提示：FTS5 不可用时服务端走 LIKE 全表扫（能搜但慢、且不排序）。
-            以前只写在服务端日志里，用户看到的是「搜得越来越慢 / 有些搜不到」，
-            却不知道是索引没建起来、也不知道能去「设置 → 数据」重建索引。 */}
-            {remoteSearch?.mode === "like" ? (
-                <Typography
-                    variant='caption'
-                    color='text.secondary'
-                    sx={{ display: "block", mt: 0.5, px: 0.5 }}
-                >
-                    当前数据库不支持全文索引，搜索已降级为逐条匹配（结果不排序，笔记多时会变慢）。
-                    可在「设置 → 数据」里重建索引试试。
-                </Typography>
-            ) : null}
-        </>
-    ), [keyword, setKeyword, setView, setActiveFolder, setActiveTag, setMiddleHidden, remoteSearch]);
+    // 2026-12 大文件拆分：三处复用的搜索框渲染函数搬进 useNotesSearchField.tsx（仍在本目录，文本守卫照旧命中）。
+    const { renderSearchField } = useNotesSearchField({
+        keyword, setKeyword, setView, setActiveFolder, setActiveTag, setMiddleHidden, remoteSearch,
+    });
 
     const sideNote = sideId !== null ? notes.find(n => n.id === sideId) ?? null : null;
 

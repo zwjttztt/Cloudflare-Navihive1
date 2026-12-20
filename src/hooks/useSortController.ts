@@ -57,7 +57,7 @@ export function useSortController({
     const handleSaveGroupOrder = async () => {
         try {
             const groupOrders = groupsRef.current.map((group, index) => ({
-                id: group.id as number,
+                id: group.id,
                 order_num: index,
             }));
 
@@ -142,7 +142,7 @@ export function useSortController({
         const map = new Map<number, number>();
         groupsRef.current.forEach(g => {
             g.sites.forEach(s => {
-                if (s.id !== undefined) map.set(s.id, g.id as number);
+                if (s.id !== undefined) map.set(s.id, g.id);
             });
         });
         siteOriginalGroupRef.current = map;
@@ -261,7 +261,7 @@ export function useSortController({
                     sites: g.sites.map(site => {
                         const item = orderMap.get(site.id as number);
                         if (!item) return site;
-                        return { ...site, order_num: item.order_num, group_id: g.id as number };
+                        return { ...site, order_num: item.order_num, group_id: g.id };
                     }),
                 }))
             );

@@ -178,7 +178,7 @@ export default function MobileTabBar({
                         // 换个屏宽位置还跟着变
                         <Box sx={{ position: "relative", display: "inline-flex" }}>
                             {item.icon}
-                            {item.badge! > 0 && (
+                            {item.badge > 0 && (
                                 <Box
                                     sx={{
                                         position: "absolute",
@@ -195,7 +195,7 @@ export default function MobileTabBar({
                                         color: "var(--on-accent)",
                                     }}
                                 >
-                                    {item.badge! > 99 ? "99+" : item.badge!}
+                                    {item.badge > 99 ? "99+" : item.badge}
                                 </Box>
                             )}
                         </Box>

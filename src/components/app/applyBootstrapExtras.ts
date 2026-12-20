@@ -61,7 +61,7 @@ export function applyBootstrapExtras(data: BootstrapData, deps: BootstrapExtrasD
 
     if (incoming[LINK_HEALTH_SYNC_CONFIG] === "true" && incoming[LINK_HEALTH_CONFIG]) {
         try {
-            mergeLinkHealth(JSON.parse(incoming[LINK_HEALTH_CONFIG]));
+            mergeLinkHealth(JSON.parse(incoming[LINK_HEALTH_CONFIG]) as Parameters<typeof mergeLinkHealth>[0]);
         } catch {
             // 云端那份坏了就当没有，不影响本机
         }
@@ -75,8 +75,9 @@ export function applyBootstrapExtras(data: BootstrapData, deps: BootstrapExtrasD
 
     if (incoming[PREF_SYNC_CONFIG] === "true") {
         try {
-            const remoteStarred = JSON.parse(incoming[PREF_STARRED_CONFIG] || "[]");
-            const remoteTags = JSON.parse(incoming[PREF_TAGS_CONFIG] || "{}");
+            // JSON.parse 回的是 any：这里显式声明成调用方要的类型（契约见各自签名）
+            const remoteStarred = JSON.parse(incoming[PREF_STARRED_CONFIG] || "[]") as number[];
+            const remoteTags = JSON.parse(incoming[PREF_TAGS_CONFIG] || "{}") as Record<string, string[]>;
             deps.mergeRemotePrefs(remoteStarred, remoteTags);
         } catch {
             // 同上
@@ -84,7 +85,9 @@ export function applyBootstrapExtras(data: BootstrapData, deps: BootstrapExtrasD
 
         // 访问统计：换台设备登录，点过的热度不该从零开始重攒
         try {
-            deps.mergeRemoteVisits(JSON.parse(incoming[PREF_VISITS_CONFIG] || "{}"));
+            deps.mergeRemoteVisits(
+                JSON.parse(incoming[PREF_VISITS_CONFIG] || "{}") as Parameters<UIPrefsValue["mergeRemoteVisits"]>[0]
+            );
         } catch {
             // 同上
         }
@@ -92,9 +95,9 @@ export function applyBootstrapExtras(data: BootstrapData, deps: BootstrapExtrasD
         // 分组折叠是「当前状态」而非累计量，所以直接以服务端那份为准
         // （本机刚改过的话，下面的上传会立刻把新状态推回去，不会来回打架）
         try {
-            const remote = JSON.parse(incoming[PREF_COLLAPSED_CONFIG] || "null");
+            const remote: unknown = JSON.parse(incoming[PREF_COLLAPSED_CONFIG] || "null");
             if (Array.isArray(remote)) {
-                writeCollapsedGroupIds(remote.filter((id: unknown) => typeof id === "string"));
+                writeCollapsedGroupIds((remote as unknown[]).filter((id): id is string => typeof id === "string"));
             }
         } catch {
             // 同上

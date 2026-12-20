@@ -6,6 +6,9 @@
 // 记事本是「想到就写」的场景，保存要是有 200ms 的延迟，手感会立刻变差；
 // 而失败时回滚到旧值 + 提示，代价远小于「每敲一个字都等一下」。
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNotesTrash } from "./useNotesTrash";
+import { useNotesRevisions } from "./useNotesRevisions";
+import { useNotesTaxonomy } from "./useNotesTaxonomy";
 import { readActiveAccount } from "../utils/accountScope";
 import type {
     Note,
@@ -52,21 +55,6 @@ const notesSwrCache = new Map<string, NotesSwrEntry>();
 /** 测试用：清空 SWR 缓存（跨用例隔离；登录/登出不需要调 —— 按账号分桶已隔离） */
 export function clearNotesSwrCache(): void {
     notesSwrCache.clear();
-}
-
-/** 文件夹排序：先按 order_num，再按名字（和后端 listFolders 的 ORDER BY 一致） */
-function sortFolders(a: NoteFolder, b: NoteFolder): number {
-    return (a.order_num ?? 0) - (b.order_num ?? 0) || a.name.localeCompare(b.name);
-}
-/**
- * 标签排序：按名字（后端 listTags 也是 ORDER BY name）。
- *
- * ⚠️ 两边都兜一层空串：`createTag` 会 `[...prev, tag].sort(sortTags)`，
- * 后端要是回了一条没有 name 的记录（桩接口/老数据都可能），`undefined.localeCompare`
- * 会当场把整个左栏渲染打挂（白屏），比多一个空行严重得多。
- */
-function sortTags(a: NoteTag, b: NoteTag): number {
-    return (a.name || "").localeCompare(b.name || "");
 }
 
 /** 回收站里的一条（阶段三：只把 kind='note' 的拎出来给记事本用） */
@@ -206,8 +194,10 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
         const channel = new BroadcastChannel(`navihive-notes-changed:${readActiveAccount() ?? "anon"}`);
         broadcastRef.current = channel;
         channel.onmessage = event => {
-            if (event.data?.type === "changed") { setExternalChange(true); onNotify("其他标签页的笔记已更新，请刷新列表后继续编辑", "info"); }
-            if (event.data?.type === "sync-heartbeat") { lastHeartbeatRef.current = Date.now(); }
+            // MessageEvent.data 是 any：只读约定字段 type（见 notesSync 广播处）
+            const data = event.data as { type?: string } | null;
+            if (data?.type === "changed") { setExternalChange(true); onNotify("其他标签页的笔记已更新，请刷新列表后继续编辑", "info"); }
+            if (data?.type === "sync-heartbeat") { lastHeartbeatRef.current = Date.now(); }
         };
         return () => { channel.close(); broadcastRef.current = null; };
     }, [onNotify]);
@@ -370,13 +360,8 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
      * 不持久化：刷新/重开记事本后第一次轮询重新取一份全量 —— 正好是基线的重建时机。
      */
     const lastSyncFingerprintRef = useRef<string | null>(null);
-    /** 阶段三：回收站里的笔记（懒加载，进「回收站」视图时才拉） */
-    const [trash, setTrash] = useState<TrashedNote[]>([]);
-    /** 阶段三收尾：笔记文件夹 / 标签（左栏第一列要用，所以状态放在这里而不是组件里） */
-    const [folders, setFolders] = useState<NoteFolder[]>(swrHit?.folders ?? []);
-    const [tags, setTags] = useState<NoteTag[]>(swrHit?.tags ?? []);
-    /** 笔记 → 标签Id：[noteId]: tagId[] */
-    const [noteTags, setNoteTags] = useState<Record<number, number[]>>(swrHit?.noteTags ?? {});
+    // 阶段三的 trash 状态已随回收站域搬进 hooks/useNotesTrash.ts（2026-12）。
+    // 阶段三收尾的 folders / tags / noteTags 状态已随该域搬进 hooks/useNotesTaxonomy.ts（2026-12）。
 
     /**
      * 每条笔记**最新已知的版本号**（rev）。
@@ -512,6 +497,48 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
         return next;
     }, [api]);
 
+    /** 数据集级变更广播（跨标签页）：常规 CRUD 成功后都要喊一声 */
+    const broadcastChange = useCallback(() => {
+        broadcastRef.current?.postMessage({ type: "changed" });
+    }, []);
+
+    /** 把一条笔记的最新快照替换进列表（版本恢复后用） */
+    const replaceNote = useCallback((id: number, note: Note) => {
+        setNotes(prev => prev.map(n => (n.id === id ? note : n)));
+    }, []);
+
+    // ---------- 阶段三收尾：文件夹 / 标签 ----------
+    // 这一域（三份清单 + 增删改 + 首拉 effect）整体搬进 hooks/useNotesTaxonomy.ts（2026-12）。
+    // 它要持有 folders/tags/noteTags 三个 state（SWR 缓存回写与 createNote/runUpdate 的
+    // 标签刷新仍用这里的 setTags/setNoteTags），所以调用点在 swrHit 之后、reload 之前。
+    const taxonomy = useNotesTaxonomy({
+        api,
+        swrHit,
+        broadcast: broadcastChange,
+        reload,
+        onNotify,
+        onError,
+    });
+    const {
+        folders,
+        tags,
+        noteTags,
+        setTags,
+        setNoteTags,
+        loadMeta,
+        createFolder,
+        moveFolder,
+        reorderFolder,
+        renameFolder,
+        styleFolder,
+        removeFolder,
+        createTag,
+        renameTag,
+        styleTag,
+        removeTag,
+        assignTags,
+    } = taxonomy;
+
     // 首屏拉一次：笔记条数要显示在顶栏按钮上，不能等用户点开面板才加载
     useEffect(() => {
         void reload();
@@ -545,7 +572,7 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
                 return null;
             }
         },
-        [api, onError]
+        [api, onError, setTags, setNoteTags]
     );
 
     /**
@@ -675,7 +702,7 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
         // 不列的话 runUpdate 会一直捕获首次渲染那份 —— 而它内部读的是 notesRef，
         // 短期内看不出问题，一旦它的实现改动（比如开始读别的状态）就是过期闭包。
         // updateNote 用 ref（见上面的说明，直接列会形成循环依赖）。
-        [api, ensureFullNote, onError, onNoteConflict]
+        [api, ensureFullNote, onError, onNoteConflict, setTags, setNoteTags]
     );
 
     /**
@@ -855,508 +882,31 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
     );
 
     // ---------- 阶段三：回收站 + 归档 ----------
-
-    /**
-     * 拉回收站里的笔记。
-     *
-     * 只留 `kind === "note"`：同一个回收站还放着被删的卡片和分组，
-     * 那是主站那边的界面管的事，记事本不该把它们列进来。
-     */
-    const loadTrash = useCallback(async () => {
-        if (typeof api.getRecycleBin !== "function") {
-            setTrash([]);
-            return;
-        }
-        try {
-            // 只取笔记（scope=note）：导航站回收站与记事本回收站已分家
-            const res = await api.getRecycleBin("note");
-            setTrash(
-                (res?.items || [])
-                    .filter(i => i.kind === "note")
-                    .map(i => ({ recycleId: i.id, title: i.name, deletedAt: i.deletedAt }))
-            );
-        } catch (error) {
-            reportError(error, { source: "notes-trash-list" });
-            setTrash([]);
-            onError("读取回收站失败: " + (error instanceof Error ? error.message : "未知错误"));
-        }
-    }, [api, onError]);
-
-    /** 从回收站还原一条：服务端会插回一条**新 id** 的笔记，所以要整表重拉 */
-    const restoreTrashed = useCallback(
-        async (recycleId: number) => {
-            if (typeof api.restoreRecycleItem !== "function") return;
-            try {
-                await api.restoreRecycleItem(recycleId);
-                broadcastRef.current?.postMessage({ type: "changed" });
-                onNotify("已还原到全部笔记", "success");
-                await loadTrash();
-                await reload();
-            } catch (error) {
-                reportError(error, { source: "notes-trash-restore" });
-                onError("还原失败: " + (error instanceof Error ? error.message : "未知错误"));
-            }
-        },
-        [api, onNotify, onError, loadTrash, reload]
-    );
-
-    /** 彻底删除：这一下就找不回来了，所以按钮要跟「还原」分开放 */
-    const purgeTrashed = useCallback(
-        async (recycleId: number) => {
-            if (typeof api.purgeRecycleItem !== "function") return;
-            try {
-                await api.purgeRecycleItem(recycleId);
-                broadcastRef.current?.postMessage({ type: "changed" });
-                onNotify("已彻底删除", "success");
-                await loadTrash();
-            } catch (error) {
-                reportError(error, { source: "notes-trash-purge" });
-                onError("彻底删除失败: " + (error instanceof Error ? error.message : "未知错误"));
-            }
-        },
-        [api, onNotify, onError, loadTrash]
-    );
-
-    /** 清空回收站（只清笔记，不动卡片和分组 —— scope=note，服务端分家） */
-    const emptyTrash = useCallback(async () => {
-        if (typeof api.emptyRecycleBin !== "function") return;
-        try {
-            await api.emptyRecycleBin("note");
-            broadcastRef.current?.postMessage({ type: "changed" });
-            onNotify("回收站已清空", "success");
-            await loadTrash();
-        } catch (error) {
-            reportError(error, { source: "notes-trash-empty" });
-            onError("清空回收站失败: " + (error instanceof Error ? error.message : "未知错误"));
-        }
-    }, [api, onNotify, onError, loadTrash]);
-
-    /** 归档 / 取回归档：乐观更新走 updateNote，归档后不在「全部」里露面 */
-    const toggleArchive = useCallback(
-        async (note: Note) => {
-            const id = note.id!;
-            const cur = notesRef.current.find(n => n.id === id) ?? note;
-            await updateNote(id, { archived: !cur.archived });
-        },
-        [updateNote]
-    );
+    // 回收站与归档这一域整体搬进 hooks/useNotesTrash.ts（2026-12）；引用点名字保持原样。
+    const { trash, loadTrash, restoreTrashed, purgeTrashed, emptyTrash, toggleArchive } = useNotesTrash({
+        api,
+        broadcast: broadcastChange,
+        notesRef,
+        updateNote,
+        reload,
+        onNotify,
+        onError,
+    });
 
     // ---------- 阶段三收尾：文件夹 / 标签 ----------
-
-    /**
-     * 拉文件夹 + 标签 + 标签关联三份清单。
-     *
-     * 放在同一个 callback 里、一次 mount 只调一次：这两份是小清单（几十条），
-     * 分开两个 effect 会让首屏多两次 setState，没必要。
-     *
-     * ⚠️ 三条**并发**（2026-10-25）：原来写成 `await folders` → `await tags` →
-     * `await noteTags` 的串行，而这三份数据之间没有任何依赖 —— 打开记事本就
-     * 白白多付 2 个串行 RTT（自托管链路 1~3 秒/RTT ≈ 多等 2~6 秒）。
-     */
-    const loadMeta = useCallback(async () => {
-        const hasFolders = typeof api.listFolders === "function";
-        const hasTags = typeof api.listTags === "function";
-        const hasLinks = typeof api.listNoteTags === "function";
-        // ⚠️ 用 allSettled 而不是 all：错误语义必须和串行时**完全一致** ——
-        // 串行时「tags 挂了」只会把 tags 降级成 []，folders / noteTags 照常落地。
-        // 换成 all 的话任一 rejected 会让另外两条**已经拿到**的结果一起被丢掉，
-        // 一个坏接口就把整个左栏打空；反过来也不能「全成功才算成功」，那是把
-        // 「某个失败」粉饰成「全部成功」。
-        const [folderRes, tagRes, linkRes] = await Promise.allSettled([
-            hasFolders ? api.listFolders!() : null,
-            hasTags ? api.listTags!() : null,
-            hasLinks ? api.listNoteTags!() : null,
-        ] as const);
-        // 老部署 / 老 mock 没有某个方法时**保持原值不动**（SWR 命中时那是有数据的），
-        // 不能顺手清成 [] —— 那是把「接口不存在」当成「接口返回了空」。
-        if (hasFolders) {
-            if (folderRes.status === "fulfilled") {
-                setFolders(Array.isArray(folderRes.value) ? folderRes.value : []);
-            } else {
-                reportError(folderRes.reason, { source: "notes-folders-list" });
-                setFolders([]);
-            }
-        }
-        if (hasTags) {
-            if (tagRes.status === "fulfilled") {
-                setTags(Array.isArray(tagRes.value) ? tagRes.value : []);
-            } else {
-                reportError(tagRes.reason, { source: "notes-tags-list" });
-                setTags([]);
-            }
-        }
-        if (hasLinks) {
-            if (linkRes.status === "fulfilled") {
-                // 必须是对象（Record）才敢用：null / 数组都可能被后端意外返回，
-                // 而下面 `noteTags[noteId]` 的写法对 null 会直接抛。
-                const links = linkRes.value;
-                setNoteTags(links && typeof links === "object" ? links : {});
-            } else {
-                reportError(linkRes.reason, { source: "notes-tag-links" });
-                setNoteTags({});
-            }
-        }
-    }, [api]);
-
-    // 文件夹 / 标签首屏一起拉：左栏第一列要在记事本打开前就有东西，
-    // 挂在首屏这次上，和笔记同一个节奏（不多一次往返）。
-    // ⚠️ 这个 effect 必须写在 loadMeta **之后**：依赖一个尚未声明的 callback，
-    // 就是 TDZ 报错（Block-scoped variable used before its declaration）。
-    useEffect(() => {
-        void loadMeta();
-    }, [loadMeta]);
-
-    /** 笔记增删后文件夹/标签的计数会变，重拉一次最省事（清单就几十条） */
-    const createFolder = useCallback(
-        async (name: string, parentId: number | null = null) => {
-            if (typeof api.createFolder !== "function") return null;
-            try {
-                const folder = await api.createFolder(name, parentId);
-                broadcastRef.current?.postMessage({ type: "changed" });
-                setFolders(prev => [...prev, folder].sort(sortFolders));
-                onNotify(`已新建文件夹「${folder.name}」`, "success");
-                return folder;
-            } catch (error) {
-                reportError(error, { source: "note-folder-create" });
-                onError("新建文件夹失败: " + (error instanceof Error ? error.message : "未知错误"));
-                return null;
-            }
-        },
-        [api, onNotify, onError]
-    );
-
-    const moveFolder = useCallback(async (id: number, parentId: number | null) => {
-        if (!api.updateFolder) return;
-        try {
-            const folder = await api.updateFolder(id, { parent_id: parentId });
-            broadcastRef.current?.postMessage({ type: "changed" });
-            if (!folder) throw new Error("文件夹不存在");
-            setFolders(prev => prev.map(f => f.id === id ? folder : f));
-        } catch (error) {
-            onError("移动文件夹失败: " + (error instanceof Error ? error.message : "未知错误"));
-        }
-    }, [api, onError]);
-
-    /**
-     * 同级内前后挪一位（inkstone 文件夹菜单里的「向前/向后移动」）。
-     *
-     * 做法是**和相邻兄弟交换 order_num**，不是简单地给 ±1：
-     * order_num 是后端 `COALESCE(MAX(order_num)+1, 0)` 累出来的，同级内可能有空洞、
-     * 也可能有重复，直接 ±1 会撞车（两个文件夹 order_num 相同，排序就不稳定了）。
-     * 交换则永远自洽。
-     *
-     * 两条 updateFolder 必须**都成功**才算成功：只成功一条会让两个文件夹的
-     * order_num 变成同一个值，界面上顺序就乱了 —— 所以失败时整份回退。
-     */
-    const reorderFolder = useCallback(
-        async (id: number, dir: -1 | 1) => {
-            if (typeof api.updateFolder !== "function") return;
-            const target = folders.find(f => f.id === id);
-            if (!target) return;
-            const siblings = folders
-                .filter(f => (f.parent_id ?? null) === (target.parent_id ?? null))
-                .sort((a, b) => (a.order_num ?? 0) - (b.order_num ?? 0));
-            const idx = siblings.findIndex(f => f.id === id);
-            const swapWith = siblings[idx + dir];
-            // 已经在最前 / 最后：不报错也不动（inkstone 同样是把这一项置灰）
-            if (idx < 0 || !swapWith) return;
-            // ⚠️ order_num 用**同级索引**而不是存量值：存量可能有重复（两次创建
-            // 撞同一个值）或空洞，两个一样的话交换完排序还是乱的 —— 用户报
-            // 「向前移动向后移动也没用」的一种正是这个。索引必然不同。
-            const aOrder = idx;
-            const bOrder = idx + dir;
-            const before = folders;
-            try {
-                const [fa, fb] = await Promise.all([
-                    api.updateFolder(id, { order_num: bOrder }),
-                    api.updateFolder(swapWith.id!, { order_num: aOrder }),
-                ]);
-                if (!fa || !fb) throw new Error("排序失败");
-                // ⚠️ 必须**重排序**：树的渲染按数组顺序 DFS（sidebarSection 的
-                // treeItems 不再按 order_num 排），只换 order_num 不重排数组，
-                // 界面上位置纹丝不动 —— 用户报「文件夹向前后实际位置没换」的根因。
-                setFolders(prev =>
-                    prev
-                        .map(f => (f.id === id ? fa : f.id === swapWith.id ? fb : f))
-                        .sort(sortFolders)
-                );
-            } catch (error) {
-                reportError(error, { source: "note-folder-reorder" });
-                setFolders(before);
-                onError(
-                    "调整文件夹顺序失败: " +
-                        (error instanceof Error ? error.message : "未知错误")
-                );
-            }
-        },
-        [api, folders, onError]
-    );
-
-    const renameFolder = useCallback(
-        async (id: number, name: string) => {
-            if (typeof api.updateFolder !== "function") return;
-            try {
-                const folder = await api.updateFolder(id, { name });
-                broadcastRef.current?.postMessage({ type: "changed" });
-                if (folder) {
-                    setFolders(prev => prev.map(f => (f.id === id ? folder : f)));
-                }
-            } catch (error) {
-                reportError(error, { source: "note-folder-update" });
-                onError("重命名文件夹失败: " + (error instanceof Error ? error.message : "未知错误"));
-            }
-        },
-        [api, onError]
-    );
-
-    /** 文件夹外观（icon / color）：同 updateFolder 一条路，只改这两字段 */
-    const styleFolder = useCallback(
-        async (id: number, patch: { icon?: string | null; color?: string | null }) => {
-            if (typeof api.updateFolder !== "function") return;
-            try {
-                const folder = await api.updateFolder(id, patch);
-                broadcastRef.current?.postMessage({ type: "changed" });
-                if (folder) {
-                    setFolders(prev => prev.map(f => (f.id === id ? folder : f)));
-                }
-            } catch (error) {
-                reportError(error, { source: "note-folder-style" });
-                onError("设置文件夹外观失败: " + (error instanceof Error ? error.message : "未知错误"));
-            }
-        },
-        [api, onError]
-    );
-
-    const removeFolder = useCallback(
-        async (id: number) => {
-            if (typeof api.deleteFolder !== "function") return;
-            const before = folders;
-            // 先摘掉，失败再放回去：删文件夹不该让左栏卡在一个已经不存在的项上
-            setFolders(prev => prev.filter(f => f.id !== id));
-            try {
-                const res = await api.deleteFolder(id);
-                broadcastRef.current?.postMessage({ type: "changed" });
-                if (!res.success) throw new Error("删除失败");
-                setFolders(prev => prev.map(f => f.parent_id === id ? { ...f, parent_id: null } : f));
-                if (res?.orphaned > 0) {
-                    onNotify(`${res.orphaned} 条笔记已移到「未归类」`, "success");
-                }
-                // 笔记被挪走了，本地那份 notes 里的 folder_id 也跟着失效
-                await reload();
-            } catch (error) {
-                reportError(error, { source: "note-folder-delete" });
-                setFolders(before);
-                onError("删除文件夹失败: " + (error instanceof Error ? error.message : "未知错误"));
-            }
-        },
-        [api, onError, onNotify, folders, reload]
-    );
-
-    const createTag = useCallback(
-        async (name: string) => {
-            if (typeof api.createTag !== "function") return null;
-            try {
-                const tag = await api.createTag(name);
-                broadcastRef.current?.postMessage({ type: "changed" });
-                setTags(prev => [...prev, tag].sort(sortTags));
-                onNotify(`已新建标签「${tag.name}」`, "success");
-                return tag;
-            } catch (error) {
-                reportError(error, { source: "note-tag-create" });
-                onError("新建标签失败: " + (error instanceof Error ? error.message : "未知错误"));
-                return null;
-            }
-        },
-        [api, onNotify, onError]
-    );
-
-    const renameTag = useCallback(
-        async (id: number, name: string) => {
-            if (typeof api.updateTag !== "function") return;
-            try {
-                const tag = await api.updateTag(id, { name });
-                broadcastRef.current?.postMessage({ type: "changed" });
-                if (tag) setTags(prev => prev.map(t => (t.id === id ? tag : t)));
-            } catch (error) {
-                reportError(error, { source: "note-tag-update" });
-                onError("重命名标签失败: " + (error instanceof Error ? error.message : "未知错误"));
-            }
-        },
-        [api, onError]
-    );
-
-    /**
-     * 标签颜色（`note_tag.color`）：与文件夹外观同一套路，走 updateTag 落库。
-     *
-     * 为什么单独一个方法而不是复用 renameTag：它只改 color 一个字段，
-     * 传 diff 更清楚；而且后端 RETURNING 会把 count 一起带回来，
-     * 左栏那条标签的计数顺便就刷新了（省一次 reload）。
-     */
-    const styleTag = useCallback(
-        async (id: number, color: string | null) => {
-            if (typeof api.updateTag !== "function") return;
-            try {
-                const tag = await api.updateTag(id, { color });
-                broadcastRef.current?.postMessage({ type: "changed" });
-                if (tag) setTags(prev => prev.map(t => (t.id === id ? tag : t)));
-            } catch (error) {
-                reportError(error, { source: "note-tag-style" });
-                onError("设置标签颜色失败: " + (error instanceof Error ? error.message : "未知错误"));
-            }
-        },
-        [api, onError]
-    );
-
-    const removeTag = useCallback(
-        async (id: number) => {
-            if (typeof api.deleteTag !== "function") return;
-            const before = tags;
-            const noteTagsBefore = noteTags;
-            setTags(prev => prev.filter(t => t.id !== id));
-            try {
-                await api.deleteTag(id);
-                broadcastRef.current?.postMessage({ type: "changed" });
-                // ⚠️ 关联表也要一起清：tagCounts 是靠 noteTags 里残留的 tagId 统计的，
-                // 只摘标签行的话，那个 id 还留在每条笔记的关联里 —— 一旦之后有标签
-                // 复用了同一个 id，计数就会串到别的标签上（后端 deleteTag 已在事务里
-                // 清了关联，这里只是让本地视图跟上）。
-                setNoteTags(prev => {
-                    const next: Record<number, number[]> = {};
-                    let changed = false;
-                    for (const [noteId, ids] of Object.entries(prev)) {
-                        const kept = ids.filter(tagId => tagId !== id);
-                        if (kept.length !== ids.length) changed = true;
-                        if (kept.length) next[Number(noteId)] = kept;
-                    }
-                    return changed ? next : prev;
-                });
-            } catch (error) {
-                reportError(error, { source: "note-tag-delete" });
-                setTags(before);
-                setNoteTags(noteTagsBefore);
-                onError("删除标签失败: " + (error instanceof Error ? error.message : "未知错误"));
-            }
-        },
-        [api, onError, tags, noteTags]
-    );
-
-    /** 改一条笔记的标签：返回最新清单，让界面能直接替换左栏那一份 */
-    const assignTags = useCallback(
-        async (noteId: number, tagIds: number[]) => {
-            if (typeof api.setNoteTags !== "function") return null;
-            try {
-                const list = await api.setNoteTags(noteId, tagIds);
-                broadcastRef.current?.postMessage({ type: "changed" });
-                setTags(Array.isArray(list) ? list : []);
-                // 关联表也本地更新一份：否则左栏那个「待办 2」还是旧数字，
-                // 得等下一次首屏才对得上
-                setNoteTags(prev => {
-                    const next = { ...prev };
-                    if (tagIds.length === 0) delete next[noteId];
-                    else next[noteId] = [...tagIds];
-                    return next;
-                });
-                return list;
-            } catch (error) {
-                reportError(error, { source: "note-tag-assign" });
-                onError("保存标签失败: " + (error instanceof Error ? error.message : "未知错误"));
-                return null;
-            }
-        },
-        [api, onError]
-    );
+    // 这一域（三份清单 + 增删改 + 首拉 effect）整体搬进 hooks/useNotesTaxonomy.ts（2026-12）；
+    // 调用点已上移到 reload 定义之后（SWR 缓存回写 effect 要读 folders/tags/noteTags）。
 
     // ---------- 版本历史（inkstone 顶栏「版本历史」）----------
-
-    /**
-     * 拉一条笔记的历史快照。
-     *
-     * ⚠️ 失败必须抛给面板，不能返回空数组：空数组在 UI 里等于「还没有历史版本」，
-     * 会把 500/401/网络错误伪装成「没有数据」——版本历史排查踩过这个坑。
-     */
-    const listRevisions = useCallback(
-        async (noteId: number): Promise<NoteRevision[]> => {
-            if (typeof api.listNoteRevisions !== "function") return [];
-            const list = await api.listNoteRevisions(noteId);
-            return Array.isArray(list) ? list : [];
-        },
-        [api]
-    );
-
-    /**
-     * 恢复某个版本：成功后把服务端回来的正文替换进本地状态。
-     * 返回恢复后的笔记（失败为 null）：调用方要拿它刷新编辑器草稿 ——
-     * 草稿只认「切换了笔记」才重置，版本恢复时 id 没变，不显式塞回去界面不会动。
-     */
-    const restoreRevision = useCallback(
-        async (noteId: number, revisionId: number): Promise<Note | null> => {
-            if (typeof api.restoreNoteRevision !== "function") return null;
-            // 方法引用先摘出来：下面的入队闭包隔着 await，TS 对
-            // `api.restoreNoteRevision` 的可调用收窄带不进去（noUncheckedIndexedAccess 那套纪律）。
-            // ⚠️ 必须 bind(api)：clientMethods 的方法体靠 `this.request` 发请求，
-            // 摘出引用而不绑 this，运行时就是
-            // `Cannot read properties of undefined (reading 'request')`（2026-12-19 CI 真实
-            // e2e 抓到，恢复版本按钮直接失败 —— 摘引用只过了 TS，`this` 丢了它不管）。
-            const restoreNoteRevision = api.restoreNoteRevision.bind(api);
-            // ⚠️ 恢复也是一次写入（服务端会递增 rev），必须排进与 updateNote 同一条
-            // per-note 写队列（QA 审计 P2，2026-12-19）：
-            //   在飞保存还没返回时用户点了「恢复此版本」，恢复不排队就会与在飞保存
-            //   在服务端交错 —— 恢复先落库（rev 递增），在飞那笔带着恢复前的旧 rev
-            //   随后返回 409，runUpdate 的冲突路径会把本地状态回滚成恢复前的乐观
-            //   快照（恢复后的内容被旧内容盖掉），还会误弹「有人在别处改过」。
-            //   排队后：在飞保存先落定（revById 记下它的新 rev），恢复随后执行；
-            //   恢复之后再排进来的写入自然带上恢复后的 rev，谁也不会撞 409。
-            //   队列尾巴的吞错规则与 updateNote 相同：任何一笔失败都不能让队列
-            //   永远停在 rejected 上。
-            const queue = writeQueue.current;
-            const queued = queue.get(noteId) ?? Promise.resolve();
-            const run = queued.then(async (): Promise<Note | null> => {
-                try {
-                    const note = await restoreNoteRevision(noteId, revisionId);
-                    broadcastRef.current?.postMessage({ type: "changed" });
-                    if (!note) {
-                        onError("该版本已不存在");
-                        return null;
-                    }
-                    // 恢复也是一次写入（服务端会递增 rev）：rev 底账必须同步更新，
-                    // 否则紧接着的下一次保存仍带着恢复前的旧 rev → 409 冲突弹窗
-                    // （2026-12-18 真实浏览器回归抓到：恢复版本后继续编辑必冲突）。
-                    if (typeof note.rev === "number") revById.current.set(noteId, note.rev);
-                    else revById.current.delete(noteId);
-                    setNotes(prev => prev.map(n => (n.id === noteId ? note : n)));
-                    return note;
-                } catch (error) {
-                    reportError(error, { source: "note-revision-restore" });
-                    onError("恢复失败: " + (error instanceof Error ? error.message : "未知错误"));
-                    return null;
-                }
-            });
-            const tail = run.then(
-                () => undefined,
-                () => undefined
-            );
-            queue.set(noteId, tail);
-            void tail.then(() => {
-                if (queue.get(noteId) === tail) queue.delete(noteId);
-            });
-            return run;
-        },
-        [api, onError]
-    );
-
-    /**
-     * 拉某一个历史版本的**完整正文**（列表接口为了省流量只给空串）。
-     * 版本历史面板要拿它跟当前正文做行级 diff，所以必须能单独取一份。
-     */
-    const getRevision = useCallback(
-        async (noteId: number, revisionId: number): Promise<NoteRevision | null> => {
-            if (typeof api.getNoteRevision !== "function") return null;
-            // null 只表示「这一版不存在」；500/401/网络错误必须抛给面板显示，
-            // 否则会显示成「这一版的正文读不到了」，把服务端故障藏掉。
-            return await api.getNoteRevision(noteId, revisionId);
-        },
-        [api]
-    );
+    // 版本历史这一域整体搬进 hooks/useNotesRevisions.ts（2026-12）；引用点名字保持原样。
+    const { listRevisions, restoreRevision, getRevision } = useNotesRevisions({
+        api,
+        broadcast: broadcastChange,
+        revById,
+        writeQueue,
+        replaceNote,
+        onError,
+    });
 
     /**
      * 服务端全文检索（2026-10-09）。
@@ -1396,7 +946,7 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
          * 方法的路径成功后手动喊一声，让其它标签页能提示刷新。跨标签页基础
          * 通道与常规 CRUD 用的是同一条，这里只是把它暴露给上层。
          */
-        broadcastChange: () => broadcastRef.current?.postMessage({ type: "changed" }),
+        broadcastChange,
         createNote,
         updateNote,
         deleteNote,

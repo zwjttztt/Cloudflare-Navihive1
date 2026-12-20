@@ -33,8 +33,8 @@ export default function WorkspaceStickyTop({ children, className, sx }: Workspac
                     borderBottom: "1px solid",
                     borderColor: "divider",
                 },
-                ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
-            ]}
+                ...(Array.isArray(sx) ? (sx as SxProps<Theme>[]) : sx ? [sx] : []),
+            ] as SxProps<Theme>}
         >
             {children}
         </Box>

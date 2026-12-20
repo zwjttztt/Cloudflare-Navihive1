@@ -138,7 +138,7 @@ export default function NotesAppearanceTab({ settings, set }: NotesAppearanceTab
                                         max={24}
                                         step={1}
                                         valueLabelDisplay='auto'
-                                        onChange={(_, v) => set("previewFontSize", v as number)}
+                                        onChange={(_, v) => set("previewFontSize", v)}
                                         sx={{ width: 150 }}
                                     />
                                     <Typography variant='caption' sx={{ width: 32, textAlign: "right" }}>
@@ -154,7 +154,7 @@ export default function NotesAppearanceTab({ settings, set }: NotesAppearanceTab
                                         max={2.4}
                                         step={0.1}
                                         valueLabelDisplay='auto'
-                                        onChange={(_, v) => set("lineHeight", v as number)}
+                                        onChange={(_, v) => set("lineHeight", v)}
                                         sx={{ width: 150 }}
                                     />
                                     <Typography variant='caption' sx={{ width: 32, textAlign: "right" }}>

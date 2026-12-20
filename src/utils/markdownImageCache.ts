@@ -39,7 +39,7 @@ export function rememberImage(src: string, entry: ImageEntry): ImageEntry {
     imageCache.set(src, entry);
     // LRU 淘汰：只对**被顶掉的** blob: 地址 revoke（缓存里的还在用，不能动）
     while (imageCache.size > IMAGE_CACHE_MAX) {
-        const oldestKey = imageCache.keys().next().value as string | undefined;
+        const oldestKey = imageCache.keys().next().value;
         if (oldestKey === undefined || oldestKey === src) break;
         const oldest = imageCache.get(oldestKey);
         imageCache.delete(oldestKey);

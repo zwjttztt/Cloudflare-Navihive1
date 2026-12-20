@@ -75,15 +75,22 @@ export default tseslint.config(
     // type-checked lint 需要类型信息，走 projectService 自动按最近 tsconfig 匹配
     // （src 命中 tsconfig.app.json）。
     //
-    // 已落地三条（2026-12-19 第 5 批之后）：
+    // 已落地（2026-12-19 第 5 批之后）：
     // - no-floating-promises（2026-12-17 起对 src 全量生效；浮 Promise 未处理会被拦下）
     // - require-await：存量 42 处 —— 4 处业务代码根本不需要 async（已改回同步），
     //   38 处在 src/API/mock*（见下面「Mock 例外」）
     // - no-misused-promises：存量 56 处全部在调用点显式处理
     //   （`() => { void fn(); }`、表单/按钮包一层同步转发），没有靠 disable 注释绕过
+    // - no-unnecessary-type-assertion（2026-12-20 第 11 批）：存量 86 处，
+    //   85 处 `eslint --fix` 自动去掉（断言本就冗余，去后类型不变）、1 处泛型调用
+    //   改为显式传类型参数；全量启用后零 disable。
     //
-    // 仍未启用（整包 recommendedTypeChecked 余量）：
-    // no-unnecessary-type-assertion(67) / no-unsafe-*(60+)，另行排期。
+    // - no-unsafe-*（2026-12-20 第 11 批）：存量 68 处（assignment 34 / member-access 21 /
+    //   argument 7 / return 6 / call 0），逐类修掉 —— 裸 `response.json()` / `JSON.parse()`
+    //   补类型或 `as` 到契约形状；MessageEvent.data 解构前先收窄；`new Array<T>(n)` 显式泛型；
+    //   `Array.isArray` 对 readonly 数组的窄化用必要断言。全量启用后零 disable。
+    //
+    // 仍未启用（整包 recommendedTypeChecked 余量）：其余规则，另行排期。
     // ⚠️ 以后再改 files/ignores 前先想清楚：被排除的目录里新写的浮 Promise 不会再有人拦。
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
@@ -96,6 +103,12 @@ export default tseslint.config(
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/require-await': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+      '@typescript-eslint/no-unsafe-assignment': 'error',
+      '@typescript-eslint/no-unsafe-member-access': 'error',
+      '@typescript-eslint/no-unsafe-argument': 'error',
+      '@typescript-eslint/no-unsafe-return': 'error',
+      '@typescript-eslint/no-unsafe-call': 'error',
     },
   },
   {

@@ -283,7 +283,7 @@ function readJson<T>(key: string, fallback: T): T {
 
 function writeJson(key: string, value: unknown): void {
     try {
-        (globalThis.localStorage as Storage).setItem(key, JSON.stringify(value));
+        (globalThis.localStorage).setItem(key, JSON.stringify(value));
     } catch {
         // 隐私模式 / 配额满：队列是尽力而为，存不下就本会话内生效
     }
@@ -490,7 +490,7 @@ export function findUnresolvedTempIds(args: unknown[]): number[] {
             if (Array.isArray(value)) {
                 for (const item of value) walk(item);
             } else {
-                for (const key of Object.keys(value as Record<string, unknown>)) {
+                for (const key of Object.keys(value)) {
                     walk((value as Record<string, unknown>)[key]);
                 }
             }
@@ -828,7 +828,7 @@ async function withQueueLock<T>(fn: () => Promise<T>, onSkip: T): Promise<T> {
     if (locks && typeof locks.request === "function") {
         // 真互斥：浏览器保证同名 exclusive 锁同时只有一个持有者，
         // 且**页面崩溃时自动释放**（不像租约要等 30 秒过期）
-        return (await locks.request(QUEUE_LOCK_NAME, { mode: "exclusive" }, fn)) as T;
+        return (await locks.request(QUEUE_LOCK_NAME, { mode: "exclusive" }, fn));
     }
     if (!tryAcquireLease()) return onSkip;
     try {

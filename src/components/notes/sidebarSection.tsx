@@ -31,7 +31,7 @@ export function tagNamesOf(
 ): string[] {
     const ids = tagOf(note, links);
     if (ids.size === 0) return [];
-    return allTags.filter(t => typeof t.id === "number" && ids.has(t.id!)).map(t => t.name);
+    return allTags.filter(t => typeof t.id === "number" && ids.has(t.id)).map(t => t.name);
 }
 
 /**
@@ -232,7 +232,7 @@ export function anchorAtMouse(x: number, y: number): PopoverVirtualElement {
                 width: 0,
                 height: 0,
                 toJSON: () => ({}),
-            }) as DOMRect,
+            }),
     };
 }
 

@@ -43,7 +43,7 @@ export default function NotesSyncTab() {
                                         step={30}
                                         valueLabelDisplay='auto'
                                         disabled={!syncPrefs.enabled}
-                                        onChange={(_, v) => setSyncPref({ intervalSec: v as number })}
+                                        onChange={(_, v) => setSyncPref({ intervalSec: v })}
                                         sx={{ width: 150 }}
                                     />
                                     <Typography variant='caption' sx={{ width: 52, textAlign: "right" }}>

@@ -151,7 +151,7 @@ export function useGroupActions(deps: GroupActionsDeps) {
                     const created = await api.createGroup({
                         name: snapshot.name,
                         order_num: snapshot.order_num ?? 0,
-                    } as Group);
+                    });
                     const newId = created?.id;
                     if (newId === undefined) throw new Error("重建分组失败");
                     restoredGroupId.id = newId;
@@ -167,7 +167,7 @@ export function useGroupActions(deps: GroupActionsDeps) {
                             ...site,
                             id: undefined,
                             group_id: newId,
-                        } as Site);
+                        });
                         if (createdSite && createdSite.id !== undefined) {
                             restored.push(createdSite);
                             restoredSiteIds.push(createdSite.id);

@@ -218,7 +218,7 @@ export function AiPanel({
         setSaveError(null);
         setTestResult(null);
         void (async () => {
-            const all = await apiRef.current.getConfigs().catch(() => ({} as Record<string, string>));
+            const all = await apiRef.current.getConfigs().catch((): Record<string, string> => ({}));
             if (cancelled) return;
             const next: Record<string, string> = {};
             for (const key of AI_KEYS) next[key] = all[key] ?? "";

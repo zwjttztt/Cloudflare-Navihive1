@@ -162,12 +162,12 @@ export default function NotesCommandPalette({
 
         // 远端命中合并：带摘要、上浮、补漏（本地模糊没排进去的也补一行）
         if (!onlyCommands && remoteQuery === qText && remoteHits.length) {
-            const seen = new Set(out.filter(r => r.type === "note").map(r => (r as Extract<Row, { type: "note" }>).note.id));
+            const seen = new Set(out.filter(r => r.type === "note").map(r => (r).note.id));
             for (const hit of remoteHits) {
                 const n = hit.id != null ? noteById.get(hit.id) : undefined;
                 if (!n) continue;
                 const existing = out.find(
-                    r => r.type === "note" && (r as Extract<Row, { type: "note" }>).note.id === hit.id
+                    r => r.type === "note" && (r).note.id === hit.id
                 ) as Extract<Row, { type: "note" }> | undefined;
                 if (existing) {
                     existing.snippet = hit.snippet || existing.snippet;

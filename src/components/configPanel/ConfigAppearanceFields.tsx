@@ -330,7 +330,11 @@ export default function ConfigAppearanceFields({
                                         size='small'
                                         exclusive
                                         value={radius}
-                                        onChange={(_e, value) => value && onRadiusChange(value)}
+                                        onChange={(_e, value) => {
+                                            if (value === "soft" || value === "standard" || value === "sharp") {
+                                                onRadiusChange(value as RadiusStyle);
+                                            }
+                                        }}
                                         aria-label='圆角风格'
                                     >
                                         <ToggleButton value='soft' aria-label='圆润圆角'>
@@ -359,7 +363,11 @@ export default function ConfigAppearanceFields({
                                         size='small'
                                         exclusive
                                         value={fontScale}
-                                        onChange={(_e, value) => value && onFontScaleChange(value)}
+                                        onChange={(_e, value) => {
+                                            if (value === "compact" || value === "normal" || value === "large") {
+                                                onFontScaleChange(value as FontScale);
+                                            }
+                                        }}
                                         aria-label='字号档位'
                                     >
                                         <ToggleButton value='compact' aria-label='紧凑字号'>

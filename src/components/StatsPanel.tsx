@@ -93,21 +93,72 @@ function BarRow({ label, value, max, hint }: { label: string; value: number; max
 const sectionGap = { mt: 2, mb: 1 };
 
 /** RUM 聚合（owner 接口 /ops/rum）；老部署没有这条路由时保持 null */
+interface RumDist {
+    p50: number | null;
+    p75: number | null;
+    p95: number | null;
+}
+
+type RumLevel = "good" | "needs-improvement" | "poor" | "unknown";
+type RumMetric = "fcp" | "lcp" | "inp" | "cls" | "ttfb";
+
+interface RumVersionSnapshot {
+    version: string;
+    samples: number;
+    fcp: RumDist;
+    lcp: RumDist;
+    inp: RumDist;
+    cls: RumDist;
+    ttfb: RumDist;
+    level: Record<RumMetric, RumLevel>;
+    alert: boolean;
+}
+
 interface RumSnapshot {
     days: number;
     samples: number;
-    lcp: { p50: number | null; p75: number | null; p95: number | null };
-    inp: { p50: number | null; p75: number | null; p95: number | null };
-    cls: { p50: number | null; p75: number | null };
-    ttfb: { p50: number | null; p75: number | null };
+    fcp: RumDist;
+    lcp: RumDist;
+    inp: RumDist;
+    cls: RumDist;
+    ttfb: RumDist;
+    thresholds?: Record<RumMetric, { good: number; poor: number }>;
+    minSamples?: number;
+    versionCount?: number;
+    versions?: RumVersionSnapshot[];
 }
 
-const p75Color = (value: number | null, good: number, poor: number): "success" | "warning" | "default" => {
-    if (value === null) return "default";
-    if (value <= good) return "success";
-    // Chip 的 color 联合类型没有 error，差也先用 warning 表达
-    return value <= poor ? "warning" : "warning";
+/** 阈值判定 → Chip 颜色：差是真的红（以前中间档与差档都返回 warning，caption 却写「红 = 差」） */
+const LEVEL_COLOR: Record<RumLevel, "success" | "warning" | "error" | "default"> = {
+    good: "success",
+    "needs-improvement": "warning",
+    poor: "error",
+    unknown: "default",
 };
+
+const METRICS: Array<{ key: RumMetric; label: string; unit: string }> = [
+    { key: "fcp", label: "FCP", unit: " ms" },
+    { key: "lcp", label: "LCP", unit: " ms" },
+    { key: "inp", label: "INP", unit: " ms" },
+    { key: "cls", label: "CLS", unit: "" },
+    { key: "ttfb", label: "TTFB", unit: " ms" },
+];
+
+/** 一个版本的指标 Chip 行：P75 + 颜色由服务端按阈值判（样本不足为 unknown → default） */
+function RumMetricChips({ snapshot }: { snapshot: Pick<RumVersionSnapshot, RumMetric | "level"> }) {
+    return (
+        <>
+            {METRICS.map(m => (
+                <Chip
+                    key={m.key}
+                    size='small'
+                    color={LEVEL_COLOR[snapshot.level[m.key]] ?? "default"}
+                    label={`${m.label} P75 ${snapshot[m.key].p75 ?? "—"}${m.unit}`}
+                />
+            ))}
+        </>
+    );
+}
 
 export default function StatsPanel({ client }: { client: NavigationClient }) {
     const [stats, setStats] = useState<OpsStats | null>(null);
@@ -272,35 +323,65 @@ export default function StatsPanel({ client }: { client: NavigationClient }) {
                         </Typography>
                     )}
 
-                    <SectionHeading title='真实用户性能（近 7 天）' sx={sectionGap} />
+                    <SectionHeading title='真实用户性能（近 7 天 · 按版本）' sx={sectionGap} />
                     {rum && rum.samples > 0 ? (
                         <>
-                            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-                                <Chip
-                                    size='small'
-                                    color={p75Color(rum.lcp.p75, 2500, 4000)}
-                                    label={`LCP P75 ${rum.lcp.p75 ?? "—"} ms`}
-                                />
-                                <Chip
-                                    size='small'
-                                    color={p75Color(rum.inp.p75, 200, 500)}
-                                    label={`INP P75 ${rum.inp.p75 ?? "—"} ms`}
-                                />
-                                <Chip
-                                    size='small'
-                                    color={p75Color(rum.cls.p75, 0.1, 0.25)}
-                                    label={`CLS P75 ${rum.cls.p75 ?? "—"}`}
-                                />
-                                <Chip size='small' label={`TTFB P75 ${rum.ttfb.p75 ?? "—"} ms`} />
-                                <Chip size='small' variant='outlined' label={`样本 ${rum.samples}`} />
-                            </Box>
-                            <Typography variant='caption' color='text.secondary'>
-                                只统计数值，不含 URL / IP / 账号；绿 ≤ 良好线，黄 = 待改进，红 = 差。
+                            {rum.versions && rum.versions.length > 0 ? (
+                                rum.versions.map(v => (
+                                    <Box
+                                        key={v.version}
+                                        data-rum-version={v.version}
+                                        sx={{ mb: 1.5 }}
+                                    >
+                                        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+                                            <Typography variant='body2' sx={{ fontWeight: 600 }}>
+                                                {v.version === "unknown" ? "未知版本（旧样本）" : v.version}
+                                            </Typography>
+                                            <Chip size='small' variant='outlined' label={`样本 ${v.samples}`} />
+                                            {v.alert && (
+                                                <Chip
+                                                    size='small'
+                                                    color='error'
+                                                    label='超过阈值'
+                                                    data-rum-alert='true'
+                                                />
+                                            )}
+                                        </Box>
+                                        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.5 }}>
+                                            <RumMetricChips snapshot={v} />
+                                        </Box>
+                                    </Box>
+                                ))
+                            ) : (
+                                // 老部署的 /ops/rum 只回顶层聚合，没有 versions 字段：仍按旧形状展示
+                                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                                    <RumMetricChips
+                                        snapshot={{
+                                            fcp: rum.fcp ?? { p50: null, p75: null, p95: null },
+                                            lcp: rum.lcp,
+                                            inp: rum.inp,
+                                            cls: rum.cls,
+                                            ttfb: rum.ttfb,
+                                            level: { fcp: "unknown", lcp: "unknown", inp: "unknown", cls: "unknown", ttfb: "unknown" },
+                                        }}
+                                    />
+                                    <Chip size='small' variant='outlined' label={`样本 ${rum.samples}`} />
+                                </Box>
+                            )}
+                            {rum.versionCount !== undefined && rum.versionCount > (rum.versions?.length ?? 0) && (
+                                <Typography variant='caption' color='text.secondary' sx={{ display: "block" }}>
+                                    共有 {rum.versionCount} 个版本的样本，这里只列出样本最多的 {rum.versions?.length ?? 0} 个；版本混算的
+                                    顶层汇总仅供参考，不下阈值结论。
+                                </Typography>
+                            )}
+                            <Typography variant='caption' color='text.secondary' sx={{ display: "block", mt: 0.5 }}>
+                                只统计数值与构建版本号，不含 URL / IP / 账号。绿 ≤ 良好线，黄 = 待改进，红 = 超过差线（单版本 P75，
+                                {rum.minSamples !== undefined ? `至少 ${rum.minSamples} 个样本才判定` : "样本不足灰显不下结论"}）。
                             </Typography>
                         </>
                     ) : (
                         <Typography variant='body2' color='text.secondary'>
-                            还没有性能样本：用几天后这里会出现 LCP / INP / CLS 的 P75。
+                            还没有性能样本：用几天后这里会出现按版本分组的 FCP / LCP / INP / CLS P75 与阈值判定。
                         </Typography>
                     )}
 
