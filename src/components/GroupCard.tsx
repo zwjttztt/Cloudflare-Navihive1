@@ -1,4 +1,4 @@
-import React, { lazy, useEffect, useMemo, useRef, useState, memo } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState, memo } from "react";
 import { Site, Group } from "../API/http";
 import ChunkBoundary from "./ChunkBoundary";
 import SiteCard from "./SiteCard";
@@ -8,6 +8,10 @@ import { densityMetrics } from "../utils/densityMetrics";
 // ⚠️ App.tsx 里那个「新建分组」用的是同一个组件，那边也是 lazy —— 改回静态 import
 //    会让它重新进首屏包，tests/lazyBoundary.test.ts 会红。
 const EditGroupDialog = lazy(() => import("./EditGroupDialog"));
+// 行窗口虚拟化只在「真有几百张卡且业务闸门允许」时才需要；动态 import 让
+// useVirtualRows 的量高/滚动/焦点逻辑留在懒块里，不进首屏 index chunk
+// （tests/bundleBudget.test.ts 的硬预算 272 KB 不允许它白占首屏字节）。
+const VirtualSiteRows = lazy(() => import("./VirtualSiteRows"));
 import {
     DndContext,
     closestCenter,
@@ -48,6 +52,7 @@ import {
 import { moveSiteByStep } from "../utils/sortable";
 import ShareIcon from "@mui/icons-material/Share";
 import { enqueueMountTask } from "../utils/mountQueue";
+import { shouldVirtualize } from "../utils/virtualWindow";
 
 /** 卡片视图的列宽：普通渲染 / 单组编辑 / 跨组排序三种分支必须用同一个值，
  *  否则一点「编辑排序」列数就变了（900px 段 3→2 列、1536px 段 5→4 列），整屏卡片会跳一下。 */
@@ -309,7 +314,11 @@ const GroupCard: React.FC<GroupCardProps> = ({
         );
         io.observe(el);
         return () => io.disconnect();
-    }, [hasMoreSites, isCollapsed, visibleCount]);
+        // ⚠️ sitesMounted 必须进依赖：懒挂载还是占位时哨兵根本不在 DOM 里（el 为 null，
+        // 上一次 effect 直接 return）；等 setSitesMounted(true) 把列表挂出来时其余三个
+        // 依赖都没变 —— 不给 sitesMounted 的话 observer 永远不会建，41+ 张卡的分组会
+        // 永远停在第一批 40 张（2026-12-20 写虚拟化用例时撞出来的原有依赖缺口）。
+    }, [hasMoreSites, isCollapsed, visibleCount, sitesMounted]);
 
     // 分组作为跨组拖拽的放置容器
     const { setNodeRef: setGroupDropRef, isOver: isGroupOver } = useDroppable({
@@ -385,6 +394,24 @@ const GroupCard: React.FC<GroupCardProps> = ({
         padding: metrics.cellPadding, // 内部间距，更均匀的分布
         boxSizing: "border-box" as const, // 确保padding不影响宽度计算
     };
+
+    // 行窗口虚拟化的**轻量闸门**（2026-12-20）：只在普通浏览形态 + 条数达到
+    // shouldVirtualize 阈值时才动态加载 VirtualSiteRows；其余模式一律老路径全量渲染 ——
+    //   · 分组排序 / 站点排序 / 跨组拖拽：DndContext 要按全量卡片算落点；
+    //   · 搜索 / 筛选生效（filterActive）：结果至多 60 条（useSiteSearch 上限），不必虚拟；
+    //   · 多选（selectMode）：全选本组 / 已选计数按组内真实卡片算，窗口外未挂载会让
+    //     「全选」看起来少选、已选项不可见；
+    //   · 正在编辑分组 / 「最近访问」虚拟分组 / 还没过懒挂载：都不该走行窗口。
+    const virtualGate =
+        sortMode === "None" &&
+        !globalSiteSort &&
+        !isCurrentEditingGroup &&
+        !filterActive &&
+        !selectMode &&
+        searchQuery.trim() === "" &&
+        group.id !== RECENT_GROUP_ID &&
+        sitesMounted &&
+        shouldVirtualize(orderedSites.length);
 
     // 渲染站点卡片区域
     const renderSites = () => {
@@ -621,6 +648,53 @@ const GroupCard: React.FC<GroupCardProps> = ({
                         </Box>
                     ))}
                 </Box>
+            );
+        }
+
+        // 命中闸门：动态加载行窗口组件。Suspense fallback 只画**当前小批**（PAGE_SIZE 张），
+        // 绝不闪出 200+ 张全量卡；chunk 到位后无缝换成可见行 + overscan + 上下占位。
+        if (virtualGate) {
+            const renderSite = (site: Site, idx: number) => (
+                <SiteCard
+                    site={site}
+                    onUpdate={onUpdate}
+                    onDelete={onDelete}
+                    isEditMode={false}
+                    index={idx}
+                    highlight={searchQuery}
+                    selectMode={selectMode}
+                    selected={selectedSet.has(site.id as number)}
+                    onToggleSelect={onToggleSelect}
+                />
+            );
+            return (
+                <Suspense
+                    fallback={
+                        <Box
+                            sx={{
+                                display: viewMode === "list" ? "block" : "flex",
+                                flexWrap: "wrap",
+                                margin: gridGap,
+                            }}
+                        >
+                            {sitesToRender.slice(0, PAGE_SIZE).map((site, idx) => (
+                                <Box key={site.id ?? idx} sx={cardBoxSx}>
+                                    {renderSite(site, idx)}
+                                </Box>
+                            ))}
+                        </Box>
+                    }
+                >
+                    <VirtualSiteRows
+                        sites={sitesToRender}
+                        viewMode={viewMode}
+                        density={density}
+                        resetKey={`${group.id}|${viewMode}|${density}`}
+                        gridGap={gridGap}
+                        cellWidth={cardBoxSx.width}
+                        renderSite={renderSite}
+                    />
+                </Suspense>
             );
         }
 

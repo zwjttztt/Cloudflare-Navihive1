@@ -71,3 +71,95 @@ export const VIRTUALIZE_THRESHOLD = 60;
 export function shouldVirtualize(count: number): boolean {
     return count >= VIRTUALIZE_THRESHOLD;
 }
+
+// ---------------- 行 / 列的换算（站点卡片网格用，2026-12-20） ----------------
+//
+// 窗口算法本身（computeWindow）只认「行」；卡片网格还要先把「多少张卡」翻成「多少行」。
+// 翻错列数就是错位 / 留白，所以这一步单独做成纯函数并有自己的用例（同文件、不另起阈值）。
+
+export type VirtualViewMode = "card" | "wall" | "list";
+
+/**
+ * MUI 默认断点（theme.breakpoints.values，px）。
+ * ⚠️ 必须与 sx 里的 `{ xs: …, sm: …, md: …, lg: …, xl: … }` 用同一套断点：
+ * MUI 的响应式对象是按 **viewport 宽度** 切档的（不是容器宽度），所以列数这边也按
+ * 视口宽算 —— 按容器宽算会在「容器比视口窄一档」的位置算多一列，卡片被 `width: %`
+ * 挤到下一行，行高翻倍、虚拟窗口整体错位。
+ */
+export const VIEW_BREAKPOINTS = { sm: 600, md: 900, lg: 1200, xl: 1536 } as const;
+
+/**
+ * 某个视图在给定视口宽度下的一行列数。
+ * 与 GroupCard 的列宽百分比一一对应：
+ *   · card：xs 50%→2 列，sm 33.33%→3 列，md/lg/xl 20%→5 列
+ *   · wall：xs 33.33%→3，sm 25%→4，md 16.66%→6，lg 12.5%→8，xl 10%→10
+ *   · list：恒定 1 列
+ */
+export function columnsForView(view: VirtualViewMode, viewportWidth: number): number {
+    if (view === "list") return 1;
+    const w = Number.isFinite(viewportWidth) ? viewportWidth : 0;
+    const tier =
+        w >= VIEW_BREAKPOINTS.xl
+            ? "xl"
+            : w >= VIEW_BREAKPOINTS.lg
+              ? "lg"
+              : w >= VIEW_BREAKPOINTS.md
+                ? "md"
+                : w >= VIEW_BREAKPOINTS.sm
+                  ? "sm"
+                  : "xs";
+    if (view === "wall") {
+        return { xs: 3, sm: 4, md: 6, lg: 8, xl: 10 }[tier];
+    }
+    return { xs: 2, sm: 3, md: 5, lg: 5, xl: 5 }[tier];
+}
+
+export interface RowWindowInput {
+    /** 条目（卡片）总数 */
+    count: number;
+    /** 每行列数（来自 columnsForView） */
+    cols: number;
+    /** 每行高度（px，实测/估计；≤0 时整窗为空） */
+    rowHeight: number;
+    scrollTop: number;
+    viewportHeight: number;
+    overscan?: number;
+}
+
+export interface RowWindow extends VirtualWindow {
+    /** 总行数 */
+    rows: number;
+    /** 生效的列数（至少 1） */
+    cols: number;
+    /** 要渲染的条目区间 [firstIndex, lastIndex) */
+    firstIndex: number;
+    lastIndex: number;
+    /** 下方被跳过的行占的高度（与 padTop 一起撑出 totalHeight） */
+    padBottom: number;
+}
+
+/**
+ * 「条目 → 行 → 窗口」的一步换算：行数 = ceil(count/cols)，窗口边界全交给 computeWindow。
+ * 纯函数只做映射，不另写一套边界算法（阈值/overscan/截断口径都仍在那里）。
+ */
+export function computeRowWindow(input: RowWindowInput): RowWindow {
+    const cols = Math.max(1, Math.floor(input.cols || 1));
+    const count = Math.max(0, Math.floor(input.count || 0));
+    const rows = Math.ceil(count / cols);
+    const win = computeWindow({
+        count: rows,
+        rowHeight: input.rowHeight,
+        scrollTop: input.scrollTop,
+        viewportHeight: input.viewportHeight,
+        overscan: input.overscan,
+    });
+    const rh = input.rowHeight > 0 ? input.rowHeight : 0;
+    return {
+        ...win,
+        rows,
+        cols,
+        firstIndex: Math.min(count, win.start * cols),
+        lastIndex: Math.min(count, win.end * cols),
+        padBottom: Math.max(0, (rows - win.end) * rh),
+    };
+}

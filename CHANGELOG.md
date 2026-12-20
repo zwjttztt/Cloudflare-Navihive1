@@ -12,6 +12,45 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-20 · v45.1.8（站点卡片长列表行窗口虚拟化）
+
+- `新增` **GroupCard 普通模式的长列表行窗口虚拟化（a3ed989 + 7332e0a）**：单组几百张卡不再
+  随滚动把全部卡片常驻 DOM。复用 `utils/virtualWindow.ts` 的 `computeWindow` /
+  `VIRTUALIZE_THRESHOLD` / `shouldVirtualize`，新增两个纯换算：`columnsForView`（按 MUI 断点
+  600/900/1200/1536 算列数，card 2/3/5、wall 3/4/6/8/10、list 1；与 GroupCard 列宽百分比
+  同源）、`computeRowWindow`（ceil(count/cols) 行 → 委托 computeWindow → 给出条目区间与
+  padTop/padBottom，不另写窗口边界算法）。
+  `hooks/useVirtualRows.ts` 负责实测行高（种子两行 → layout effect 量 `[data-vrow]`，取最大；
+  窗口每次渲染再量，更高就把统一行高顶上去，行写 `minHeight` 不裁内容）、passive+capture 的
+  scroll 监听 + rAF 节流（每帧只更新一个 `scrollTop`）、resize/密度/列数变化重算重测并清理
+  监听、焦点行有界钉住（离窗口 ≤4 行时保住焦点卡，避免卸载造成静默失焦；滚远才释放）。
+  量不到高度（jsdom / 祖先隐藏）→ 回退全量渲染，不会停在种子或空屏。
+- `工程` **按需加载，不抬首屏预算**：行窗口渲染与 hook 收进 `components/VirtualSiteRows.tsx`，
+  GroupCard 只留 `shouldVirtualize` 轻量判定 + 业务闸门，命中时才 `lazy(() => import(...))`
+  + `<Suspense>`；fallback 只画当前小批 40 张（绝不闪 200+ 张全量卡、也不空白）。
+  第一版静态引入让 index 涨到 260.10 KB，按 272 的 5% 线只剩 4.6%；返工后实测
+  **index 257.15 KB（余量 5.8%）**，真实首屏 875.45 KB / 275.29 KB gzip（预算 928/306，
+  余量 6% / 11.2%），`BUDGET_KB` 保持 **272**，注释改为「动态 import 真实回收达标」。
+  `VirtualSiteRows` 是独立 chunk，index.html 的 modulepreload 里没有它。
+- `修复` **不虚拟化的形态保持原样**：分组排序 / 站点排序 / 跨组拖拽（DndContext 要全量落点）、
+  搜索 / 筛选生效（结果至多 60 条）、正在编辑分组、多选（全选本组 / 已选计数按真实卡片算）、
+  「最近访问」虚拟分组、条数 < 60 —— 全部走原渲染。顺手补了原有哨兵 effect 的依赖缺口：
+  懒挂载还是占位时 sentinelRef 为 null 提前 return，挂载后其余依赖没变 observer 不再建，
+  41+ 张卡会永远停在第一批 40 张；现在把 `sitesMounted` 加进依赖。
+- `测试` `virtualWindow.test.ts` +6（列数断点 × 三视图 × 脏输入、首屏/中段/底部含末项、
+  行高 0 回退、resize 列数变化）；新增 `groupVirtualRows.dom.test.tsx` 7 条（205 张只挂 55 张、
+  滚动区间变化与滚到底见站点205、resize 5→3 列重算 69 行、焦点行钉住与释放、筛选/多选/
+  搜索/编辑退出虚拟化、量不到回退全量、按需加载静态守卫）。变异验证：去窗口裁剪 → 3 条红；
+  去 scroll 监听 → 2 条红；还原后 7/7 绿。
+- `未完成` **笔记列表 NotesListPane 未做逐行虚拟化**：它已有组级 `LazyGroup` + 每行
+  `content-visibility:auto` + `containIntrinsicSize(56/96)` 兜底；逐行窗口要接管原生 draggable、
+  行菜单、多选、当前笔记高亮、分组标题与 LazyGroup 嵌套，耦合面高风险大，本轮如实留作缺口，
+  后续可复用同一 `useVirtualRows`（list 视图 1 列、行高按 56/96 实测修正）。
+- `验证` 本地全链：typecheck 0；lint 0 error（警告预算 0/0）；全量单测 4604 pass + 1 skip /
+  0 fail（4605 tests，NAVIHIVE_TEST_CONCURRENCY=2 + 2GB 堆）；build 成功；check:budget 37/37
+  （预算 272 未抬）；smoke 全通过；a11y 0 不合格；contrast 0 不合格；strict-idx 0 处；
+  OpenAPI 188 端点一致；品牌三处一致。
+
 ## 2026-12-20 · v45.1.7（列表加载骨架屏 + 搜索分面）
 
 - `新增` **列表加载骨架屏（SiteListSkeleton）**：2026-11-06 曾因「假卡片 → 转圈 → 骨架 → 真卡片」

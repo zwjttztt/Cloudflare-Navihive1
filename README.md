@@ -19,9 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v45.1.7**（2026-12-20）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v45.1.8**（2026-12-20）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
-- **v45.1.7**：列表加载骨架屏（与真实列表同构的分组标题 + 卡片网格，`role="status"` 可读屏、减少动效停脉冲）+ 搜索分面（分组 / 标签 / 星标 / 失效可点筛选，计数只算当前查询命中、点选只收窄；清空搜索自动复位分组分面）。
+- **v45.1.8**：站点卡片长列表行窗口虚拟化（复用 `virtualWindow`，只挂可见行 + overscan；滚动 / resize / 焦点边界都有处理），虚拟行组件按需加载、首屏预算 272 KB 未抬；排序 / 筛选 / 多选 / 编辑等形态保持全量渲染。
 - **v44.9.0**：全面审查 P3（收尾）——兼容基线统一为 `firefox >= 113`（`color-mix()` 全基线内，无需兜底）；`npm run deploy` 对齐 `cf deploy --prebuilt`；`manifest.webmanifest` 图标 URL 随发布版本化；ESLint 类型感知规则覆盖 `src/API` 与 `src/hooks`；继续拆分超长文件；README 与现状对齐。
 - **v44.8.0**：全面审查 P2——社交卡片元信息绝对化（`shared/ogMeta.ts`）、设置中心全量面板审计、未知 `/api` 前缀先回 404、无效分享回 SPA 空态、新增 `/.well-known/security.txt`。
 - **v44.7.0**：全面审查 P1——Cloudflare 明文 HTTP 统一 308 跳 HTTPS、`/api/rum` 按 IP 限流、缺失静态资源 404 一律 `no-store`、启动脚本与 Service Worker URL 版本化绕过 Zone 缓存。

@@ -216,6 +216,11 @@ function skipOrFail(t: TestContext, reason: string): void {
 // 构建漂移处理：共享的 ChunkBoundary 一度被提成第 9 个首屏 JS 块（多一次往返），
 // 已在 vite.config.ts 的 manualChunks 里钉进首屏必载的 react 块 —— 逐块核对回到 8 块。
 // 没有组件被改回同步 import；降完余量 7.8%，信号比之前更灵敏。
+// ⚠️ 2026-12-20（长列表虚拟化返工）272 保持不变：第一版把 useVirtualRows 静态引到
+// GroupCard，index 涨到 260.10 KB（离 272 的 5% 线只差 1.05 KB），不符合「不抬预算、
+// 新增先还债」的硬约束。返工后虚拟行组件与 hook 走动态 import（只在实际命中长列表闸门
+// 时才加载），GroupCard 首屏只留 shouldVirtualize 轻量判定 + Suspense 小批兜底 ——
+// 预算不抬，靠真实回收达标。
 const BUDGET_KB = 272;
 /**
  * 基线：每次真的把首屏压下来之后都要跟着更新，否则这条用例会一路放任包变大。
