@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "46.2.0",
+  "version": "46.2.1",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -36,7 +36,7 @@
     "e2e:share": "node script/share-e2e.mjs",
     "e2e:share-extra": "npm run build:server && node script/share-e2e-extra.mjs",
     "e2e:auth": "node script/auth-flows-e2e.mjs",
-    "ci": "npm run typecheck && npm run lint && npm run test && npm run check:brand && npm run build && npm run check:budget && npm run e2e && npm run e2e:share && npm run e2e:share-extra && npm run smoke:selfhost && npm run e2e:auth && npm run e2e:cron && npm run smoke && npm run audit:a11y && npm run audit:contrast && npm run audit:perf && npm run e2e:webdav && npm run check:coverage && npm run probe:edge && npm run audit:visual && npm run check:strict-idx",
+    "ci": "npm run typecheck && npm run lint && npm run test && npm run check:brand && npm run build && npm run check:budget && npm run e2e && npm run e2e:share && npm run e2e:share-extra && npm run smoke:selfhost && npm run e2e:auth && npm run e2e:chunk && npm run e2e:ai-fault && npm run e2e:cron && npm run smoke && npm run audit:a11y && npm run audit:contrast && npm run audit:perf && npm run e2e:webdav && npm run check:coverage && npm run probe:edge && npm run audit:visual && npm run check:strict-idx",
     "lint": "eslint . && node script/lint-warnings-budget.mjs",
     "preview": "npm run build && vite preview",
     "deploy": "npm run build && npx cf deploy --prebuilt",

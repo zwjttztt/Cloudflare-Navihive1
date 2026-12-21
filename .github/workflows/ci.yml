@@ -339,6 +339,23 @@ jobs:
       - name: 登录后浏览器交互回归（e2e:auth）
         run: npm run e2e:auth
 
+      # 懒块下载失败 / 离线 / 触屏模拟的真实 Chrome 回归（第 12 批矩阵，2026-12-21）：
+      # 上一步的 e2e:auth 只走「一切正常」的路径，这里用 CDP 真拦 CommandPalette-*.js、
+      # 真把 navigator.onLine 断掉、真开 touch emulation —— ChunkBoundary 的文案、按钮、
+      # 「清缓存 → 刷新 → 恢复」闭环以及触屏浮层只剩设置/笔记，只有浏览器里才验得了。
+      # 依赖 dist/client（构建步骤已产出）；脚本自己起静态服务与 Chrome，跑完会收掉。
+      - name: 懒块失败 / 离线 / 触屏回归（e2e:chunk）
+        run: npm run e2e:chunk
+
+      # AI 上游故障注入（第 12 批矩阵）：真起一个自托管进程，用 NODE_OPTIONS --import
+      # 在进程内替换 undici / globalThis.fetch，逐档注入 500/401/坏 JSON/空内容/网络抛错/
+      # 挂起超时，验的是 AI 路由的 502 文案、重试次数、429 归属，以及故障后 CRUD 不受影响。
+      # 这里同时是 2026-12-21 那个缺陷的回归网：配置写闸门必须只挡 configs 路径，
+      # 否则第 13 次 AI 写会被「配置修改过于频繁」抢先拦下，AI 自己的限流永远测不到。
+      # ⚠️ 含一次 12s 超时 + 1 次重试，单这一步就要 ~25s；别为了省时间挪出 CI。
+      - name: AI 上游故障注入（e2e:ai-fault）
+        run: npm run e2e:ai-fault
+
       # 接口边界探针：往自托管服务打一批畸形 / 超限 / 异常输入，**只找 5xx**。
       # 5xx 是服务端自己崩了，与 4xx（正确地拒绝）性质完全不同 —— 500 会触发告警、
       # 客户端会当故障重试。首次落地实测命中 9 处 500，根因都是同一个形状：

@@ -12,6 +12,26 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-21 · v46.2.1（第 12 批收尾：把两个故障注入探针接进 CI）
+
+**要点**：v46.2.0 新增的 `e2e:chunk` 与 `e2e:ai-fault` 此前只有 `package.json` 里的脚本，
+`ci` 本地串联命令和 `.github/workflows/ci.yml` 都没调用 —— 只在开发机上跑过一次的探针，
+下次改到 `ChunkBoundary` 文案或 AI 限流顺序不会被任何流水线拦住。现在两条都进 CI 的
+`build_and_e2e` job（排在 `e2e:auth` 之后：构建产物与 `dist-server` 都已就绪）；
+`ci` 脚本同步加入，本地一条命令就是 CI 的等价口径。
+
+- `工程` **CI 新增两步**：`懒块失败 / 离线 / 触屏回归（e2e:chunk）` 用 CDP 真拦
+  `CommandPalette-*.js`、真断网、真开触摸模拟，验「刷新恢复」闭环与触屏浮层；
+  `AI 上游故障注入（e2e:ai-fault）` 真起自托管进程，按模型名注入 500/401/坏 JSON/
+  空内容/网络抛错/挂起超时，验 502 文案、重试次数、429 归属与故障后 CRUD 不受影响。
+  后者顺带守住 v46.2.0 修复的配置写闸门回归：AI 写请求不能再被「配置修改过于频繁」抢先拦下。
+  两个探针 CLI 已在同一次改动里本地复跑通过（chunk 14/14、AI 27/27，含 24s 超时重试）。
+- `验证` 全链本地绿：`typecheck` / `lint`（0 error、28 warning、`exhaustive-deps` 0/0）/
+  全量单测 4643 条（4642 pass、1 skip、0 fail）/ `build` / `check:budget` 37/37 /
+  `smoke` 46/46 / `audit:a11y` 0 不合格 / `audit:contrast` 0 处 /
+  `check:strict-idx` 0 处零豁免 / `check:api` 188 端点 / `check:brand` 一致 /
+  文档与脚本守卫 60/60。CI job 超时上限 15 分钟，两步新增耗时约 1 分钟（AI 挂起档占 24s）。
+
 ## 2026-12-21 · v46.2.0（第 12 批：真机 / 故障注入矩阵 + 修复配置写闸门误伤 AI 限流）
 
 **要点**：补齐第 12 批的**真机 / 故障注入矩阵**并留下可复现证据包（[`docs/archive/fault-injection-matrix-2026-12-21.md`](docs/archive/fault-injection-matrix-2026-12-21.md)）：
