@@ -12,6 +12,31 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-21 · v46.2.2（运维演练补齐：真实回滚 / cron+webhook / 整站恢复）
+
+**要点**：把第 10 批运维演练报告里三项「未做」全部补做并留下证据包
+（[`docs/archive/ops-drill-2026-12-21.md`](docs/archive/ops-drill-2026-12-21.md)）。
+三场都在生产 VPS 上真实执行，但**不碰生产容器、镜像 tag 与数据**：回滚用同一份
+`upgrade-loop.sh` 的隔离改名副本（控制流逐字不改）+ 真实 `docker compose` 重建 +
+健康探测故障注入；cron / webhook 用真实 crontab 与真实 HTTP POST；恢复用
+`VACUUM INTO` 快照起全新容器与数据卷。
+
+- `工程` **真实回滚终态**：`rolled_back`（前 3 次健康探测失败 → 自动回滚 → 二次探活
+  healthy，耗时 16s）与 `rollback_failed`（探测永远失败，compose rc=0 但二次探活
+  unhealthy，耗时 27s）都实跑通过；两场各收到 1 条真实 `wget` POST 告警，文案区分
+  「已成功回滚」与「需人工介入」。演练前后 `navihive:latest` / `:previous` tag 与生产容器状态不变。
+- `工程` **VPS 真实 cron / webhook**：临时 crontab 第 5 条每分钟真跑
+  `uptime-check.mjs`（故意打不可达 base），失败时真 POST
+  `{base, failures, at, text}`；宿主 bridge 网关端口被 iptables 挡下后改用容器内
+  127.0.0.1 mock，告警送达；演练结束 crontab 恢复为原 4 条、临时文件与进程清理干净。
+- `工程` **整站恢复**：生产库在线 `VACUUM INTO` 快照 512000B / `integrity_check=ok` →
+  复制到全新数据卷 → 同版镜像起独立容器（`NAVIHIVE_HOST=0.0.0.0`、属主 `1000:1000`，
+  这两个坑实测踩到并修正）→ 3 轮内 healthy，`readyz` / `api/init` / 首页全通，
+  恢复实例与生产实例计数一致（users 2 / groups 8 / sites 43 / notes 3）。
+- `文档` 新归档登记进 `docs/README.md` §3.2；旧演练条目的「未做」改为指向本次补做。
+  **仍未验证**：外部 webhook 平台（用户未提供地址）、真机 Safari/Firefox、真实触屏手势、
+  真蜂窝 / CDN 缺块 / 外部模型 / NAS（见矩阵报告 §8）。
+
 ## 2026-12-21 · v46.2.1（第 12 批收尾：把两个故障注入探针接进 CI）
 
 **要点**：v46.2.0 新增的 `e2e:chunk` 与 `e2e:ai-fault` 此前只有 `package.json` 里的脚本，

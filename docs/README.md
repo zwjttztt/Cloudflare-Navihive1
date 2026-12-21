@@ -93,8 +93,9 @@
 
 | 文档 | 结论 / 状态 |
 |---|---|
+| [`archive/ops-drill-2026-12-21.md`](archive/ops-drill-2026-12-21.md) | 运维演练补做：真实 `rolled_back` / `rollback_failed`（隔离容器 + 健康故障注入）、VPS 真实 cron 与 `ALERT_WEBHOOK`（本地 mock）、整站恢复到全新容器 + 数据卷（计数与生产一致）· `已落地`（外部 webhook 地址仍缺） |
 | [`archive/fault-injection-matrix-2026-12-21.md`](archive/fault-injection-matrix-2026-12-21.md) | 第 12 批真机 / 故障注入矩阵：Slow-4G、懒块失败/离线/刷新恢复、AI 7 类故障（默认关/500/401/坏 JSON/空/网络/超时重试/嵌入失败/限流）、WebDAV 与定时任务 e2e、触屏模拟；发现并修复配置写闸门误伤 AI 限流 1 个缺陷 · `已落地`（真机 Safari/Firefox、真实触屏手势未验证） |
-| [`archive/ops-drill-2026-12-20.md`](archive/ops-drill-2026-12-20.md) | 第 10 批运维演练：一键升级真实往返（发现并修复 `/spool` 属主、陈旧 `state.json` 死锁、失败原因被吞 3 个缺陷）、WebDAV 真实备份恢复往返、拨测与 mock webhook · `已落地`（真实 webhook / 定时快照 / 真实回滚仍未做） |
+| [`archive/ops-drill-2026-12-20.md`](archive/ops-drill-2026-12-20.md) | 第 10 批运维演练：一键升级真实往返（发现并修复 `/spool` 属主、陈旧 `state.json` 死锁、失败原因被吞 3 个缺陷）、WebDAV 真实备份恢复往返、拨测与 mock webhook · `已落地`（未做项已于 2026-12-21 补做，见 `archive/ops-drill-2026-12-21.md`） |
 | [`archive/credential-rotation-check-2026-12-18.md`](archive/credential-rotation-check-2026-12-18.md) | 历史明文 `AUTH_*` 两站实测失效、决定保留历史不重写 · `仅历史`（现状指引见 `SECURITY.md`） |
 | [`archive/engineering-review-2026-10-28.md`](archive/engineering-review-2026-10-28.md) | 工程健康度复审，列出静默出错点与 P0/P1 行动项 · `仅历史`（行动项另见计划文档） |
 | [`archive/quality-review-2026-10-25.md`](archive/quality-review-2026-10-25.md) | 五维质量评估（视觉/功能/架构/安全/性能），3 条关键结论复核 · `仅历史` |
