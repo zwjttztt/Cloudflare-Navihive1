@@ -12,6 +12,41 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-21 · v46.1.2（第 12 批：jsdom 31 升级 + 两处测试断言适配）
+
+**要点**：测试用的 DOM 环境 `jsdom` 从 30.1.3 升到 **31.3.0**（原生 `matchMedia`、
+全新集成 CSS 引擎、移除旧 CSS 选择器依赖树）。全量 4639 条用例首轮只挂 2 条，
+都是旧断言依赖了 30 的序列化/不解析变量巧合，产品代码零改动。
+
+- `工程` **jsdom 30.1.3 → 31.3.0**（devDependency，不进产物）：引擎要求 Node
+  `^22.22.2 || ^24.15.0 || >=26.0.0`，与 `.nvmrc`（22.22.2）一致；`overrides.jsdom.undici`
+  仍去重到根 `undici@8.14.1`。lock 变化：移除 15 个旧 CSS 依赖（`@asamuzakjp/css-color`、
+  `@asamuzakjp/dom-selector`、`@csstools/*`、`css-tree`、`mdn-data` 等），新增
+  `parse5-parser-stream`、`parse5/node_modules/entities@9`、`bcp-47@3` 等 8 个；
+  `parse5 8.0.1 → 8.1.1`、`whatwg-url 17.2.0 → 17.3.2`、`tough-cookie 6.0.2 → 6.1.1`、
+  `tldts 7.4.18 → 7.6.10`、嵌套 `lru-cache 11.5.3 → 11.6.4`。生产依赖 `npm audit --omit=dev` 仍 0 漏洞。
+- `工程` **运行器说明同步（`script/unit-tests.mjs`）**：jsdom 31 原生提供 `matchMedia`
+  （固定 1024×768 虚拟视口、`prefers-color-scheme` 默认 light），`if (!win.matchMedia)` 的
+  「永不匹配」 兜底不再触发、只留给旧版；`globalThis.matchMedia` 仍绑一份给裸调用读，
+  需要特定媒体结果的用例自己覆盖 `window.matchMedia`。`ResizeObserver` /
+  `IntersectionObserver` 替身保留（仍未实现）。
+- `修复` **`tests/markdownRender.dom.test.tsx` 双链下划线断言**：新 CSS 引擎按 CSSOM 把显式
+  `textDecorationThickness: "1px"` 序列化进 `text-decoration` 简写（`underline 1px dotted`，
+  与浏览器行为一致；旧引擎只回显原串 `underline dotted`）。断言改为
+  `/^underline(?: 1px)? dotted$/`，并单独钉住 `textDecorationThickness === "1px"`。
+- `修复` **`tests/whiteBlock.dom.test.tsx` 动画计算值断言**：测试只注入了白块相关规则、
+  没带 `:root` 变量块；jsdom 31 会真正解析 `var(--ease-out)`，解析不到时 `animation` 简写
+  按 invalid at computed-value time 退化成 `none`。`extractWhiteBlockRules` 增补注入 `:root`
+  变量块，计算值与真实页面一致（不靠旧引擎「不解析变量」的巧合）。
+- `工程` **排查项（确认无影响）**：`window.XPathException` 移除与 XPath 结果 API 变更
+  （仓库无 XPath 用法）；iframe `contentWindow` / HTML 解析在阻塞脚本处暂停（运行器用空文档
+  构造，iframe 相关 DOM 用例全过）。
+- `工程` **验证**：`tsc -b`、`lint`（0 error，`react-hooks/exhaustive-deps` 0/0）、
+  全量单测 4639 tests / 4638 pass / 1 skip / 0 fail（首轮 4636 pass / 2 fail，仅上述两条断言）、
+  `check:coverage` 两层通过（第 1 层 518/518 100%；第 2 层 行 90.7% / 分支 88.6% / 函数 76.6%）、
+  `build`、`check:budget` 37/37（首屏预算不受影响）、`smoke`、`audit:a11y`、`audit:contrast`、
+  `check:strict-idx`、`check:api`（188 端点）、`check:brand`、文档守卫 10/10 全部通过。
+
 ## 2026-12-21 · v46.1.1（第 12 批：mermaid 13 升级，主题/曲线/限额按 v13 迁移）
 
 **要点**：记事本里的 Mermaid 图表引擎从 12.4.1 升到 **13.0.0**（图表/主题/布局全部拆包懒加载，

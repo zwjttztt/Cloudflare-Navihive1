@@ -80,7 +80,11 @@ function extractWhiteBlockRules(): string {
             selector.includes("html.nav-qqbrowser .nav-group-panel") ||
             selector === '.nav-group-panel[data-sort-mode="None"]' ||
             selector === ".nav-card-in" ||
-            selector === ".nav-card-in.nav-card-first-in"
+            selector === ".nav-card-in.nav-card-first-in" ||
+            // jsdom 31 的新 CSS 引擎会真的解析 var()：不注入 :root，`animation` 简写里的
+            // var(--ease-out) 会按 invalid at computed-value time 退化成 none；
+            // 把变量根块一起注入，计算值才和真实页面一致（且不靠「引擎不解析变量」的巧合）。
+            selector === ":root"
         ) {
             out.push(`${selector} { ${body} }`);
         }

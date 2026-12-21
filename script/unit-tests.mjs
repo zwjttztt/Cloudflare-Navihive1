@@ -48,7 +48,8 @@ globalThis.localStorage = {
 //
 // 几个必须手动补的坑：
 //   - Node 22 的 globalThis.navigator 是 getter-only，直接赋值会抛，只能用 defineProperty
-//   - jsdom 不实现 matchMedia / ResizeObserver，MUI 会用到，得给替身
+//   - jsdom 31 已原生提供 matchMedia（固定 1024×768 虚拟视口、prefers-color-scheme 默认 light）；
+//     ResizeObserver / IntersectionObserver 仍未实现，MUI 与懒挂载都要用到，得给替身
 //   - act() 需要 IS_REACT_ACT_ENVIRONMENT 才认账，否则会有 console 噪音
 const BANNER_DOM = `
 const { JSDOM } = await import("jsdom");
@@ -102,7 +103,9 @@ for (const key of Object.getOwnPropertyNames(win)) {
     define(key, win[key]);
 }
 
-// jsdom 没有 matchMedia：MUI 的响应式与 useMediaQuery 都会调它
+// jsdom 31 起原生有 matchMedia（按 1024×768 虚拟视口判定，prefers-color-scheme 默认 light）；
+// 这里只给旧版 jsdom 兜底一个「永不匹配」的替身 —— 需要特定媒体结果的用例自己覆盖 window.matchMedia。
+// 两种情况都绑一份到 globalThis（业务代码里的裸 matchMedia() 读到的是它），与 window 上的同名函数分开。
 if (!win.matchMedia) {
     win.matchMedia = query => ({
         matches: false,

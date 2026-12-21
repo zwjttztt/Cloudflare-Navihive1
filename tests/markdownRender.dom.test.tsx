@@ -421,6 +421,9 @@ test("双链是点状下划线 + 500 字重（和普通链接分开）", async (
     const host = await renderToDom("看 [[另一篇]] 和 [外链](https://example.com)");
     const wiki = host.querySelector("[data-wiki-link]") as HTMLElement;
     assert.ok(wiki, "双链节点要出得来");
-    assert.equal(wiki.style.textDecoration, "underline dotted");
+    // jsdom 31 的新 CSS 引擎按 CSSOM 把显式设置的 text-decoration-thickness 序列化进简写
+    // （`underline 1px dotted`，与浏览器一致）；旧引擎只回显原串 `underline dotted`。
+    assert.match(wiki.style.textDecoration, /^underline(?: 1px)? dotted$/);
+    assert.equal(wiki.style.textDecorationThickness, "1px");
     assert.equal(parseFloat(wiki.style.fontWeight), 500);
 });
