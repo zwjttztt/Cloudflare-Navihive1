@@ -24,8 +24,10 @@ const NOTE_ALLOW_RE =
     /^\/assets\/(?:Notes|NotesOverlay|NotesLoadingFallback|note-editor|markdown|markdownToReact|katex|SiteNoteDialog|PublicNotePage)-/;
 
 /**
- * 明确排除的沙箱 / 图表块：它们跟笔记无关且体量大（elk 是 MB 级），
- * 不该为笔记预热；tests/elkChunkGuard.test.ts 还盯着首屏，误灌只会添乱。
+ * 明确排除的沙箱 / 图表块：它们跟笔记无关且体量大。
+ * mermaid 13 起图表/主题/布局块都走动态表（diagram-* / layout-* / swimlane-* 等），
+ * elk 布局也不在默认包里了；这些前缀本就不在 NOTE_ALLOW_RE 里，DENY 留作兜底。
+ * tests/elkChunkGuard.test.ts 还盯着首屏与沙箱入口的静态依赖，误灌只会添乱。
  */
 const NOTE_DENY_RE = /^\/assets\/(?:mermaidSandbox|elk|mermaid-parser\.core)-/;
 

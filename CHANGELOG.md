@@ -12,6 +12,42 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-21 · v46.1.1（第 12 批：mermaid 13 升级，主题/曲线/限额按 v13 迁移）
+
+**要点**：记事本里的 Mermaid 图表引擎从 12.4.1 升到 **13.0.0**（图表/主题/布局全部拆包懒加载，
+默认包不再带 1.46 MB 的 elk 布局）。沙箱初始化配置按 v13 迁移：`limits` 取代
+`maxTextSize`/`maxEdges`、`classic`/`classic-dark` 保住旧配色、`curve: "basis"` 保住旧曲线。
+
+- `工程` **mermaid 12.4.1 → 13.0.0**：依赖从单个大包换成 `@mermaid-js/*` 37 个子包（ESM、Node ≥ 20）；
+  根 `katex@0.19.1` 不受影响，历史 `overrides.mermaid.katex = 0.19.0` 已随 mermaid 13 不再依赖
+  katex 而删除。生产依赖 `npm audit --omit=dev` 仍为 0 漏洞。
+- `工程` **`src/mermaidSandbox.ts` 配置迁移（v12 → v13 破坏性变更）**：
+  - `maxTextSize: 30_000` / `maxEdges: 300` → `limits: { maxSourceLength: 30_000, maxEdges: 300 }`
+    （v13 把资源限制统一到 `limits`，超限抛 `MermaidError{code:'LIMIT'}`）；
+  - `theme: dark ? "dark" : "default"` → `theme: dark ? "classic-dark" : "classic"`
+    （v13 的 `default`/`dark` 是新主题；`classic`/`classic-dark` 才是 v12 的配色）；
+  - `flowchart: { htmlLabels: false }` → `flowchart: { curve: "basis" }`：`htmlLabels` 配置项在
+    v13 移除（默认包只画 SVG `<text>`，HTML 标签独立插件，安全姿态反而更收紧），同时 v13 把默认
+    曲线改成 `rounded`，显式钉回 `basis` 保持原观感；`startOnLoad: false` / `securityLevel: "strict"`
+    不变。配置在 `initialize()` 后冻结（v13 不再有 `setConfig`），沙箱每个 iframe 只初始化一次。
+- `工程` **真实浏览器验证（Chrome headless + sandbox iframe 探针）**：`/mermaid-sandbox.html`
+  在 `sandbox="allow-scripts"` 里收到 `render-mermaid` 后回 `mermaid-loaded` → `mermaid-ready`
+  （height 184），4 节点 flowchart 正常出 SVG；非法语法回 `mermaid-error`；控制台 0 error。
+- `重构` **产物与守卫按 v13 口径重写**：产物 319 个 JS 块（lazy 311 条），沙箱入口
+  `mermaidSandbox-*.js` 只静态依赖 11 个小核心块（合计 19.3 KB，最大 8.1 KB），图表/主题/布局/
+  swimlane 块（最大 149 KB）全走 `__vite__mapDeps`（157 条动态依赖）按需加载；`elk-*.js` 不再产出。
+  `tests/elkChunkGuard.test.ts` 重写为三条守卫：① 产物里没有 `elk-*.js`（若换回 mermaid-max /
+  layout-elk 会立刻红）；② 沙箱入口静态依赖单块 < 100 KB 且合计 < 120 KB，`mermaid-sandbox.html`
+  的 modulepreload 都在其中；③ 动态表里存在 > 100 KB 的图表大块，且既不被静态 import 也不进
+  `index.html`。`src/utils/lazyWarm.ts` 注释同步（排除正则不变，v13 块名本就不在预热白名单）。
+  `docs/architecture.md` §6/§8 的 mermaid 限额与 elk 说明同步为 v13 口径。
+- `工程` **验证**：`tsc -b`、`lint`（0 error，`react-hooks/exhaustive-deps` 0/0）、
+  全量单测 4639 tests / 4638 pass / 1 skip / 0 fail、`check:coverage` 两层通过
+  （第 1 层 518/518 100%；第 2 层 行 90.7% / 分支 88.6% / 函数 76.6%）、`build`、
+  `check:budget` 37/37（首屏 876.71 KB / 275.57 KB gzip，预算 928/306；`index` 258.8 KB）、
+  `smoke`、`audit:a11y`、`audit:contrast`、`check:strict-idx`、`check:api`（188 端点）、
+  `check:brand`、文档守卫 10/10 全部通过。
+
 ## 2026-12-21 · v46.1.0（第 12 批：markdown-it 15 升级，裸域名链接行为保平）
 
 **要点**：记事本用的 Markdown 引擎 `markdown-it` 从 14.3.4 升到 15.2.0（自带类型、

@@ -313,16 +313,17 @@ JS 侧靠 `safariApiGuard` 拦，CSS 侧按「是否超出基线」逐个管理�
 
 **mui-core 的归桶规则**：不在 `manualChunks` 回调里沿模块图上溯判首屏（rolldown 回调期给的 `importers` 混着动态导入边，上一版因此把 `Button` / `Typography` 判进懒加载块，`index.html` 白背 417 KB）。改成从 `main.tsx` 出发**只沿静态 import** 走源码，遇到 `@mui/material` 就把对应文件及其相对依赖闭包逐文件记下来；集合内并成 `mui-core`，集合外交回 rolldown。归错也无害，只是多几个 KB 进预加载。
 
-**mermaid 的处理**：主包**不 import mermaid**。`src/utils/MermaidNode.tsx` 只渲染 `<iframe src="/mermaid-sandbox.html" sandbox="allow-scripts">`，由 `src/mermaidSandbox.ts` 在 opaque origin 里 `mermaid.render()`，渲染后剥掉 `script / foreignObject / image / a / use` 与所有 `on*` / `href*` 属性。限额：源码 ≤ 30 000 字符、`maxEdges: 300`。
+**mermaid 的处理**：主包**不 import mermaid**。`src/utils/MermaidNode.tsx` 只渲染 `<iframe src="/mermaid-sandbox.html" sandbox="allow-scripts">`，由 `src/mermaidSandbox.ts` 在 opaque origin 里 `mermaid.render()`，渲染后剥掉 `script / foreignObject / image / a / use` 与所有 `on*` / `href*` 属性。mermaid 13 起：限额走 `limits: { maxSourceLength: 30 000, maxEdges: 300 }`（`maxTextSize` 的替代），`theme` 用 `classic` / `classic-dark` 保持 v12 配色（13 的 `default` / `dark` 是新主题），`flowchart.curve` 钉回 `basis`（13 默认改成 `rounded`），`htmlLabels` 配置项已移除（默认包只画 SVG `<text>`，HTML 标签是独立插件）。
 
-> 关于「elk 按图表类型懒加载」：`elkjs` **不在本仓库的 `package.json` 里**，源码里也搜不到 elk 相关的
-> `import` —— 它是 **mermaid 自带的布局引擎**。已核实的事实是产物侧：`dist/client/assets/elk-*.js`
-> 是一个独立的 1.46 MB 块（gzip 455.7 KB），它**不出现在 `index.html` 的首屏清单里**，也**不是
-> `mermaidSandbox` 入口的静态依赖**（走 Vite 的 `__vite__mapDeps` 动态依赖表）。
-> 也就是说：打开页面、以及渲染普通 `flowchart`（dagre 布局）都不会下载它；只有图表真的用了
-> elk 布局才会按需拉取。这条结论由 `tests/elkChunkGuard.test.ts` 钉住 —— 一旦有人把 elk 改成
-> 静态 import（或升级 mermaid 后它改回静态），1.46 MB 会立刻回到沙箱入口的路径上，而
-> **体积预算拦不住它**（沙箱不在首屏清单里），所以必须靠这条守卫。
+> 关于图表大块的懒加载（mermaid 13 口径）：mermaid 13 把图表类型 / 主题 / 布局引擎拆成独立包
+> （`@mermaid-js/diagram-*` 等），默认包**不再带 elk 布局**（`@mermaid-js/layout-elk` 是可选插件），
+> 产物里没有 `elk-*.js`。产物侧实测：`mermaidSandbox-*.js` 只静态依赖十余个 <10 KB 的核心块
+> （合计 < 20 KB），图表 / 主题 / 布局 / swimlane 块（如 `diagram-*.js`、`layout-*.js`、
+> `swimlane-*.js`、`dist-*.js`）全部走 Vite 的 `__vite__mapDeps` 动态依赖表按需加载，
+> 既不在 `index.html` 首屏清单里，也不是沙箱入口的静态依赖。这条结论由
+> `tests/elkChunkGuard.test.ts` 钉住 —— 一旦有人把大块改成静态 import，或换回带 elk 的整合包
+> （`@mermaid-js/mermaid-max` / `@mermaid-js/layout-elk`），1.46 MB 级的大块就会回到沙箱入口的
+> 路径上，而**体积预算拦不住它**（沙箱不在首屏清单里），所以必须靠这条守卫。
 
 **首屏清单口径**（本机构建实测，2026-10-30）：总计 **882.6 KB / gzip 289.6 KB / 6 个文件**
 `mui-core 328.8 + index 250.1 + react 201.9 + vendor 75.3 + css 23.3 + preload-helper 3.2`（KB，未压缩）。
@@ -375,4 +376,4 @@ flowchart LR
 
 - 各端点的请求与响应字段：见 `api.md`；字段形状以 `src/API/types.ts` 为准，本文不复述。
 - WebDAV 客户端的协议细节（`worker/webdav/`）：未在本文展开。
-- elk 布局引擎属于 mermaid 内部、以独立懒加载块存在（`elk-*.js` 1.46 MB），由 `tests/elkChunkGuard.test.ts` 钉住，见 §6。
+- mermaid 13 默认包不再带 elk 布局；图表 / 主题 / 布局块以独立懒加载块存在（走 `__vite__mapDeps`），由 `tests/elkChunkGuard.test.ts` 钉住，见 §6。
