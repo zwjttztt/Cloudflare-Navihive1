@@ -8,14 +8,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import MarkdownIt from "markdown-it";
-import type Token from "markdown-it/lib/token.mjs";
+import type { MarkdownIt as MarkdownItInstance, Token } from "markdown-it";
 import { registerWikiLink } from "../src/utils/noteWikiLink";
 import { registerNoteTags } from "../src/utils/markdownNoteTags";
 import { registerMark } from "../src/utils/markdownMark";
 import { registerNoteBlocks } from "../src/utils/markdownNoteBlocks";
 import { registerCallout, calloutTypeOf, calloutTitleOf } from "../src/utils/markdownCallout";
 
-function makeParser(): MarkdownIt {
+function makeParser(): MarkdownItInstance {
     const md = new MarkdownIt({ html: false, linkify: true });
     registerMark(md);
     registerNoteTags(md);
@@ -25,11 +25,11 @@ function makeParser(): MarkdownIt {
     return md;
 }
 
-function types(md: MarkdownIt, src: string): string[] {
+function types(md: MarkdownItInstance, src: string): string[] {
     return md.parse(src, {}).map(t => t.type);
 }
 
-function flatTypes(md: MarkdownIt, src: string): string[] {
+function flatTypes(md: MarkdownItInstance, src: string): string[] {
     const out: string[] = [];
     for (const t of md.parse(src, {})) {
         out.push(t.type);
@@ -45,7 +45,7 @@ function flatTypes(md: MarkdownIt, src: string): string[] {
  * 它的 `children` 恒为空数组，于是每条「行内规则有没有生效」的断言都会假失败
  * （探针里明明产出了 note_embed，测试却说没有）。行内产物一律在 inline 上。
  */
-function inlineOf(md: MarkdownIt, src: string): Token {
+function inlineOf(md: MarkdownItInstance, src: string): Token {
     const tok = md.parse(src, {}).find(t => t.type === "inline");
     assert.ok(tok, "这段没解析出 inline token：" + types(md, src).join("/"));
     return tok;

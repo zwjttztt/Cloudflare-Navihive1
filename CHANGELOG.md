@@ -12,6 +12,51 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-21 · v46.1.0（第 12 批：markdown-it 15 升级，裸域名链接行为保平）
+
+**要点**：记事本用的 Markdown 引擎 `markdown-it` 从 14.3.4 升到 15.2.0（自带类型、
+`markdown-it/lib/*` 子路径导入全部废止）；官方迁移指南里动到的两处 linkify 默认值
+（裸域名不再自动变链接）已在预览与导出两侧显式补回，旧写法零变化。
+
+- `工程` **markdown-it 14.3.4 → 15.2.0**：`markdown-it ^14.3.3 → ^15.2.0` 连带
+  `linkify-it 5.0.4 → 6.1.2`、`uc.micro 2.1.0 → 3.0.0`、`entities 4.5.0 → 8.1.0`、
+  `argparse 2.0.1 → 3.0.5`。按官方迁移指南移除 `@types/markdown-it` 与
+  `@types/markdown-it-footnote` 两个旧类型包（15 起自带类型，留着会与新
+  `TokenAttribute` / `Token[]` 冲突，测试里直接报 77 条类型不兼容）。
+  `markdown-it-footnote@4.1.0` 没有自带声明，在 `src/vite-env.d.ts` 补本地
+  `declare module "markdown-it-footnote"`（`(md: MarkdownIt) => void`），
+  `md.use(footnote)` 不再需要 cast。
+- `重构` **类型迁移：子路径导入清零、默认导出只当值用**：`src/utils/markdownCallout.ts`、
+  `markdownClipChip.ts`、`markdownMark.ts`、`markdownMath.ts`、`markdownNoteBlocks.ts`、
+  `markdownNoteTags.ts`、`markdownToReact.tsx`、`noteHtmlExport.ts`、`noteWikiLink.ts`
+  以及 4 个测试文件的 `markdown-it/lib/token.mjs` / `state_inline.mjs` /
+  `rules_inline/state_inline.mjs` / `lib/rules_block/state_block.mjs` 全部改具名类型
+  `import type { MarkdownIt, MarkdownItOptions, Token, StateInline, StateBlock } from "markdown-it"`；
+  `markdown-it` 15 的默认导出变成 callable 值，作类型处改用具名 `MarkdownIt`
+  （`markdownNoteTags.ts` / `noteWikiLink.ts` 用本地别名 `MarkdownItInstance`，
+  保留 `import MarkdownIt from "markdown-it"` 做运行时探测）。
+  `attrGet()` 返回类型从 `string | null` 放宽成 `string | number | null`：
+  `markdownToReact.tsx` 两处、`noteHtmlExport.ts` 一处改成 `String(… ?? "")` 收窄；
+  顺带清掉 8 处因新类型更准而变多余的断言（`linkLevel` ×4、`open.meta` ×2、footnote cast ×2）。
+- `修复` **裸域名自动链接保平（linkify-it 6 默认关掉 fuzzyLink）**：
+  `md.linkify.set({ fuzzyLink: true })` 加在 `markdownToReact.tsx` 与
+  `noteHtmlExport.ts` 两处解析器构造之后——升级前笔记里的 `example.com`、
+  `www.example.org` 会自动变成链接，不补这行就静默退化成纯文本。
+  `tests/markdownRender.dom.test.tsx` 新增「裸域名仍然自动变成链接」、
+  `tests/noteHtmlExport.test.ts` 新增「导出侧也把裸域名自动变成链接」两条回归守卫，
+  做过变异测试（注释掉两处配置即 2 条失败，恢复后 28/28）。
+- `工程` **已知残余差异（linkify-it 6 的既有改动，未做补偿）**：`user:pass@example.com`
+  不再识别为 mailto、`example.com:8080/path` 不再自动链接、中文全角标点（`，`）现在
+  会正确终止链接（此前会把后面的汉字编进 URL 尾巴）、`a.b@c.d` 这类不常见 TLD 会被
+  识别为邮箱。均为 linkify-it 6 自身行为差异，与 v14 相比只影响上述边缘写法。
+- `工程` **验证**：`tsc -b`、`lint`（0 error，`react-hooks/exhaustive-deps` 0/0）、
+  全量单测 4639 tests / 4638 pass / 1 skip / 0 fail（含新增 2 条）、
+  `check:coverage` 两层通过（第 1 层 518/518 100%；第 2 层 行 90.7% / 分支 88.6% / 函数 76.6%）、
+  `build`、`check:budget` 37/37（首屏 877.1 KB / 275.76 KB gzip，预算 928 / 306；
+  `index` 258.8 KB）、`smoke`、`audit:a11y`、`audit:contrast`、`check:strict-idx`、
+  `check:api`、`check:brand` 全部通过。TypeScript 7 与 `@types/node 26` 本批未动
+  （`typescript-eslint@8.76.0` peer 仍是 `<6.1.0`，`tests/toolchainPin.test.ts` 显式钉住）。
+
 ## 2026-12-20 · v46.0.0（第 11 批：RUM 版本阈值 + type-aware lint 余量 + 大文件拆分）
 
 **要点**：前端体感采集（RUM）改为**按构建版本分组判定**，版本混在一起的假绿假红不再出现；

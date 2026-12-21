@@ -18,8 +18,7 @@
 //   - `\(` `\[` 是用户**明写**的意图标记（LaTeX 原生写法），不会与正文混淆，
 //     所以只要求非空，首尾空白照收（`\( a+b \)` 这种两边留空格的写法很常见）。
 
-import type StateInline from "markdown-it/lib/rules_inline/state_inline.mjs";
-import type StateBlock from "markdown-it/lib/rules_block/state_block.mjs";
+import type { StateBlock, StateInline } from "markdown-it";
 
 /** `$$` 单独成行（或行尾只允许空白） */
 const FENCE_LINE = /^\$\$[ \t]*$/;

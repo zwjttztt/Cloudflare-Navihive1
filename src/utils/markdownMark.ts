@@ -15,7 +15,7 @@
 // ⚠️ 注册位置：排在 `escape` **之后**。`escape` 要先处理 `\$` `\\` 这类转义，
 // 否则 `==a \== b==` 这种会被自己的闭合符截断。
 
-import type StateInline from "markdown-it/lib/rules_inline/state_inline.mjs";
+import type { StateInline } from "markdown-it";
 
 export function markInline(state: StateInline, silent: boolean): boolean {
     const start = state.pos;

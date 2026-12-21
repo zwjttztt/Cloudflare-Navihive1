@@ -17,7 +17,7 @@
 // 要么得自己拼 token 流。改成围栏整体出一个 token、正文留给 React 侧异步渲染
 // （TabsNode / 与 MermaidNode 同一个路子），规则层就只剩「认围栏」这一件事。
 
-import type MarkdownIt from "markdown-it";
+import type { MarkdownIt } from "markdown-it";
 import {
     isContainerClose,
     parseBracketRef,
@@ -79,7 +79,7 @@ export function registerNoteEmbed(md: MarkdownIt): void {
     md.inline.ruler.before("wiki_link", "note_embed", (state, silent) => {
         const start = state.pos;
         if (state.src[start] !== "!") return false;
-        if ((state as typeof state & { linkLevel?: number }).linkLevel! > 0) return false;
+        if (state.linkLevel > 0) return false;
         const ref = parseBracketRef(state.src, start);
         if (!ref || !ref.embed) return false;
         // N6：嵌入也认别名 `![[目标|显示]]` —— 别名剥掉再当目标名，
@@ -99,7 +99,7 @@ export function registerNoteEmbed(md: MarkdownIt): void {
 
     md.inline.ruler.before("escape", "note_hidden", (state, silent) => {
         const start = state.pos;
-        if ((state as typeof state & { linkLevel?: number }).linkLevel! > 0) return false;
+        if (state.linkLevel > 0) return false;
         const hit = parseHiddenComment(state.src, start);
         if (!hit) return false;
         if (!silent) {
@@ -136,7 +136,7 @@ export function registerBlockId(md: MarkdownIt): void {
             // children 已经是 `^only`（前面没空格了）→ stripBlockId 根本不命中。
             // 也就是说「整个段落只剩一个块 ID」这种状态到不了这里，
             // 写一个删段落的分支只是永远不执行的死代码（还会让人误以为它在防什么）。
-            open.meta = { ...((open.meta ?? {}) as Record<string, unknown>), blockId };
+            open.meta = { ...(open.meta ?? {}), blockId };
         }
         return true;
     });

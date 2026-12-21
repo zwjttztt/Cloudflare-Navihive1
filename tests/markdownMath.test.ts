@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import MarkdownIt from "markdown-it";
-import type Token from "markdown-it/lib/token.mjs";
+import type { Token } from "markdown-it";
 import { registerMath } from "../src/utils/markdownMath";
 
 /** 每个用例一个干净实例：注册过的实例只给对应这一条看 */

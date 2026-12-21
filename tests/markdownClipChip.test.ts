@@ -13,7 +13,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import MarkdownIt from "markdown-it";
-import type Token from "markdown-it/lib/token.mjs";
+import type { Token } from "markdown-it";
 import { buildNoteMarkdown } from "../src/utils/noteExport";
 import {
     CLIP_CHIP_OPEN,

@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "46.0.0",
+  "version": "46.1.0",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -71,11 +71,9 @@
     "@emotion/styled": "^11.14.0",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
-    "@types/markdown-it": "^14.2.0",
-    "@types/markdown-it-footnote": "^3.0.4",
     "jspdf": "^4.2.1",
     "katex": "^0.19.1",
-    "markdown-it": "^14.3.3",
+    "markdown-it": "^15.2.0",
     "markdown-it-footnote": "^4.0.0",
     "mermaid": "^12.4.1",
     "pinyin-match": "^1.2.10",
@@ -104,7 +102,6 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.2.0",
-    "cf": "^1.1.0",
     "@cloudflare/workers-types": "^5.20261217.1",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.13.10",
@@ -112,6 +109,7 @@
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^6.1.1",
     "c8": "^12.0.0",
+    "cf": "^1.1.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.12.0",
     "eslint-plugin-react-hooks": "^7.1.1",

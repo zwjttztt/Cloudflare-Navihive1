@@ -9,14 +9,15 @@
 // 不用 markdown-it 插件的 renderer：那个走 HTML 字符串 sink，
 // 在 `require-trusted-types-for 'script'`（enforce）下会白屏（见 markdownToReact 头注释）。
 import MarkdownIt from "markdown-it";
+import type { MarkdownIt as MarkdownItInstance } from "markdown-it";
 
 /** 与 [[标签名]] 一样，忽略行内代码、围栏代码、转义、链接内、标题行语法 */
-export function registerWikiLink(md: MarkdownIt): void {
+export function registerWikiLink(md: MarkdownItInstance): void {
     md.inline.ruler.before("escape", "wiki_link", (state, silent) => {
         const start = state.pos;
         if (state.src[start] !== "[" || state.src[start + 1] !== "[") return false;
         // 链接目标内部（[文字](url) 的括号里）不识别
-        if ((state as typeof state & { linkLevel?: number }).linkLevel! > 0) return false;
+        if (state.linkLevel > 0) return false;
         // 前面紧跟 `[` 时是 `[[[`（文献引用一类），这里只认恰好两个方括号
         if (state.src[start - 1] === "[") return false;
         const match = /^\[\[([^[\]\n]{1,120})\]\]/.exec(state.src.slice(start));
@@ -56,13 +57,13 @@ export function wikiLinkContext(source: string, title: string): string {
     return "";
 }
 
-let parser: MarkdownIt | undefined;
+let parser: MarkdownItInstance | undefined;
 /** 这段 Markdown 里所有 `[[目标]]` 的目标名（去重、保持出现顺序） */
 export function extractWikiLinks(source: string): string[] {
     if (!source.includes("[[")) return [];
     if (!parser) {
         const Ctor = ((MarkdownIt as unknown as { default?: unknown }).default ??
-            MarkdownIt) as unknown as new (opts: Record<string, unknown>) => MarkdownIt;
+            MarkdownIt) as unknown as new (opts: Record<string, unknown>) => MarkdownItInstance;
         parser = new Ctor({ html: false, linkify: true });
         registerWikiLink(parser);
         registerNoteTagLikeRule(parser);
@@ -92,10 +93,10 @@ export { countWikiLinks } from "./noteWikiLinkCount";
  * 双链与标签共用一个解析实例，`[[…]]` 与 `#…` 在同一段文本里才互不干扰
  * （两都注册、都在 escape 之前，按位置先到先得）。
  */
-function registerNoteTagLikeRule(md: MarkdownIt): void {
+function registerNoteTagLikeRule(md: MarkdownItInstance): void {
     md.inline.ruler.before("escape", "note_tag", (state, silent) => {
         const start = state.pos;
-        if (state.src[start] !== "#" || (state as typeof state & { linkLevel?: number }).linkLevel! > 0) return false;
+        if (state.src[start] !== "#" || state.linkLevel > 0) return false;
         if (start > 0 && /[\p{L}\p{N}_#\\/]/u.test(state.src[start - 1] ?? "")) return false;
         const match = /^#([\p{L}\p{N}_][\p{L}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/u.exec(state.src.slice(start));
         if (!match) return false;

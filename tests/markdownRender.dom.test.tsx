@@ -110,6 +110,18 @@ test("外链带 target/rel，内部链接不带", async () => {
     assert.equal(links[1].getAttribute("target"), null);
 });
 
+test("裸域名仍然自动变成链接（markdown-it 15 的 linkify-it 6 默认关了 fuzzyLink）", async () => {
+    // 回归守卫：markdown-it 15 起 linkify-it 6 把 fuzzyLink 默认关掉，
+    // 升级时如果不显式打开，笔记里的 `example.com` 会静默变成纯文本。
+    const host = await renderToDom("访问 example.com 或 www.example.org 看文档");
+    const links = [...host.querySelectorAll("a")].map(a => a.getAttribute("href"));
+    assert.ok(
+        links.includes("http://example.com"),
+        `example.com 应该被自动链接成 href="http://example.com"，实际链接是：${JSON.stringify(links)}`
+    );
+    assert.ok(links.includes("http://www.example.org"), "www 开头的裸域名也应该自动变成链接");
+});
+
 // ---------------------------------------------------------------------------
 // 安全：这是本文件存在的首要理由
 // ---------------------------------------------------------------------------

@@ -20,9 +20,7 @@
 // 它用 createElement / appendChild 建节点、不碰 innerHTML 之类的字符串 sink，
 // 所以在 `require-trusted-types-for 'script'` 下是安全的（katex 的 dist 里
 // 搜不到任何一个 sink）。渲染组件在 utils/MathNode.tsx，那边有自己的 sink 守卫。
-import type MarkdownIt from "markdown-it";
-import type { Options as MarkdownItOptions } from "markdown-it";
-import type Token from "markdown-it/lib/token.mjs";
+import type { MarkdownIt, MarkdownItOptions, Token } from "markdown-it";
 import type { ChangeEvent, ReactNode } from "react";
 import { MathNode } from "./MathNode";
 import { MermaidNode } from "./MermaidNode";
@@ -151,6 +149,11 @@ function loadParser(): Promise<MarkdownIt> {
                 // 「导出比预览更像编辑器」的不一致，所以这里统一。
                 breaks: true,
             });
+            // markdown-it 15 起 linkify-it 6 默认不再识别裸域名（fuzzyLink 默认 false），
+            // 升级前 `example.com` 会自动变成链接，用户笔记里这种写法很常见。
+            // 官方迁移指南要求依赖该行为时显式开启 —— 这里恢复成 v14 的默认值，
+            // 避免升级后「原本能点的域名变成纯文本」这种静默回归。
+            md.linkify.set({ fuzzyLink: true });
             // 数学公式语法（$行内$ / $$块级$$）→ 自定义 token，渲染层再认。
             // 注册必须发生在 parse 之前，且整个实例只装一次（parserPromise 缓存了）。
             registerMath(md);
@@ -168,7 +171,7 @@ function loadParser(): Promise<MarkdownIt> {
             // 标签页 / 折叠容器、笔记嵌入、隐藏注释、块 ID（工具栏「插入 / 块」两组）
             registerNoteBlocks(md);
             // 插件提供完整 token 解析；HTML renderer 不调用，下面单独映射 React。
-            md.use(footnote as unknown as (parser: MarkdownIt) => void);
+            md.use(footnote);
             return md;
         });
     }
@@ -360,7 +363,7 @@ function renderInline(children: Token[] | null, c: Cursor): ReactNode {
             if (tok.type === "link_open") {
                 stack.push({
                     tag: "a",
-                    href: tok.attrGet("href") || "",
+                    href: String(tok.attrGet("href") ?? ""),
                     kids: [],
                 });
             } else {
@@ -488,7 +491,7 @@ function renderLeaf(tok: Token, c: Cursor): ReactNode {
                 </mark>
             );
         case "image": {
-            const src = tok.attrGet("src") || "";
+            const src = String(tok.attrGet("src") ?? "");
             // 只放行 http(s)、内联图片与**本站附件**，其余当文本 —— 与链接同一把尺子。
             // ⚠️ `/api/notes/attachments/...` 是上传图片落进正文的形式（2026-07 批次），
             // 之前没放行 → 预览里整张图变成一行 alt 文本（2026-10-08 用户报

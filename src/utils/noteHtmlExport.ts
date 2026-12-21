@@ -16,17 +16,17 @@
 // 这是「文件里少一点样式」与「页面白屏」之间的取舍，选前者。
 
 import { buildNoteMarkdown, downloadTextFile, safeFileName } from "./noteExport";
-import type MarkdownIt from "markdown-it";
+import type { MarkdownIt } from "markdown-it";
 
 /** 延迟加载一个配好插件的 markdown-it 实例（导出专用） */
-let exporterPromise: Promise<import("markdown-it").default> | null = null;
-function loadExporter(): Promise<import("markdown-it").default> {
+let exporterPromise: Promise<MarkdownIt> | null = null;
+function loadExporter(): Promise<MarkdownIt> {
     if (!exporterPromise) {
         exporterPromise = Promise.all([
             import("markdown-it"),
             // 脚注与预览层对齐（markdown-it-footnote 是纯 renderer 插件，导出完整可用）。
-            // ⚠️ 该插件自带的类型是按 markdown-it 的 CJS 构建写的，与 @types/markdown-it
-            // 结构性不兼容（历史遗留），这里 cast 一下 —— 运行时 md.use 是同一个签名。
+            // 类型走 src/vite-env.d.ts 里的本地声明（插件不带 .d.ts，旧的
+            // @types/markdown-it-footnote 依赖的是 markdown-it 15 之前的旧类型包）。
             import("markdown-it-footnote"),
         ]).then(([{ default: MarkdownItCtor }, { default: footnote }]) => {
             // breaks: true —— 与编辑器所见一致：用户在笔记里逐行记账号/链接（单换行），
@@ -34,7 +34,10 @@ function loadExporter(): Promise<import("markdown-it").default> {
             // （2026-12-09 用户截图反馈）。预览层 markdownToReact 已同步为 true
             // （v40.3.1），三处（编辑器 / 预览 / 导出）现在是同一套换行观感。
             const md = new MarkdownItCtor({ html: false, linkify: true, breaks: true });
-            return md.use(footnote as unknown as Parameters<MarkdownIt["use"]>[0]);
+            // 与预览层同步：markdown-it 15 起 linkify-it 6 默认不再识别裸域名
+            // （fuzzyLink 默认 false），显式开启以保持 v14 的行为（见 markdownToReact.tsx）。
+            md.linkify.set({ fuzzyLink: true });
+            return md.use(footnote);
         });
     }
     return exporterPromise;
@@ -50,7 +53,7 @@ export async function renderNoteHtmlBody(content: string): Promise<string> {
     const visit = (items: typeof tokens) => {
         for (const token of items) {
             if (token.type === "image") {
-                const src = token.attrGet("src") ?? "";
+                const src = String(token.attrGet("src") ?? "");
                 if (/^\/api\/notes\/attachments\/[0-9a-z-]+$/.test(src)) {
                     let result = cache.get(src);
                     if (!result) {

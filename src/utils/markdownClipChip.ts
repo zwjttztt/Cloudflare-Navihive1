@@ -34,7 +34,7 @@
 // 而落在反引号里的 `{{clip:…}}` 由 `backticks` 整段吃掉（本规则只在当前位置
 // 是 `{` 时才可能命中，位置对不上就返回 false）。
 
-import type StateInline from "markdown-it/lib/rules_inline/state_inline.mjs";
+import type { StateInline } from "markdown-it";
 
 /** 开标记。工具链（工具栏 / hook）与解析器共用同一份常量，避免两边写歪 */
 export const CLIP_CHIP_OPEN = "{{clip:";

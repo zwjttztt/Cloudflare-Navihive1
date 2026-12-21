@@ -20,8 +20,7 @@
 // 实测一个 callout_open 都产不出来（探针：四种输入的 token 流与普通引用完全一致）。
 // core 规则在 block 解析**之后**跑，直接看现成的 blockquote_open/close，
 // 只需要「查首行文本 → 摘掉标记 → 包一层」，可靠得多。
-import type MarkdownIt from "markdown-it";
-import type Token from "markdown-it/lib/token.mjs";
+import type { MarkdownIt, Token } from "markdown-it";
 
 /**
  * 支持的类型（与工具栏下拉一一对应）
@@ -182,7 +181,7 @@ export function registerCallout(md: MarkdownIt): void {
             }
             const meta = { callout: marker.type, foldTitle: marker.title };
 
-            openTok.meta = { ...((openTok.meta ?? {}) as Record<string, unknown>), ...meta };
+            openTok.meta = { ...(openTok.meta ?? {}), ...meta };
             const open = new state.Token("callout_open", "div", 1);
             open.meta = meta;
             const closeTok = new state.Token("callout_close", "div", -1);

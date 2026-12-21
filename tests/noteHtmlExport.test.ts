@@ -34,3 +34,11 @@ test("HTML/PDF 私有图片内联、重复引用只取一次、不抓外部图�
         globalThis.FileReader = originalReader;
     }
 });
+
+test("导出侧也把裸域名自动变成链接（与预览层同一套 linkify 配置）", async () => {
+    const html = await renderNoteHtmlBody("访问 example.com 看文档");
+    assert.ok(
+        html.includes('href="http://example.com"'),
+        `导出 HTML 里 example.com 应该被自动链接，实际：${html}`
+    );
+});
