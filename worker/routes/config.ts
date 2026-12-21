@@ -25,8 +25,14 @@ export async function handleConfigRoutes(ctx: RouteCtx): Promise<Response | null
     // 之前这类端点一把锁都没有：全站外观、WebDAV 凭据、巡检开关都能被一个泄露的
     // 令牌在几秒内反复改写（改配置还是最省事的持久化手段）。阈值比站点 CRUD 严，
     // 因为它频率低 —— 正常人手点远到不了一分钟 30 次。
+    //
+    // ⚠️ 只对 configs 路径生效：本文件在 PROTECTED_ROUTES 里排在部分路由（如 AI）之前，
+    //    如果先不看路径就执行闸门，任何落在后面的写端点（POST /api/ai/*）都会被
+    //    记进配置写配额、并在 30 次后收到「配置修改过于频繁」而不是各自的限流文案。
+    //    2026-12-21 故障注入矩阵实测到：AI 端点连调 30 次先撞的是这把锁。
+    const isConfigPath = path === "configs" || path.startsWith("configs/");
     const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-    if (WRITE_METHODS.has(method)) {
+    if (isConfigPath && WRITE_METHODS.has(method)) {
         const limited = await enforceConfigGuard(
             api,
             endpointBucket(request, api.getCurrentUserId(), trustXFF, trustXRealIp)

@@ -1,7 +1,7 @@
 {
   "name": "navihive",
   "private": true,
-  "version": "46.1.2",
+  "version": "46.2.0",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"
@@ -45,6 +45,8 @@
     "recovery": "node scripts/recovery-token.mjs",
     "e2e:webdav": "node script/webdav-e2e.mjs",
     "e2e:cron": "node script/cron-e2e.mjs",
+    "e2e:chunk": "node script/chunk-offline-e2e.mjs",
+    "e2e:ai-fault": "npm run build:server && node script/ai-fault-e2e.mjs",
     "build:server": "node script/build-server.mjs",
     "start:selfhost": "npm run build:server && node --disable-warning=ExperimentalWarning dist-server/entry.mjs",
     "check:whitedot": "node script/probe-white-dot.mjs",

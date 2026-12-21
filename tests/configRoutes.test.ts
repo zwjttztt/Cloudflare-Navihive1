@@ -309,3 +309,12 @@ test("不归本模块的 path 返回 null", async () => {
     const { res } = await call("bootstrap", "GET");
     assert.equal(res, null);
 });
+
+test("非 configs 路径的写请求不被配置写闸门误伤（否则 AI 等后置写端点会撞上配置锁）", async () => {
+    // 故障注入矩阵实测（2026-12-21）：写闸门原先排在「认不认这个 path」之前，
+    // POST /api/ai/site-meta 也会被记进配置写配额，30 次后先收到「配置修改过于频繁」，
+    // 而不是 AI 端点自己的限流文案。配置路由不认的路径必须在进闸门前就退出。
+    const { res, log } = await call("ai/site-meta", "POST", { limitWrites: true }, { url: "https://example.com" });
+    assert.equal(res, null);
+    assert.deepEqual(log.setConfig, [], "不该回写配置闸门的计数");
+});

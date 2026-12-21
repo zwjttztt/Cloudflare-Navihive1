@@ -12,6 +12,38 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-21 · v46.2.0（第 12 批：真机 / 故障注入矩阵 + 修复配置写闸门误伤 AI 限流）
+
+**要点**：补齐第 12 批的**真机 / 故障注入矩阵**并留下可复现证据包（[`docs/archive/fault-injection-matrix-2026-12-21.md`](docs/archive/fault-injection-matrix-2026-12-21.md)）：
+Slow-4G、懒块下载失败/离线/刷新恢复、AI 七类上游故障、WebDAV 与定时任务真实 e2e、触屏模拟全部在本机真跑通过；
+故障注入**顺带发现并修复 1 个真实缺陷**——配置写闸门排在路径判定之前，把后置的 AI 写请求也记进配置写配额，
+30 次后返回「配置修改过于频繁」而遮蔽了 AI 端点自己的限流。真机 Safari / Firefox 与真实触屏手势本机无环境，
+报告中明确标为「未验证」。
+
+- `新增` **`script/chunk-offline-e2e.mjs`（`npm run e2e:chunk`，14 项断言）**：真实 Chrome + CDP +
+  `Network.setBlockedURLs` 拦 `CommandPalette-*.js`：在线失败时 `ChunkBoundary` 在弹窗层兜住，
+  文案给「刷新页面」不给「重试」、卡片仍为 3 张、不冒到根 ErrorBoundary；点刷新后 `performance.timeOrigin`
+  变化（真重载）、错误面板消失、再按 Ctrl+K 面板正常打开（恢复闭环）；`offline:true` 下 `navigator.onLine=false`
+  走「离线状态下这个功能打不开」且无任何按钮；`Emulation.setTouchEmulationEnabled` 下验证
+  `hover:none`/`pointer:coarse`/`nav-touch`/只常显设置+笔记（复制快捷条在无凭据卡片上本就不渲染）。
+- `新增` **`script/ai-fault-e2e.mjs` + `script/ai-fault-preload.mjs`（`npm run e2e:ai-fault`，27 项断言）**：
+  真自托管 Node + SQLite 进程，上游 mock 按模型名切档位并记录每次出站：默认关 400 且 0 出站；正常档 200；
+  上游 500/401 回 502 且只打 1 次（不重试）；坏 JSON/空内容回 502 且原因明确；fetch 抛错 502「抓取失败」不重试；
+  真挂起超时 24007ms（12s×2）恰好重试一次回「抓取超时」；嵌入 500 时 `/api/ai/test` 指出嵌入没通；
+  故障后分组/站点读写照常；文本端点第 20 次后回**自己的** 429「刚用了太多次 AI，歇一分钟再试」且不再出站。
+- `修复` **配置写闸门只对 `configs` 路径生效（`worker/routes/config.ts`）**：原先把 30 次/分钟的配置写闸门
+  放在路径匹配之前，排在 `PROTECTED_ROUTES` 后面的 AI 写端点也消耗配额，累计 30 次后先收到
+  「配置修改过于频繁，请 30 秒后再试」，AI 五端点各自的内存限流（20/10/30 次）被遮蔽。
+  现限定 `path === "configs" || path.startsWith("configs/")` 才进闸门。
+  `tests/configRoutes.test.ts` 新增回归用例「非 configs 路径的写请求不被配置写闸门误伤」；
+  变异验证：把条件改回旧写法该用例在 23 条中失败 1 条，恢复后 23/23 通过。
+- `工程` **矩阵实测（本机可执行项全过）**：`smoke` 46/46；`dnd:e2e` 20 轮真实拖拽无 React #185；
+  `audit:perf` Slow-4G 冷启动 FCP 812ms / LCP 3068ms / CLS 0.02（预算 3400/5800/0.1）、
+  回访 112ms / 1044ms / 0.02（预算 500/1700/0.1）；`e2e:webdav` 23/23（默认挡内网零出站、MKCOL 409 重试、
+  UTF-8 Basic、密文、坏口令）；`e2e:cron` 29/29（6.5 天门槛、滚动保留 3 份只删自动备份、兜底 PROPFIND）。
+  报告同时记录未验证项：真机 Safari（iOS/macOS）、Firefox、真实触屏手势、真实蜂窝网络 / CDN 缺块 /
+  外部模型 / NAS。
+
 ## 2026-12-21 · v46.1.2（第 12 批：jsdom 31 升级 + 两处测试断言适配）
 
 **要点**：测试用的 DOM 环境 `jsdom` 从 30.1.3 升到 **31.3.0**（原生 `matchMedia`、
