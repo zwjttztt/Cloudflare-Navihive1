@@ -1104,14 +1104,18 @@ const SiteCard = memo(function SiteCard({
                         siteName={site.name}
                         url={site.url}
                         username={site.username}
-                        password={site.password}
+                        hasPassword={hasPassword}
                         starred={starred}
                         isDead={isDead}
                         isWhitelisted={isWhitelisted}
                         onClose={closeMenu}
                         onOpen={handleMenuOpen}
                         onToggleStar={() => toggleStar(site.id)}
-                        onQuickCopy={(event, label, value) => { void handleQuickCopy(event, label, value); }}
+                        // 菜单不拿明文：点「复制密码」时把 siteId 带进去，由
+                        // handleQuickCopy 走 getSiteSecret 现取（手机上这个菜单
+                        // 是「更多操作」弹出来的，此前因为传的是空 password 而
+                        // 整项消失，见 2026-12-22 用户反馈）。
+                        onQuickCopy={(event, label, value) => { void handleQuickCopy(event, label, value, site.id); }}
                         onMarkAlive={handleMarkAlive}
                         onRecheck={() => { void handleRecheck(); }}
                         onNotes={handleMenuNotes}

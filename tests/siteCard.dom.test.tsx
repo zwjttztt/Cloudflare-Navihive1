@@ -92,23 +92,33 @@ function renderCard(
         isEditMode?: boolean;
         onToggleSelect?: (id: number) => void;
         prefs?: Record<string, string>;
+        appConfig?: Partial<AppConfigContextValue>;
     } = {}
 ) {
     localStorage.clear();
     for (const [k, v] of Object.entries(opts.prefs ?? {})) localStorage.setItem(k, v);
     const site = opts.site ?? makeSite();
-    mount(
-        <SiteCard
-            site={site}
-            onUpdate={() => {}}
-            onDelete={() => {}}
-            selectMode={opts.selectMode}
-            selected={opts.selected}
-            highlight={opts.highlight}
-            isEditMode={opts.isEditMode}
-            onToggleSelect={opts.onToggleSelect}
-        />
-    );
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => {
+        root!.render(
+            <AppConfigProvider value={{ ...APP_CONFIG, ...opts.appConfig }}>
+                <UIPrefsProvider>
+                    <SiteCard
+                        site={site}
+                        onUpdate={() => {}}
+                        onDelete={() => {}}
+                        selectMode={opts.selectMode}
+                        selected={opts.selected}
+                        highlight={opts.highlight}
+                        isEditMode={opts.isEditMode}
+                        onToggleSelect={opts.onToggleSelect}
+                    />
+                </UIPrefsProvider>
+            </AppConfigProvider>
+        );
+    });
     return site;
 }
 
@@ -302,6 +312,51 @@ test("右键菜单里有「编辑备注」", async () => {
         menuItem("编辑备注"),
         "右键菜单要有一项「编辑备注」—— 不然想改备注得先进设置再找放大按钮"
     );
+});
+
+test("菜单里有「复制密码」：列表只回 hasPassword 也能按需取明文（手机更多入口）", async t => {
+    // 2026-12-22 用户反馈：手机长按/「更多操作」弹窗里没有「复制密码」。
+    // 根因是菜单拿 site.password 判断显隐，而列表接口按设计只回 hasPassword。
+    // 变异验证：把菜单条件改回 `password &&` 或把 siteId 从 onQuickCopy 里去掉，
+    // 下面两条会分别红在「找不到菜单项」与「没取到明文」上。
+    const origClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const origSecure = Object.getOwnPropertyDescriptor(window, "isSecureContext");
+    const written: string[] = [];
+    const seen: number[] = [];
+    Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+    Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text: string) => { written.push(text); } },
+    });
+    t.after(() => {
+        Object.defineProperty(window, "isSecureContext", origSecure ?? { configurable: true, value: false });
+        Object.defineProperty(navigator, "clipboard", origClipboard ?? { configurable: true, value: undefined });
+    });
+
+    renderCard({
+        site: makeSite({ hasPassword: true }), // 注意：没有明文 password，正是线上列表的形状
+        appConfig: {
+            getSiteSecret: async id => {
+                seen.push(id);
+                return "secret-pw";
+            },
+        },
+    });
+    await openContextMenu();
+    const item = menuItem("复制密码");
+    assert.ok(item, "有 hasPassword 就要给「复制密码」，不能拿空明文把这一项吞掉");
+    await act(async () => {
+        item!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 60));
+    });
+    assert.deepEqual(seen, [101], "点复制密码要按站点 id 现取明文");
+    assert.deepEqual(written, ["secret-pw"], "取到的明文要真的进了剪贴板");
+});
+
+test("没存密码时菜单不出现「复制密码」", async () => {
+    renderCard({ site: makeSite({ username: "alice" }) });
+    await openContextMenu();
+    assert.ok(!menuItem("复制密码"), "没存密码不该给一个点了只会报错的项");
 });
 
 test("「编辑备注」排在「编辑」前面（同属修改类，位置要好找）", async () => {

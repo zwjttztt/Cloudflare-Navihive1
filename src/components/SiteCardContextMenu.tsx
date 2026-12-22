@@ -33,7 +33,12 @@ export interface SiteCardContextMenuProps {
     siteName: string;
     url?: string;
     username?: string;
-    password?: string;
+    /**
+     * 这条站点是否存过密码。**不要用明文判断**：首屏 / 站点列表按设计只回
+     * `hasPassword`，`password` 恒为空串（见 API/types.ts）。用明文判断会让
+     * 手机端「更多操作」菜单里根本没有「复制密码」这一项。
+     */
+    hasPassword: boolean;
     starred: boolean;
     /** 链接健康巡检标记过「疑似失效」 */
     isDead: boolean;
@@ -56,7 +61,7 @@ export default function SiteCardContextMenu({
     siteName,
     url,
     username,
-    password,
+    hasPassword,
     starred,
     isDead,
     isWhitelisted,
@@ -116,8 +121,10 @@ export default function SiteCardContextMenu({
                     <ListItemText>复制账号</ListItemText>
                 </MenuItem>
             )}
-            {password && (
-                <MenuItem onClick={e => onQuickCopy(e, "密码", password)}>
+            {hasPassword && (
+                // 只传标签、不传明文：明文要由 SiteCard 在用户真点这一项时
+                // 通过 getSiteSecret(siteId) 按需取（list 接口故意不带密码）。
+                <MenuItem onClick={e => onQuickCopy(e, "密码")}>
                     <ListItemIcon>
                         <KeyIcon fontSize='small' />
                     </ListItemIcon>

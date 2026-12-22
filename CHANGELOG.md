@@ -12,6 +12,33 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-22 · v46.3.0（移动端复制密码 + 125% 缩放分组栏重设计）
+
+**要点**：两项用户直接反馈。①手机「更多操作」弹窗里补上「复制密码」——此前菜单拿
+`site.password` 判显隐，而站点列表按安全设计只回 `hasPassword`、明文恒为空串，
+于是手机上这一项被整条吞掉；现在按 `hasPassword` 显示，点的时候再走
+`getSiteSecret(siteId)` 现取明文，首屏依旧不带凭据。②桌面浏览器 125% 缩放
+（1920 物理宽 → CSS 1536）下，左侧分组栏原阈值 1592 让它退化成只有圆点的窄条，
+分组名全丢；现在 1536~1591 用 140px 的**紧凑展开态**（保留分组名、暂不显示站点数），
+≥1592 恢复 164px 全宽，主行在 1536 处已让出 166px 左槽，栏右缘 150px、内容列左缘 166px，
+16px 间隙不压卡片。
+
+- `修复` **手机弹窗「复制密码」**（`SiteCardContextMenu.tsx` / `SiteCard.tsx`）：
+  用 `hasPassword` 而非明文作为显隐条件；回调把 `siteId` 透传给 `handleQuickCopy`，
+  只在用户真点那一项时按需取明文。新增两条 DOM 回归（有 `hasPassword` 但无明文时
+  菜单项存在且点击后 `getSiteSecret(101)` → 剪贴板；没存密码时不出该项）；
+  变异验证：把 `siteId` 从回调里去掉，前者在 26 条中失败 1 条，恢复后 26/26。
+- `重构` **分组栏两档展开**（`GroupNavRail.tsx` / `mediaQueries.ts` / `App.tsx`）：
+  `QUERY_RAIL_EXPANDED_MIN` 1592→1536、新增 `QUERY_RAIL_FULL_MIN`(1592) 与
+  `QUERY_RAIL_FULL_BELOW`(1591) 登记到断点真源；紧凑档条目 maxWidth 148→124、
+  隐藏站点数但保留名称与折叠/收起开关。`script/ci-smoke.mjs` 新增 1536 视口，
+  真浏览器断言 `data-collapsed=false` / `data-compact=true` / 能读到分组名 /
+  栏右缘 + 8 ≤ 内容列左缘；实测 `railRight=150, mainLeft=166`，49/49 通过。
+- `验证` 本地全链绿：typecheck 0 / lint 0 error（28 warning，exhaustive-deps 0/0）/
+  全量单测 4645（4644 pass、1 skip、0 fail）/ build / check:budget 37/37 /
+  smoke 49/49 / audit:a11y 0 不合格 / audit:contrast 0 处 / check:strict-idx 零豁免 /
+  check:api 188 端点 / check:brand 一致 / 文档与脚本守卫 62/62。
+
 ## 2026-12-21 · v46.2.2（运维演练补齐：真实回滚 / cron+webhook / 整站恢复）
 
 **要点**：把第 10 批运维演练报告里三项「未做」全部补做并留下证据包

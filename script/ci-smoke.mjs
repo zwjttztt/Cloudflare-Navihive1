@@ -819,6 +819,7 @@ await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 //    只断言「至少一个导航可见」，不绑死具体是哪个 —— 断点怎么调是设计自由，
 //    「任何宽度都能跳分组」才是不能破的底线。
 const VIEWPORTS = [
+    { w: 1536, h: 950 }, // 1920 物理宽 @125% 缩放：左栏必须展开成「紧凑态」并显示分组名
     { w: 1440, h: 950 },
     { w: 1200, h: 900 }, // 上面说的断档区间
     { w: 1000, h: 850 },
@@ -843,6 +844,7 @@ for (const vp of VIEWPORTS) {
         return r.width > 0 && r.height > 0;
       };
       const rail = document.querySelector('.nav-group-rail');
+      const mainCol = document.querySelector('.nav-main-col');
       const bar = document.querySelector('.nav-mobile-tabbar');
       // 900~1343.98px 这一档：左栏没有、底栏也没有，靠顶栏的「分组」按钮兜住
       // ⚠️ 下面三条手写查询串必须与 src/theme/mediaQueries.ts 逐位一致：
@@ -861,8 +863,15 @@ for (const vp of VIEWPORTS) {
         // 诊断用：CI 真红了的时候，一眼看出是「断点没衔接上」还是「元素被 CSS 藏了」
         innerWidth: window.innerWidth,
         qRail: matchMedia('(min-width:1344px)').matches,
+        qRailExpanded: matchMedia('(min-width:1536px)').matches,
         qBar: matchMedia('(max-width:899.98px)').matches,
         qGroups: matchMedia('(min-width:900px) and (max-width:1343.98px)').matches,
+        // 125% 缩放专项：栏要真展开、能读到分组名、且右缘不能压到内容列上
+        railCollapsed: rail?.getAttribute('data-collapsed') ?? null,
+        railCompact: rail?.getAttribute('data-compact') ?? null,
+        railHasName: rail ? /开发|常用工具/.test(rail.innerText || '') : false,
+        railRight: rail ? Math.round(rail.getBoundingClientRect().right) : -1,
+        mainLeft: mainCol ? Math.round(mainCol.getBoundingClientRect().left) : -1,
         overflowX: document.documentElement.scrollWidth - window.innerWidth,
       };
     })()`);
@@ -871,6 +880,17 @@ for (const vp of VIEWPORTS) {
         nav.rail || nav.bar || nav.groups,
         JSON.stringify(nav)
     );
+    if (vp.w === 1536) {
+        check(
+            "125% 缩放：分组栏展开显示名称且不压内容列",
+            nav.rail === true &&
+                nav.railCollapsed === "false" &&
+                nav.railCompact === "true" &&
+                nav.railHasName === true &&
+                nav.railRight + 8 <= nav.mainLeft,
+            JSON.stringify(nav)
+        );
+    }
     check(`${vp.w}px 宽下没有横向溢出`, nav.overflowX <= 2, `溢出 ${nav.overflowX}px`);
 }
 await send("Emulation.clearDeviceMetricsOverride");
