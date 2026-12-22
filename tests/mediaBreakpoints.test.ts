@@ -170,9 +170,10 @@ test("手写档位与 MUI 边界的关系没被改坏", () => {
     assert.equal(QUERY_AT_LEAST_900, "(min-width: 900px)");
     assert.equal(QUERY_GROUP_RAIL_MIN, "(min-width: 1344px)");
     assert.equal(QUERY_AUX_RAIL_MIN, "(min-width: 1480px)");
-    // 1920 物理宽 @125% = CSS 1536：从这档起必须显示分组名，不能只留圆点
-    assert.equal(QUERY_RAIL_EXPANDED_MIN, "(min-width: 1536px)");
-    assert.equal(QUERY_RAIL_EXPANDED_BELOW, "(max-width: 1535px)");
+    // 1920 物理宽 @125% = CSS 1536，扣掉 Windows 经典滚动条 ~17px 只剩 ~1519：
+    // 展开线与右栏挂载线（1480）对齐，不能定在 1536，否则这类视口只剩圆点条。
+    assert.equal(QUERY_RAIL_EXPANDED_MIN, "(min-width: 1480px)");
+    assert.equal(QUERY_RAIL_EXPANDED_BELOW, "(max-width: 1479px)");
     assert.equal(QUERY_RAIL_FULL_MIN, "(min-width: 1592px)");
     assert.equal(QUERY_RAIL_FULL_BELOW, "(max-width: 1591px)");
     assert.equal(QUERY_COMPACT_DESKTOP, "(min-width: 900px) and (max-width: 1343.98px)");

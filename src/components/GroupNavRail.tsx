@@ -30,17 +30,19 @@ export interface RailGroup {
 //
 // 原来只按 lg(1200) 判断「够宽就显示」，于是放大到 125% 开始栏就压在内容上，
 // 150% 时几乎整条盖住卡片。2026-12-10 起按「内容宽 + 两侧各留够一栏的余量」
-// 逐级退化；但 2026-12-22 用户反馈 125% 下只剩一根圆点条（分组名全没了），
-// 原因是当时的展开阈值 1592 > 1536。现在把展开拆成两档：
-//   · 1536~1591（含 1920@125%）：**紧凑展开态**，栏宽 140，保留分组名，省掉站点数；
+// 逐级退化；但 2026-12-22 用户两次反馈 125% 下只剩圆点条 —— 第一次阈值 1592
+// 太高，第二次改成 1536 仍不够：Windows 经典滚动条会从布局视口吃掉 ~15px，
+// 1920@125% 实际只剩 ~1519。现在把展开线下移到 1480（主行从这里起就用连续公式
+// 预留左槽，1480 处已让出 162px，刚好容下 140 宽紧凑栏 + left 10 + 间隙 12），
+// 并分两档：
+//   · 1480~1591（含 1920@125% / 带滚动条）：**紧凑展开态**，栏宽 140，保留分组名，省掉站点数；
 //   · ≥1592：全宽 164，分组名 + 站点数都显示。
-// 主行的连续预留公式（App.tsx）在 1536 处已让出 166px 左槽，容得下 140 宽紧凑栏。
 const RAIL_CONTENT_MAX_WIDTH = 1200; // 与 App 里 Container maxWidth="lg" 保持一致
 const RAIL_GUTTER = 12; // 栏与内容之间至少留的空隙
 const RAIL_COMPACT_WIDTH = 140; // 紧凑展开态总宽（125% 缩放那一档）
 const RAIL_FULL_WIDTH = 164; // 全宽展开态：名称 + 站点数
 const RAIL_COLLAPSED_EDGE = 60; // 收起态：left 10 + 窄条 46，再留点余量
-const RAIL_EXPANDED_MIN_VW = 1536; // = 1200 + 2 × (10 + 140 + 12) + 余量
+const RAIL_EXPANDED_MIN_VW = 1480; // 左侧展开线：与主行连续预留公式的起点对齐
 const RAIL_FULL_MIN_VW = 1592; // 全宽档：与 App 主行 444px 预留对齐
 const RAIL_COLLAPSED_MIN_VW =
     RAIL_CONTENT_MAX_WIDTH + 2 * (RAIL_COLLAPSED_EDGE + RAIL_GUTTER);
@@ -94,7 +96,7 @@ export default function GroupNavRail({
     // 视口不够宽时逐级退化：先收成窄条，再不够就整个隐藏（阈值算法见文件上方）
     const spaceForCollapsed = useMediaQuery(SHOW_QUERY);
     const spaceForExpanded = useMediaQuery(EXPAND_QUERY);
-    // ≥1592 才有全宽档；125% 缩放（1536~1591）用紧凑展开，只收掉站点数不收分组名。
+    // ≥1592 才有全宽档；125% 缩放（1480~1591）用紧凑展开，只收掉站点数不收分组名。
     const spaceForFull = useMediaQuery(FULL_QUERY);
 
     if (groups.length < 2) return null;
@@ -231,7 +233,7 @@ export default function GroupNavRail({
             data-compact={spaceForFull ? "false" : "true"}
             aria-label='分组快速跳转'
             sx={{
-                // 125% 缩放（1536~1591）用窄一号的 140px 展开态，仍显示完整分组名；
+                // 125% 缩放（1480~1591）用窄一号的 140px 展开态，仍显示完整分组名；
                 // 1592 以上恢复 164px 全宽并把站点数带回来。
                 width: spaceForFull ? RAIL_FULL_WIDTH : RAIL_COMPACT_WIDTH,
                 position: "fixed",

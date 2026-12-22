@@ -820,6 +820,8 @@ await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 //    「任何宽度都能跳分组」才是不能破的底线。
 const VIEWPORTS = [
     { w: 1536, h: 950 }, // 1920 物理宽 @125% 缩放：左栏必须展开成「紧凑态」并显示分组名
+    { w: 1519, h: 950 }, // 同上再扣掉 Windows 经典滚动条 ~17px：用户真实反馈里卡住的宽度
+    { w: 1480, h: 950 }, // 紧凑展开下界：左槽预留起点，栏右缘与内容列仍须留出间隙
     { w: 1440, h: 950 },
     { w: 1200, h: 900 }, // 上面说的断档区间
     { w: 1000, h: 850 },
@@ -863,7 +865,7 @@ for (const vp of VIEWPORTS) {
         // 诊断用：CI 真红了的时候，一眼看出是「断点没衔接上」还是「元素被 CSS 藏了」
         innerWidth: window.innerWidth,
         qRail: matchMedia('(min-width:1344px)').matches,
-        qRailExpanded: matchMedia('(min-width:1536px)').matches,
+        qRailExpanded: matchMedia('(min-width:1480px)').matches,
         qBar: matchMedia('(max-width:899.98px)').matches,
         qGroups: matchMedia('(min-width:900px) and (max-width:1343.98px)').matches,
         // 125% 缩放专项：栏要真展开、能读到分组名、且右缘不能压到内容列上
@@ -880,9 +882,9 @@ for (const vp of VIEWPORTS) {
         nav.rail || nav.bar || nav.groups,
         JSON.stringify(nav)
     );
-    if (vp.w === 1536) {
+    if (vp.w >= 1480) {
         check(
-            "125% 缩放：分组栏展开显示名称且不压内容列",
+            `${vp.w}px 宽（125% 缩放档）：分组栏展开显示名称且不压内容列`,
             nav.rail === true &&
                 nav.railCollapsed === "false" &&
                 nav.railCompact === "true" &&

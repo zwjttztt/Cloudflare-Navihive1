@@ -110,18 +110,20 @@ export const QUERY_GROUP_RAIL_MIN = "(min-width: 1344px)";
 /**
  * 右栏出现（≥1480）与左侧栏展开（≥1536）两条线。
  *
- * 1480 是 `NavAuxRail` 的挂载线；1536 是左栏从圆点列**展开为紧凑态**的线
- * （1920 物理宽、浏览器 125% 缩放后的 CSS 视口正好是 1536 —— 用户在这个
- * 档位下看到的是一根圆点条，分组名全没了，2026-12-22 反馈）。
- * 1592 起视口更宽，左栏恢复全宽（带站点数）那一档。
+ * 1480 是 `NavAuxRail` 的挂载线；左栏从圆点列**展开为紧凑态**也取同一条线：
+ * 1920 物理宽 @125% 的 CSS 视口是 1536，Windows 经典滚动条还会吃掉约 15~17px，
+ * 实际布局视口只有 ~1519 —— 之前把展开线定在 1536，用户机器上恰好卡在线下
+ * （2026-12-22 两次反馈「还是圆点条」）。主行从 1480 起就用连续公式预留左槽
+ * （1480 处 162px，到 1591 增到 226px），紧凑栏 140 + left 10 + 间隙 12 = 162，
+ * 所以 1480 起就能安全展开。1592 起视口更宽，左栏恢复全宽（带站点数）那一档。
  * 右栏「栏 + 右侧留白」整体压窄的负外边距按这几条线分档，字面量写在
  * `src/index.css`，这里登记为真源，避免 CSS 里冒出未登记的宽度档位。
  */
 export const QUERY_AUX_RAIL_MIN = "(min-width: 1480px)";
-export const QUERY_RAIL_EXPANDED_MIN = "(min-width: 1536px)";
-/** 左栏展开前的连续预留区间上界；与 1536 互补，避免 1px 宽的样式缝隙 */
-export const QUERY_RAIL_EXPANDED_BELOW = "(max-width: 1535px)";
-/** 1536~1591 用紧凑展开态（只显示分组名），≥1592 恢复全宽并显示站点数 */
+export const QUERY_RAIL_EXPANDED_MIN = "(min-width: 1480px)";
+/** 左栏展开前的连续预留区间上界；与 1480 互补，避免 1px 宽的样式缝隙 */
+export const QUERY_RAIL_EXPANDED_BELOW = "(max-width: 1479px)";
+/** 1480~1591 用紧凑展开态（只显示分组名），≥1592 恢复全宽并显示站点数 */
 export const QUERY_RAIL_FULL_MIN = "(min-width: 1592px)";
 /** 全宽档之前的上界（右栏负外边距的连续预留区间，与 App 主行 1480~1591 对齐） */
 export const QUERY_RAIL_FULL_BELOW = "(max-width: 1591px)";
