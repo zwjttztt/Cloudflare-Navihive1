@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import {
     SITE_META_RETRIES,
     SITE_META_TIMEOUT_MS,
+    aiEmbed,
     aiText,
     shouldRetryAiFailure,
 } from "../worker/ai";
@@ -23,7 +24,7 @@ const settings: AiSettings = {
     enabled: true,
     provider: "workers-ai",
     endpoint: "",
-    textModel: "@cf/meta/llama-3.2-3b-instruct", // 2026-11-20 后 fp8 版本已下线（API 410）
+    textModel: "@cf/meta/llama-3.1-8b-instruct", // 默认且实测可用；3.2-3b / 3.1-fp8 均已于 2026-11-20 下线（API 410）
     embedModel: "@cf/baai/bge-base-en-v1.5",
     apiKey: "",
     cfToken: "dummy-token",
@@ -155,6 +156,80 @@ test("aiText：上游 4xx 不重试，具体原因原样带回", async () => {
     if (!res.ok) {
         assert.equal(res.reason, "network");
         assert.match(res.message, /401/);
+    }
+});
+
+test("aiText：上游 410（模型被下线）→ 400 可行动文案，不重试", async () => {
+    let calls = 0;
+    setFetchImpl(async () => {
+        calls += 1;
+        return new Response(
+            JSON.stringify({ errors: [{ message: "AiError: Model has been deprecated" }] }),
+            { status: 410, headers: { "content-type": "application/json" } }
+        );
+    });
+    const res = await aiText(settings, "prompt", {
+        timeoutMs: SITE_META_TIMEOUT_MS,
+        retries: SITE_META_RETRIES,
+    });
+    assert.equal(calls, 1, "模型下线重试多少次都是 410（重复烧额度）");
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+        // 2026-12-24：源站 502 会被 Cloudflare 换成 HTML 错误页，前端只剩
+        // 「服务器暂时开小差（502）」；模型下线必须走 400 才能把原因送到界面。
+        assert.equal(res.status, 400, "模型不可用要回 400，不能回 502");
+        assert.equal(res.reason, "http");
+        assert.match(res.message, /@cf\/meta\/llama-3\.1-8b-instruct/);
+        assert.match(res.message, /410/);
+        assert.match(res.message, /Cloudflare/);
+        assert.match(res.message, /下线/);
+        assert.match(res.message, /AI 设置/);
+    }
+});
+
+test("aiText：上游 404（模型名/地址不对）→ 400 提示检查配置，不重试", async () => {
+    let calls = 0;
+    setFetchImpl(async () => {
+        calls += 1;
+        return new Response("not found", { status: 404 });
+    });
+    const res = await aiText(settings, "prompt", {
+        retries: SITE_META_RETRIES,
+        timeoutMs: SITE_META_TIMEOUT_MS,
+    });
+    assert.equal(calls, 1, "404 不该重试");
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+        assert.equal(res.status, 400);
+        assert.match(res.message, /404/);
+        assert.match(res.message, /AI 设置/);
+    }
+});
+
+test("模型不可用文案：嵌入看 embedModel，OpenAI 兼容看 textModel 且说服务商", async () => {
+    setFetchImpl(async () => new Response("gone", { status: 410 }));
+    const emb = await aiEmbed(settings, ["x"]);
+    assert.equal(emb.ok, false);
+    if (!emb.ok) {
+        assert.match(emb.message, /@cf\/baai\/bge-base-en-v1\.5/);
+        assert.match(emb.message, /410/);
+    }
+    const compat = await aiText(
+        {
+            ...settings,
+            provider: "openai-compatible",
+            endpoint: "https://api.example.com/v1",
+            apiKey: "fixture-key",
+            textModel: "mock-model",
+        },
+        "p"
+    );
+    assert.equal(compat.ok, false);
+    if (!compat.ok) {
+        assert.equal(compat.status, 400);
+        assert.match(compat.message, /mock-model/);
+        assert.match(compat.message, /服务商/);
+        assert.match(compat.message, /410/);
     }
 });
 

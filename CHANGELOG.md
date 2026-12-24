@@ -12,6 +12,32 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2026-12-24 · v46.4.1（AI 补全 502：模型下线说人话 + 线上换回可用模型）
+
+**要点**：用户反馈点「网站链接」右侧 AI 补全只看到「服务器暂时开小差，请稍后再试（502）」。
+排查：源站 `/api/ai/site-meta` 实际回的是 **502 `目标返回 410`**（33~65ms，不是超时）——
+线上 `ai.textModel` 还指着 `@cf/meta/llama-3.2-3b-instruct`，Cloudflare Workers AI 已于
+2026-11-20 下线该模型（API 410）；而源站 502 的响应体经 Cloudflare 代理会被边缘换成
+HTML 错误页，前端拿不到原因，只剩 `humanizeHttpFailure(502)` 的通用文案。
+处理：①线上先 `VACUUM INTO` 备份数据库（`/app/data/_bak/navihive-before-aimodel-20261224.db`），
+把 `user_configs.ai.textModel` 换回默认且实测可用的 `@cf/meta/llama-3.1-8b-instruct`
+（实测 200、~389ms），复核 `/api/ai/site-meta` 200 并产出补全建议；②代码里把上游 410/404
+归成 **400 + 可行动文案**，不再回会被边缘吞掉原因的 502。
+
+- `修复` **上游模型不可用不再伪装 502**（`worker/ai.ts`）：`callAi` 遇到 `safeFetch` 的
+  `kind:"http"` 且上游 410（已下线）或 404（模型名/地址不对）时返回 `status:400`、
+  `reason:"http"`；文案含模型名、状态码与「AI 设置」入口（Workers AI 标「已被 Cloudflare
+  下线」，OpenAI 兼容标「已被服务商下线」；嵌入用 `embedModel`、文本用 `textModel`）。
+  401 / 429 / 500 等仍按原样回 502，且都只打一次、不重试。
+- `测试` `tests/aiRetry.test.ts` 新增 410→400 可行动文案、404→400 提示检查配置、
+  嵌入/兼容模型名选择三条用例（并把夹具模型换成仍可用的默认模型）；
+  `script/ai-fault-e2e.mjs` 故障档新增 `mock-http-410`，真自托管进程断言回 400、
+  文案含 410 / 模型名 / 下线 / AI 设置且出站恰好 1 次。
+- `验证` 本地全链绿：typecheck 0 / lint 0 error（28 warning，exhaustive-deps 0/0）/
+  全量单测 4648（4647 pass、1 skip、0 fail）/ build / check:budget 37/37 /
+  e2e:ai-fault 28/28 / smoke 55/55 / audit:a11y 0 不合格 / audit:contrast 0 处 /
+  check:strict-idx 零豁免 / check:api 188 端点 / check:brand 一致。
+
 ## 2026-12-22 · v46.4.0（125% 缩放分组栏二次修复：展开线降到 1480 并重排主行左槽）
 
 **要点**：v46.3.0 把分组栏展开线定在 1536，但 1920 物理宽 @125% 的 CSS 视口

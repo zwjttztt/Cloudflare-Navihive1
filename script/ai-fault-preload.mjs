@@ -89,6 +89,12 @@ globalThis.__NAVIHIVE_AI_FAULT_FETCH__ = async (input, init) => {
             headers: { "content-type": "text/plain" },
         });
     }
+    if (mode === "mock-http-410") {
+        return new Response(
+            JSON.stringify({ errors: [{ message: "AiError: Model has been deprecated (fault injection)" }] }),
+            { status: 410, headers: { "content-type": "application/json" } }
+        );
+    }
     if (mode === "mock-bad-json") {
         return new Response("<html><body>not json (fault injection)</body></html>", {
             status: 200,

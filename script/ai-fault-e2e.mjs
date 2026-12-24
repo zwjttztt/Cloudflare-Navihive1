@@ -7,7 +7,8 @@
 //
 //   1. 默认关：没开 AI 时 /api/ai/site-meta 回 400，上游一次请求都没有；
 //   2. 正常档：开了以后能走通补全（对照组，证明故障不是配置写错）；
-//   3. 上游 500 / 401：回 502，带上游状态码，且**不重试**（只打 1 次）；
+//   3. 上游 410（模型下线）/ 500 / 401：410 回 400 可行动文案（不会被边缘 502 页吞掉），
+//      500/401 回 502 带上游状态码，且都**不重试**（只打 1 次）；
 //   4. 上游回坏 JSON / 空内容：回 502 并说清原因，不崩、不吞错；
 //   5. 网络层抛错（TypeError: fetch failed）：立即 502「抓取失败」，不重试；
 //   6. 真超时（上游挂起）：站点补全 12s 单跳 + 1 次重试 → 两次出站、约 24s，回到 502「抓取超时」；
@@ -267,8 +268,24 @@ try {
     );
     check("正常档恰好发出 1 次上游请求", okDelta === 1, `delta=${okDelta}`);
 
-    // ---------- 3) 上游 500 / 401：不重试 ----------
-    console.log("\n[3/9] 上游 500 / 401：回 502 且不重试");
+    // ---------- 3) 上游 410 / 500 / 401：不重试 ----------
+    console.log("\n[3/9] 上游 410 / 500 / 401：模型下线给 400 人话，其余回 502 且不重试");
+    await setConfigs({ "ai.textModel": "mock-http-410" });
+    const before410 = readLog().length;
+    const r410 = await api("POST", "ai/site-meta", siteMetaBody);
+    const delta410 = readLog().length - before410;
+    console.log("  410 响应：", r410.status, r410.text.slice(0, 220));
+    check(
+        "上游 410 → 400 可行动文案（说出模型名/下线/去 AI 设置换），不重试",
+        r410.status === 400 &&
+            r410.text.includes("410") &&
+            r410.text.includes("mock-http-410") &&
+            r410.text.includes("下线") &&
+            r410.text.includes("AI 设置") &&
+            delta410 === 1,
+        `${r410.status} delta=${delta410} ${r410.text.slice(0, 180)}`
+    );
+
     await setConfigs({ "ai.textModel": "mock-http-500" });
     const before500 = readLog().length;
     const r500 = await api("POST", "ai/site-meta", siteMetaBody);

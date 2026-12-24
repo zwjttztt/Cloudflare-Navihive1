@@ -80,6 +80,45 @@ function authHeaders(settings: AiSettings): Record<string, string> {
         : { Authorization: `Bearer ${settings.apiKey}`, "Content-Type": "application/json" };
 }
 
+/**
+ * 上游明确说「模型没了」的两种状态：410 已下线、404 模型名/地址不对。
+ *
+ * 2026-12-24 线上事故：配置里的 ai.textModel 停留在 @cf/meta/llama-3.2-3b-instruct，
+ * Workers AI 回 410 → safeFetch 归一成 502「目标返回 410」→ 经 Cloudflare 代理时
+ * 源站 502 的响应体会被边缘换成 HTML 错误页，前端只剩「服务器暂时开小差（502）」，
+ * 没人看得出是模型下线。所以这类「改配置就能好」的失败改成 400 + 可行动文案：
+ *   - 400 不会被边缘替换，原因能原样到界面；
+ *   - 说清是哪个模型、去哪换，而不是让人反复重试。
+ * 其它上游错误（401 / 429 / 500 等）保持原状态，不在这道分流里。
+ */
+function modelUnavailable(
+    settings: AiSettings,
+    path: string,
+    upstreamStatus: number
+): AiResult<never> | null {
+    if (upstreamStatus !== 410 && upstreamStatus !== 404) return null;
+    const model =
+        settings.provider === "workers-ai"
+            ? path
+            : path.includes("embedding")
+              ? settings.embedModel
+              : settings.textModel;
+    if (upstreamStatus === 410) {
+        const offline =
+            settings.provider === "workers-ai" ? "已被 Cloudflare 下线" : "已被服务商下线";
+        return fail(
+            "http",
+            `模型「${model}」${offline}（410），请到「AI 设置」换一个可用模型`,
+            400
+        );
+    }
+    return fail(
+        "http",
+        `模型「${model}」找不到（404），请检查「AI 设置」里的模型名和接口地址`,
+        400
+    );
+}
+
 /** 统一的出站调用：超时 / 被拦 / 非 2xx 都变成同一种失败，路由层不用各写一遍 */
 async function callAi(
     settings: AiSettings,
@@ -108,9 +147,15 @@ async function callAi(
         // 限流、模型服务报错重试只会重复烧额度，得原样把具体原因交回上层。
         const reason: AiFailReason =
             result.kind === "blocked" ? "blocked" : result.kind === "timeout" ? "timeout" : "network";
+        if (result.kind === "http") {
+            const gone = modelUnavailable(settings, path, result.upstreamStatus);
+            if (gone) return gone;
+        }
         return fail(reason, result.message, result.status);
     }
     if (!result.response.ok) {
+        const gone = modelUnavailable(settings, path, result.response.status);
+        if (gone) return gone;
         const text = await result.response.text().catch(() => "");
         return fail("http", `模型服务返回 ${result.response.status}：${text.slice(0, 200)}`, 502);
     }
@@ -127,7 +172,7 @@ export async function aiText(
     const timeoutMs = opts?.timeoutMs ?? TEXT_TIMEOUT_MS;
     const retries = opts?.retries ?? 0;
     // workers-ai 也走 chat messages 格式（2026-12-15 用户报「AI 补全还是 502」）：
-    // 旧的 `{ prompt }` 是文本续写接口，当前模型（llama-3.2-3b 等）在这条路上会
+    // 旧的 `{ prompt }` 是文本续写接口，部分模型（如已下线的 llama-3.2-3b）在这条路上会
     // 不停续写出好几个重复 JSON —— parseSiteMeta 解不出来 → 502。
     // 实测同一模型用 messages 一次就回干净的单条 JSON（~0.5s）。
     const body =
