@@ -27,11 +27,12 @@
 #   刚补上的门禁又开一个洞，而且是最容易被顺手点开的那个。为什么不改成「勾一个布尔
 #   量确认」：布尔量只表示「操作者声称 CI 是绿的」，而机器查一次结论只要几秒。
 #
-# 事实说明（2026-10-29 确认）：Cloudflare 这条线**目前没有 CI 门禁**。Workers
-#   Builds 是 push 即构建部署，不等 CI —— 实测 0ae2c189 那次 CI 是红的，Cloudflare
-#   上已经把它自动部署上去了。真要给这条线装门禁，只能在 Dashboard 里把 Workers
-#   Builds 的构建命令改成带测试的命令（如 `npm ci && npm run build && node
-#   script/unit-tests.mjs`），仓库这边改不了。
+# 事实说明（2026-10-29 确认；2027-01-01 阶段 0 更新）：Cloudflare 这条线**仍不等
+#   完整 CI 结论**（Workers Builds 是 push 即构建部署，实测 0ae2c189 那次 CI 是红的、
+#   Cloudflare 已经把它自动部署上去了）。2027-01-01 起已通过 Cloudflare API 把生产
+#   build_command 加上 lint / check:api / check:brand / 单测 / 构建 / check:budget，
+#   但 e2e、可访问性、对比度、视觉回归等更长链条仍只在 CI 里跑；因此完整质量门禁
+#   依旧以 GitHub CI 为准，deploy.yml 保留为手动兜底入口（必须带 ci_run_id）。
 name: Deploy
 
 on:

@@ -18,7 +18,9 @@
 //   npm run audit:visual -- --tolerance 4     放宽几何容差（默认 2px）
 //
 // ⚠️ 基线是**本机录的**：换机器 / 换字体请先 --update 重录，再提交新的基线文件。
-//    这也是它没进 npm run ci 的原因 —— 门禁留给人工确认，别在 CI 上字体一变就红。
+//    2026-10-24 起以 continue-on-error 观察期接入 CI；2027-01-01 阶段 0 修好
+//    desktop-vault 场景（保险库已迁到顶栏锁形按钮，旧脚本还在点设置左栏）后，
+//    升级为阻断门禁（CI 里 `npm run audit:visual` 失败即红）。
 //
 // ⚠️ 只读：只发 GET，不登录、不写库（与 prod-smoke 同一条底线）。
 
@@ -67,6 +69,18 @@ const NAV_CENTER_SELECTORS = [
     "[role='dialog']",
     ".MuiDialog-paper",
     "[data-workspace-nav]",
+    ".MuiTextField-root",
+    ".MuiButton-root",
+    ".MuiAlert-root",
+];
+
+/**
+ * 密码保险库已迁出设置中心（2026-12-16 P2：改成顶栏锁形按钮打开的独立弹窗），
+ * 不再有 `[data-workspace-nav]` 左栏，单列一份不含它的选择器。
+ */
+const VAULT_DIALOG_SELECTORS = [
+    "[role='dialog']",
+    ".MuiDialog-paper",
     ".MuiTextField-root",
     ".MuiButton-root",
     ".MuiAlert-root",
@@ -132,27 +146,29 @@ const SCENES = [
         ],
     },
     {
-        // 密码保险库（设置中心 → 密码保险库）。桩里的 /api/vault/keys 回 null，
-        // 于是面板落在「建库」屏：Alert + 两个主密码输入框 + 创建按钮。
+        // 密码保险库（顶栏锁形按钮 → 独立弹窗）。桩里的 /api/vault/keys 回 null，
+        // 于是落在「建库」屏：Alert + 两个主密码输入框 + 创建按钮。
+        // 2027-01-01 修正：vault 已于 2026-12-16 移出设置中心，旧场景还在点
+        // `[data-workspace-nav="vault"]`，导致 CI 视觉回归从这里中断（被
+        // continue-on-error 掩盖成假绿）。现在改为点顶栏 `打开密码保险库`。
         // ⚠️ 只覆盖「没建库 / 解锁」这一屏，**不覆盖解锁后的条目列表** ——
         //    真解锁要跑 PBKDF2 并持有真密文，桩给不了（见报告里的边界说明）。
         name: "vault",
         theme: "light",
-        openNavCenterPanel: "vault",
-        waitForText: "主密码",
-        // 建库屏的实体按钮：用来确认「已经进到面板了」，不是还停在左栏列表步
-        waitForExtraText: ["创建保险库"],
-        extraSelectors: NAV_CENTER_SELECTORS,
+        openVault: true,
+        extraSelectors: VAULT_DIALOG_SELECTORS,
     },
     {
-        // 回收站：已并入「数据安全」面板（数据保留 → 备份与恢复 → 回收站长页）。
+        // 回收站：2026-12-13 起从「备份与恢复」迁到「数据与维护 → 清理」页签
+        // （ConfigDataPanel 的 cfg-recycle 段）。2027-01-01 修正旧脚本还点 backup
+        // 面板导致 20s 等不到条目（同样被 continue-on-error 掩盖）。
         // 等桩里的条目名出现，而不是只等「回收站」三个字 —— 后者在左栏标签和
         // 分区标题里都有，骨架态也能匹配上，等于没等。
-        // ⚠️ 只等**站点页签**的两条（默认 tab=0）：分组条目在 tab=1，不切页签
-        //    根本不会渲染，把它写进来必然 20s 超时（第一版就是这么红的）。
+        // 新会话里 dataTab 默认 0（清理页签），回收站的两条站点条目会直接渲染；
+        // 分组条目在回收站自己的 tab=1，不切页签不会出现，只等站点条目。
         name: "recycle",
         theme: "light",
-        openNavCenterPanel: "backup",
+        openNavCenterPanel: "config-data",
         waitForText: "回收站",
         waitForExtraText: ["旧站点", "测试卡片"],
         extraSelectors: NAV_CENTER_SELECTORS,
@@ -665,6 +681,34 @@ async function main() {
                     if (!hasDialog) {
                         throw new Error(`${caseName}: 点了设置按钮但弹窗没出来 —— 界面坏了`);
                     }
+                }
+
+                // 密码保险库：顶栏锁形按钮 → 独立弹窗（2026-12-16 迁出设置中心）。
+                // 入口找不到 / 20 秒内没进入建库屏都直接抛错，避免量到首页壳当「一致」。
+                if (scene.openVault) {
+                    const opened = await evaluate(`(() => {
+                        const btn = [...document.querySelectorAll("button")]
+                            .find(b => (b.getAttribute("aria-label") || "") === "打开密码保险库");
+                        if (!btn) return "no-entry";
+                        btn.click();
+                        return "clicked";
+                    })()`);
+                    if (opened !== "clicked") {
+                        throw new Error(
+                            `${caseName}: 保险库入口找不到（${opened}）—— 顶栏锁形按钮选择器漂了，先修脚本再谈回归`
+                        );
+                    }
+                    await waitForCondition(
+                        evaluate,
+                        `(() => {
+                            const text = document.body.innerText || "";
+                            return !!document.querySelector("[role='dialog']")
+                                && text.includes("主密码")
+                                && text.includes("创建保险库");
+                        })()`,
+                        20_000,
+                        `${caseName}: 20 秒内保险库建库屏没就绪（缺 [role="dialog"] / 主密码 / 创建保险库）—— 停在骨架态或报错态`
+                    );
                 }
 
                 if (scene.openNavCenterPanel) {

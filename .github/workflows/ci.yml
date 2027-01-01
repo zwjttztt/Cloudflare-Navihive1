@@ -27,7 +27,7 @@
 #     步骤从 build_and_e2e 的六条 e2e 扩到 unit 的「单元测试」与 coverage 的「覆盖率分层
 #     门禁」—— 那两步会真实执行 server/sqlite-d1.ts 适配层，不开严格模式就验不出
 #     「本机全绿、上线才炸」的那类缺陷；
-#   · 视觉回归仍 continue-on-error: true（观察期不卡门）；
+#   · 视觉回归自 2027-01-01 起为阻断门禁（观察期满：修好 vault 场景的顶栏入口并重录基线）；
 #   · coverage 那边的锁与清理逻辑一行没动：拆并行后各 job 在不同 runner 上，script/tmp-tests
 #     本来就不会互删，但那是「顺便消失的问题」，不构成删掉防御逻辑的理由。
 #
@@ -444,26 +444,19 @@ jobs:
       - name: 首屏体感审计（冷热分离 + 多轮中位数）
         run: npm run audit:perf
 
-      # 视觉回归：3 视口 × 5 场景的布局指纹比对（几何 / 样式 / 元素数 / 主题态）。
-      # ⚠️ 先以**非阻断**方式接入（2026-10-24 全站复查行动项）：基线是在开发机上录的，
-      # CI 是另一台机器，字体渲染/亚像素差异会让它在两边都「绿」不了 ——
-      # 一上来就卡门只会训练出「随手 --update 重录」的坏习惯，那等于把回归网拆了。
-      # 现在的用途是**让它天天跑、把差异暴露在日志里**，等基线改在统一容器里重录
-      # （或把容差与采样收稳）之后再摘掉 continue-on-error 变真门禁。
-      - name: 视觉回归（观察期，暂不卡门）
-        # id 供下面两步读 steps.visual.outcome：continue-on-error 让这一步「不报错」，
-        # 光看步骤颜色/日志滚屏根本分不出它是过了还是差了一处 —— 而它的结论只写在
-        # 自己打出来的控制台里，滚过去就没了。
+      # 视觉回归：3 视口 × 9 场景的布局指纹比对（几何 / 样式 / 元素数 / 主题态）。
+      # 2026-10-24 以 continue-on-error 观察期接入；2026-12-31 观察期截止时核查发现
+      # 它其实一直在「假绿」——密码保险库 2026-12-16 迁到顶栏锁形按钮后，脚本还在点
+      # 设置中心左栏的 [data-workspace-nav="vault"]，desktop-vault 直接中断，
+      # 而 continue-on-error 把失败吞成了整条流水线绿灯。
+      # 2027-01-01 阶段 0：脚本改点顶栏「打开密码保险库」并重录 vault 基线，
+      # 本地 9/9 通过、CI 同跑验证后升级为阻断门禁（失败即红）。
+      - name: 视觉回归
+        # id 供下面两步读 steps.visual.outcome，Job Summary 里显式写出结论与证据位置
         id: visual
         run: npm run audit:visual
-        # 摘帽计划：观察期截止 2026-12-31。届时若基线已在统一容器（或 CI 同机）重录、
-        # 容差与采样已收稳、且连续若干次运行无意外差异，则移除 continue-on-error 升级为真门禁；
-        # 若仍未达标，需在主理人处记录决策（延期或永久保留观察期）后再动本步。
-        continue-on-error: true
 
-      # 把视觉回归的结论顶到 Job Summary 上（一行），并给出证据取法。
-      # 理由：这一步是 continue-on-error 的观察期步骤，失败时整条流水线依然绿，
-      # 唯一的信号就是这一步的 outcome —— 不显式写出来，等于没人会注意到它红了。
+      # 把视觉回归的结论顶到 Job Summary 上（一行），并给出证据取法
       - name: 视觉回归结论摘要
         if: always()
         env:
@@ -473,8 +466,8 @@ jobs:
           echo "视觉回归 outcome=${VISUAL_OUTCOME}（证据 artifact：visual-regression）"
 
       # 视觉回归的证据（artifacts/visual-regression/<时间戳>/ 下的 summary.json 与
-      # 每个用例的指纹 + diff 明细）。**if: always()** 是重点：失败与成功都要留 ——
-      # 失败的时候才最需要它，而 `if: failure()` 在 continue-on-error 的步骤上不会触发。
+      # 每个用例的指纹 + diff 明细）。**if: always()** 是重点：失败与成功都要留，
+      # 失败的时候才最需要它；`if: failure()` 对失败步骤本身也会触发，但 always() 更直接。
       - name: 视觉回归证据（成功失败都留）
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -12,6 +12,46 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-01 · v46.5.0（阶段 0：发布/运维/视觉门禁补强 + 自托管异常兜底）
+
+**要点**：按《2027-01-01 项目全面审查报告》阶段 0 落地。①**Cloudflare 生产门禁**：通过
+`cf builds workers edit` 把生产 build_command 从 `typecheck + 单测 + build` 扩为
+`typecheck + lint + check:api + check:brand + 单测 + build + check:budget`，CF 线不再只靠半截门禁；
+②**视觉回归假绿修复**：保险库 2026-12-16 迁到顶栏锁形按钮后旧脚本还在设置左栏找
+`[data-workspace-nav="vault"]`，回收站 2026-12-13 迁到「数据与维护 → 清理」后旧脚本还在点
+`backup` 面板 —— 两处中断一直被 `continue-on-error` 吞成绿灯；修好两处入口、重录全部 27 份
+基线（原基线也早已落后于近期 UI 改动），本地 27/27 连续通过，CI 升级为阻断门禁；
+③**自托管进程异常兜底**：入口新增 `uncaughtException` / `unhandledRejection` 处理 ——
+脱敏日志（Bearer/JWT/URL query/控制字符/4KB 截断）→ 停止收新请求 → 关库 → exit 1 交给容器重启；
+④**README 版本同步**：README 顶部从 v45.2.0 同步到 v46.4.1 口径并加三处一致性守卫测试；
+⑤**生产恢复演练**：VACUUM INTO 快照恢复到全新卷 + 临时容器，32 张表计数与生产逐表一致、
+`PRAGMA integrity_check=ok`、readyz/init/首页正常，生产容器零改动；生产自动备份实测正常
+（`webdav.lastAutoBackupAt` / `notesBackup.lastAutoBackupAt` = 2026-12-27T13:00:05Z）。
+**未闭环（需用户提供）**：外部 `ALERT_WEBHOOK` 地址仍缺（upgrader 该 env 为空），告警真实送达待配置。
+
+- `工程` **CF Workers Builds 生产命令加固**（Cloudflare API 生效，配置记录同步
+  `docs/architecture.md` 与 `deploy.yml` 注释）：生产 build_command 新增
+  `npm run lint && npm run check:api && npm run check:brand` 与构建后的 `npm run check:budget`；
+  完整质量门禁仍以 GitHub CI 为准（CF 仍不等 CI 全量结论，e2e/审计只在 CI）。
+- `修复` **视觉回归两处陈旧入口 + 门禁升级**（`script/visual-regression.mjs`、
+  `.github/workflows/ci.yml`、`tests/visual-baseline/*`）：vault 改点顶栏
+  `aria-label="打开密码保险库"` 并等建库屏就绪；recycle 改用
+  `openNavCenterPanel: "config-data"`（数据与维护 → 清理）；vault/recycle 指纹表独立化；
+  全部 27 份基线在当前代码重录并本地连续两轮 27/27 一致；CI 移除 `continue-on-error: true`。
+- `修复` **自托管入口全局异常兜底**（`server/entry.ts` / 新 `server/fatalErrors.ts`）：
+  统一 `beginShutdown(exitCode)` 供 SIGINT/SIGTERM（exit 0）与异常路径（exit 1）复用；
+  `describeFatalError` 脱敏并截断；`installFatalErrorHandlers` 只触发一次且回调自炸不外溢；
+  新增 `tests/fatalErrors.test.ts` 5 条；真进程故障注入（`--import` 注入未处理拒绝）实测
+  **rc=1**、日志含 `[fatal] unhandledRejection` 且 `token=SHOULD_NOT_APPEAR` 被脱敏成 `[redacted]`。
+- `文档` **README 版本同步 + 守卫**（`README.md`、`tests/readmeVersion.test.ts`）：当前版本
+  v46.4.1 + 最近 4 段更新；新测试断言 README 当前版本 = package.json = CHANGELOG 顶部，
+  且「最近更新」第一条为最新版本；修正 `script/coverage.mjs` 的过期行数注释。
+- `验证` 本地全链绿：typecheck 0 / lint 0 error（28 warning，exhaustive-deps 0/0）/
+  全量单测 4656（4655 pass、1 skip）/ build / check:budget 37/37 / audit:visual 27/27 /
+  smoke 55/55 / smoke:selfhost 33/33 / audit:a11y 0 不合格 / audit:contrast 0 处 /
+  audit:perf 通过 / check:strict-idx 零豁免 / check:api 188 端点 / check:brand 一致。
+  恢复演练快照：`/app/data/_bak/navihive-before-restore-drill-20270101.db`（sha256 `cb69d859…`）。
+
 ## 2026-12-24 · v46.4.1（AI 补全 502：模型下线说人话 + 线上换回可用模型）
 
 **要点**：用户反馈点「网站链接」右侧 AI 补全只看到「服务器暂时开小差，请稍后再试（502）」。

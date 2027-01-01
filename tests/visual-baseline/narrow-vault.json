@@ -1,6 +1,6 @@
 {
   "counts": {
-    "buttons": 42,
+    "buttons": 36,
     "groupPanels": 2,
     "cards": 3,
     "railDots": 0
@@ -31,7 +31,7 @@
           24,
           191,
           816,
-          224
+          241
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",
@@ -45,9 +45,9 @@
       {
         "rect": [
           24,
-          455,
+          472,
           816,
-          224
+          241
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",
@@ -79,7 +79,7 @@
       {
         "rect": [
           50,
-          495,
+          512,
           3,
           20
         ],
@@ -99,7 +99,7 @@
           49,
           287,
           245,
-          103
+          121
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",
@@ -115,7 +115,7 @@
           310,
           287,
           245,
-          103
+          121
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",
@@ -129,9 +129,9 @@
       {
         "rect": [
           49,
-          550,
+          568,
           245,
-          103
+          121
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",
@@ -179,7 +179,7 @@
       {
         "rect": [
           62,
-          563,
+          581,
           36,
           36
         ],
@@ -230,7 +230,7 @@
       {
         "rect": [
           225,
-          559,
+          577,
           25,
           25
         ],
@@ -281,7 +281,7 @@
       {
         "rect": [
           258,
-          558,
+          576,
           28,
           28
         ],
@@ -299,14 +299,14 @@
     "[role='dialog']": [
       {
         "rect": [
-          32,
-          90,
-          800,
-          720
+          132,
+          296,
+          600,
+          308
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",
-          "background": "rgb(255, 255, 255)",
+          "background": "rgba(255, 255, 255, 0.94)",
           "fontSize": "16px",
           "radius": "22px",
           "display": "flex",
@@ -317,66 +317,16 @@
     ".MuiDialog-paper": [
       {
         "rect": [
-          32,
-          90,
-          800,
-          720
+          132,
+          296,
+          600,
+          308
         ],
         "style": {
           "color": "rgba(0, 0, 0, 0.87)",
-          "background": "rgb(255, 255, 255)",
+          "background": "rgba(255, 255, 255, 0.94)",
           "fontSize": "16px",
           "radius": "22px",
-          "display": "flex",
-          "visibility": "visible"
-        }
-      }
-    ],
-    "[data-workspace-nav]": [
-      {
-        "rect": [
-          41,
-          199,
-          175,
-          36
-        ],
-        "style": {
-          "color": "rgba(0, 0, 0, 0.87)",
-          "background": "rgba(0, 0, 0, 0)",
-          "fontSize": "13.5px",
-          "radius": "21px",
-          "display": "flex",
-          "visibility": "visible"
-        }
-      },
-      {
-        "rect": [
-          41,
-          237,
-          175,
-          36
-        ],
-        "style": {
-          "color": "rgba(0, 0, 0, 0.87)",
-          "background": "rgba(0, 0, 0, 0)",
-          "fontSize": "13.5px",
-          "radius": "21px",
-          "display": "flex",
-          "visibility": "visible"
-        }
-      },
-      {
-        "rect": [
-          41,
-          275,
-          175,
-          36
-        ],
-        "style": {
-          "color": "rgba(0, 0, 0, 0.87)",
-          "background": "rgba(0, 0, 0, 0)",
-          "fontSize": "13.5px",
-          "radius": "21px",
           "display": "flex",
           "visibility": "visible"
         }
@@ -401,9 +351,9 @@
       },
       {
         "rect": [
-          45,
-          151,
-          175,
+          157,
+          442,
+          550,
           40
         ],
         "style": {
@@ -417,9 +367,9 @@
       },
       {
         "rect": [
-          273,
-          316,
-          510,
+          157,
+          498,
+          550,
           40
         ],
         "style": {
@@ -485,10 +435,10 @@
     ".MuiAlert-root": [
       {
         "rect": [
-          273,
-          212,
-          510,
-          88
+          157,
+          358,
+          550,
+          68
         ],
         "style": {
           "color": "rgb(1, 67, 97)",

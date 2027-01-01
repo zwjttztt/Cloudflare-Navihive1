@@ -19,19 +19,14 @@
 
 ## 🚀 最近更新
 
-当前版本 **v45.2.0**（2026-12-20）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v46.5.0**（2027-01-01）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
-- **v45.2.0**：第 9 批笔记列表逐行虚拟化（复用 `useVirtualRows`，拖拽 / 搜索 / 多选走 `forceFull` 同容器不卸载源节点）；测试内存治理 —— 本地单测并发默认 2、子进程 2048MB 堆封顶、覆盖率改用 `linked` sourcemap + c8 `--merge-async`，不再在合并阶段 OOM。
-- **v45.1.8**：站点卡片长列表行窗口虚拟化（复用 `virtualWindow`，只挂可见行 + overscan；滚动 / resize / 焦点边界都有处理），虚拟行组件按需加载、首屏预算 272 KB 未抬；排序 / 筛选 / 多选 / 编辑等形态保持全量渲染。
-- **v44.9.0**：全面审查 P3（收尾）——兼容基线统一为 `firefox >= 113`（`color-mix()` 全基线内，无需兜底）；`npm run deploy` 对齐 `cf deploy --prebuilt`；`manifest.webmanifest` 图标 URL 随发布版本化；ESLint 类型感知规则覆盖 `src/API` 与 `src/hooks`；继续拆分超长文件；README 与现状对齐。
-- **v44.8.0**：全面审查 P2——社交卡片元信息绝对化（`shared/ogMeta.ts`）、设置中心全量面板审计、未知 `/api` 前缀先回 404、无效分享回 SPA 空态、新增 `/.well-known/security.txt`。
-- **v44.7.0**：全面审查 P1——Cloudflare 明文 HTTP 统一 308 跳 HTTPS、`/api/rum` 按 IP 限流、缺失静态资源 404 一律 `no-store`、启动脚本与 Service Worker URL 版本化绕过 Zone 缓存。
-- **v44.6.0**：设置中心体验修复——外观/数据/账号页签吸顶固定、失效链接检测迁入「站点整理」、无保存项的页签不再显示保存按钮与提示语、账号与安全页签统一。
-- **v44.5.0**：设置中心 P2——密码保险库移到顶栏锁形按钮、站点整理台收进中心内、账号与安全新增 owner 专属「管理」页签。
-- **v44.4.0**：设置中心 P1——备份与恢复四块分层 + WebDAV 已配置摘要折叠、统一「即时生效 / 保存后生效」徽标、左栏恢复轻量分组标题。
-- **v44.3.0**：设置中心 P0 一致性——审计日志换同款吸顶 Tabs、图标与缩略图迁到「搜索与高级」、死链巡检提示归位、AI 切换服务商清理另一家模型 ID。
-- **v44.2.0**：修复 AI 补全仍 502——Workers AI 改 chat `messages` 格式，JSON 解析支持多段输出回退；**v44.1.1** 切换因下线失效的模型；**v44.1.0**「检查更新」改走同源 `GET /api/system/latest-version`。
-- **v44.0.0**：设置中心一致性收尾——账号吸顶头统一、页签选择记忆、左栏搜索直达页签、恢复默认外观、数据与维护保存按钮只在清理页签出现。
+- **v46.5.0**：阶段 0 质量补强——Cloudflare 生产构建加 lint/契约/品牌/预算门禁；视觉回归修好保险库与回收站陈旧入口、重录基线并升级为 CI 阻断门禁；自托管入口补 `uncaughtException` / `unhandledRejection` 脱敏日志 + 受控退出；README 版本同步并加守卫；VPS 全新卷恢复演练通过。
+- **v46.4.1**：AI 补全 502 修复——线上 `ai.textModel` 指向已下线的 `llama-3.2-3b-instruct`（上游 410 被 Cloudflare 代理替换成通用 502）；已换回 `@cf/meta/llama-3.1-8b-instruct`，并让上游 410/404 返回 400 + 可行动文案（指向「AI 设置」换模型）。
+- **v46.4.0**：125% 缩放分组栏二次修复——展开线下移到 1480（避开 Windows 经典滚动条约 17px），1480~1591 紧凑展开 140px 保留分组名、≥1592 恢复全宽；主行左槽随视口线性让位。
+- **v46.3.0**：移动端「更多操作」弹窗补「复制密码」（按 `hasPassword` 显隐、点击时按需取明文）；125% 缩放分组栏首次重设计。
+- **v46.2.x**：第 12 批真机 / 故障注入矩阵（懒块失败与离线、AI 上游多类故障、WebDAV/定时任务 e2e）与运维演练（真实回滚、cron + webhook、整站恢复）；修复配置写闸门误伤 AI 限流。
+- 更早版本见 [CHANGELOG](CHANGELOG.md) 与 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
 ## ✨ 功能总览
 

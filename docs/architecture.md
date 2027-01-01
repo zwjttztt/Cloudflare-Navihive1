@@ -334,10 +334,10 @@ JS 侧靠 `safariApiGuard` 拦，CSS 侧按「是否超出基线」逐个管理�
 
 ### 7.1 Cloudflare
 
-- 常态路径：**Cloudflare Workers Builds** 连着 GitHub，push 即构建部署。这条线**目前没有 CI 门禁**（`deploy.yml` 文件头有实测说明）。
-- **Builds 配置基线**（配置在 Cloudflare 侧，不在仓库里；重建 Worker / 换账号时按此表恢复，2026-12-17 快照）：
+- 常态路径：**Cloudflare Workers Builds** 连着 GitHub，push 即构建部署。这条线在 2027-01-01 阶段 0 起带部分 CI 门禁：构建命令含 typecheck / lint / 契约与品牌守卫 / 单测 / 构建 / 首屏体积预算，但仍**不等 GitHub CI 全量结论**（e2e、审计等更长链条只在 CI 里）。`deploy.yml` 文件头有说明。
+- **Builds 配置基线**（配置在 Cloudflare 侧，不在仓库里；重建 Worker / 换账号时按此表恢复，2027-01-01 快照）：
   - Worker 名与 `wrangler.jsonc` 的 `name` 一致：`cloudflare-navihive1`；分支 `main`；根目录 `/`。
-  - Build command：`npm ci && npm run typecheck && node script/unit-tests.mjs && npm run build`。
+  - Build command：`npm ci && npm run typecheck && npm run lint && npm run check:api && npm run check:brand && node script/unit-tests.mjs && npm run build && npm run check:budget`。
   - Deploy command：`npx cf deploy --prebuilt`；Preview command：`npx cf previews deploy`
     （产物在 `.cloudflare/output`，直接用 `wrangler deploy` 会被拒绝：`Please run cf deploy instead`）。
   - 排障时看构建记录的 `build_trigger_metadata.deploy_command`（当时的快照），不要看

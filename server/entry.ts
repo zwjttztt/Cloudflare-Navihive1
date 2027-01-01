@@ -38,6 +38,7 @@ import { NavigationAPI } from "../src/API/navigationApi";
 import { MIGRATION_VERSION } from "../src/API/methods/migration";
 import { readSchemaVersionFromFile, snapshotBeforeMigration } from "./preMigrationBackup";
 import { isPublicHost, normalizeRemoteAddress } from "./net";
+import { installFatalErrorHandlers } from "./fatalErrors";
 import { setEgressBlocked, setEgressResolver, setFetchImpl } from "../worker/safeFetch";
 import { installEgressDispatcher } from "./egressDispatch";
 import { isBlockedHost } from "../worker/util";
@@ -1011,21 +1012,37 @@ if (CRON_IN_PROCESS) scheduleCron();
 // ============ 收尾 ============
 
 let closing = false;
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => {
-        if (closing) return;
-        closing = true;
-        console.log(`\n收到 ${signal}，正在收尾…`);
-        if (cronTimer) clearTimeout(cronTimer);
-        server.close(() => {
-            try {
-                db.close(); // 不关的话 WAL 尾段不 checkpoint，别的进程读到的是旧快照
-            } catch (error) {
-                console.error("关库失败:", error);
-            }
-            process.exit(0);
-        });
-        server.closeIdleConnections();
-        setTimeout(() => process.exit(0), 3000).unref();
+
+/**
+ * 统一收尾：停止接新连接 + 清定时器 → 等在途请求结束 → 关库（否则 WAL 尾段不
+ * checkpoint，别的进程读到旧快照）→ 退出；3s 后还没关完就强制退出兜底。
+ * 收到信号时 exitCode=0；未捕获异常 / 未处理拒绝时 exitCode=1（交给容器重启）。
+ */
+function beginShutdown(exitCode: number, reason: string): void {
+    if (closing) return;
+    closing = true;
+    console.log(`\n${reason}，正在收尾…`);
+    if (cronTimer) clearTimeout(cronTimer);
+    server.close(() => {
+        try {
+            db.close();
+        } catch (error) {
+            console.error("关库失败:", error);
+        }
+        process.exit(exitCode);
     });
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(exitCode), 3000).unref();
+}
+
+// 进程级兜底（2027-01-01 阶段 0）：Node 22 下未处理的 Promise 拒绝默认会直接
+// 终止进程且只有一截裸栈。这里统一走脱敏日志 + 受控收尾 + exit(1)，容器
+// restart: unless-stopped 会拉起；只记录不退出（吞错）或什么都不做（裸死）都不合要求。
+installFatalErrorHandlers(process, (kind, detail) => {
+    console.error(`[fatal] ${kind}：进程将受控退出（exit 1）并交给容器重启\n${detail}`);
+    beginShutdown(1, `捕获到未处理异常（${kind}）`);
+});
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => beginShutdown(0, `收到 ${signal}`));
 }
