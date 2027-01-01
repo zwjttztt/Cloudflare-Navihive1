@@ -12,6 +12,20 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-01 · v46.7.0（阶段 1 首批：启动自检纯提取 + hook 豁免 18→10 + 覆盖率短板与质量棘轮）
+
+**要点**：按《2027-01-01 项目全面审查报告》阶段 1 落地低风险、可验证的首批治理。
+① **`server/startupChecks.ts` 纯提取**：把 `server/entry.ts` 的 4+1 类启动误配告警与本地快照陈旧检查抽成可注入时钟/fs 的纯函数，新增 6 条行为测试（此前随 entry.ts 长期 0% 行覆盖）；
+② **hook 依赖豁免 18 → 10**：8 处改为模块级纯函数 / ref 快照 / 稳定依赖（AttachmentManager 的 `isImage`/`isDocument`、AttachmentPreviewDialog、BackupDialog、EditGroupDialog、FolderAppearanceDialog、TagColorDialog、SiteNoteDialog、useNotes），余下 10 处保留首屏挂载型 effect、AI 内容指纹与 `api` 单例等有意取舍；
+③ **覆盖率质量可观测 + 棘轮**：新增 `npm run coverage:by-file`（按文件函数/分支短板 + ≥1000 行大文件覆盖率，仅报告，CI coverage job 增一步）与 `tests/qualityRatchet.test.ts`（hook 豁免 ≤10、源码文本断言测试 ≤132、>1000 行文件 ≤13、单文件 ≤2500 行，只许降不许升）。
+
+- `重构` **启动自检纯提取**（`server/entry.ts` / 新 `server/startupChecks.ts` / `tests/startupChecks.test.ts`）：`collectStartupWarnings(input)` 保持原顺序与原文案，`logStartupWarnings` 负责打印；测试覆盖五类误配组合、快照阈值与自定义目录、fs 异常静默不阻断、输出顺序。
+- `重构` **8 处 exhaustive-deps 豁免改真实依赖/ref**（见上）：`npm run lint` 仍 0 error 且 `react-hooks/exhaustive-deps 0/0`；首轮试点 12 处时 index 达 259.05 KB（超 5% 余量线 259.0476），回退 4 处后恢复 258.95 KB / 5.04% 余量，**不抬预算**。
+- `工程` **按文件覆盖率短板报告与质量棘轮**（`script/coverageByFile.mjs`、`package.json`、`ci.yml`、`tests/qualityRatchet.test.ts`）：排除与 `coverage.mjs` 一致的入口/纯类型文件，按函数覆盖升序与 ≥1000 行大文件打印；棘轮防止专项治理后回退。
+- `工程` **开发依赖审计评估**：`npm audit fix --dry-run --json` 结果显示 high 6 / moderate 14 的修复多为 **major 降级**（如 `ws` → `@cloudflare/vite-plugin` 0.1.1），会破坏 toolchainPin 与现有 pin 策略；生产依赖 `npm audit --omit=dev` 仍 0 漏洞，故本批不自动改锁，留待上游兼容版本并继续由 Dependabot 跟进。
+- `验证` 本地全链绿：typecheck 0 / lint 0 error（28 warning，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass、1 skip）/ build / check:budget 37/37（index 258.95 KB，5.04% 余量）/ audit:visual 27/27 / smoke 55/55 / audit:a11y 0 不合格 / audit:contrast 0 处 / check:strict-idx 零豁免 / check:api 188 端点 / check:brand 一致 / coverage:by-file 通过。
+- **阶段 1 剩余项（未在本批完成，避免高风险大改）**：`App.tsx` / `SiteSettingsModal` / `SiteCard` / `GroupCard` / `loginGuard` 的大规模纯拆分；130+ 源码文本断言测试的分级迁移 ≥30%；首屏预算回收 ≥5 KB（当前余量 5.04%，距 5% 警戒线仅约 0.4 KB）；开发依赖告警在上游兼容版本出现后处理。
+
 ## 2027-01-01 · v46.6.0（视觉回归门禁口径修正：几何差异观察、中断/页面错误必红）
 
 **要点**：v46.5.0 首次把视觉回归 `continue-on-error` 摘掉后，CI 实跑（run 53141881675）

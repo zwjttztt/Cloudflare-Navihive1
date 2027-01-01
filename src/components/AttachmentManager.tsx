@@ -57,6 +57,14 @@ export interface AttachmentManagerApi {
 }
 type FilterKind = "all" | "image" | "document" | "other";
 
+// 纯判定提到组件外：模块级稳定引用，useMemo 不必把它们列进 deps 也不会每次渲染失效
+function isImage(f: AttachmentManagerFile): boolean {
+    return f.mime.startsWith("image/");
+}
+function isDocument(f: AttachmentManagerFile): boolean {
+    return !isImage(f) && f.mime !== "application/octet-stream";
+}
+
 const FILTERS: { value: FilterKind; label: string }[] = [
     { value: "all", label: "全部" },
     { value: "image", label: "图片" },
@@ -225,9 +233,6 @@ export default function AttachmentManager({
         // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅在 open 变化时重跑；内部异步逻辑用 live 标志防重复拉取
     }, [open]);
 
-    const isImage = (f: AttachmentManagerFile) => f.mime.startsWith("image/");
-    const isDocument = (f: AttachmentManagerFile) => !isImage(f) && f.mime !== "application/octet-stream";
-
     const filtered = useMemo(() => {
         if (!files) return [];
         switch (filter) {
@@ -240,7 +245,6 @@ export default function AttachmentManager({
             default:
                 return files;
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅依赖 files / filter；isImage / isDocument 是稳定纯函数
     }, [files, filter]);
 
     const shown = filtered.slice(0, visible);

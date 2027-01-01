@@ -388,6 +388,9 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
      * 这个 ref 仍兼作 SWR 缓存里的 summary 字段（命中缓存时沿用那一档）。
      */
     const summaryRef = useRef(swrHit?.summary ?? false);
+    // mount effect 只在挂载时铺一次底账，用 ref 读 swrHit 而不把它列进 deps
+    const swrHitRef = useRef(swrHit);
+    swrHitRef.current = swrHit;
 
 /** 拉列表 / 重建状态时把 rev 的底账重铺一遍 */
     const seedRevs = useCallback((list: Note[]) => {
@@ -402,10 +405,10 @@ export function useNotes({ api, onError, onNotify, onNoteConflict, firstDelayMs 
     // 就开始编辑，没有底账的话第一笔保存拿不到 rev（走 baseRev=快照的旧路径）。
     // 必须在声明顺序上早于 mount-reload 那个 effect：先铺底账、再后台校准。
     useEffect(() => {
-        if (swrHit) seedRevs(swrHit.notes);
+        const hit = swrHitRef.current;
+        if (hit) seedRevs(hit.notes);
         // 只在挂载时铺一次；之后由 reload / 写入回填维护
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [seedRevs]);
 
     const reload = useCallback(async () => {
         try {

@@ -9,7 +9,7 @@
 // 为什么要单独的弹窗而不是塞进「重命名」对话框：改名字和改颜色是两种不同的意图，
 // 前者是「我写错了」，后者是「我想让它更好认」。同一个输入框里塞两件事，
 // 用户得先理解「这次是要改哪一个」。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
@@ -35,15 +35,19 @@ export default function TagColorDialog({ open, tag, onSave, onClose }: TagColorD
     // 编辑副本：保存/取消之前不动真实状态
     const [color, setColor] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
+    // 只在 tag?.id / open 变化时重置草稿，不跟随对象引用（用 ref 读打开时的值）
+    const tagRef = useRef(tag);
+    tagRef.current = tag;
 
     useEffect(() => {
-        if (tag) {
+        const current = tagRef.current;
+        if (current) {
             // 脏数据（手改过库 / 旧版本）可能不在调色板里 → 按「无色」起手，
             // 免得界面显示一个自己渲染不出来的值。
-            setColor(isFolderColor(tag.color) ? tag.color : null);
+            setColor(isFolderColor(current.color) ? current.color : null);
             setSaving(false);
         }
-    }, [tag?.id, open]); // eslint-disable-line react-hooks/exhaustive-deps -- 仅在 tag?.id / open 变化时重置表单
+    }, [tag?.id, open]);
 
     const submit = async () => {
         setSaving(true);

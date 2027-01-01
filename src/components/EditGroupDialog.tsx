@@ -63,18 +63,19 @@ const EditGroupDialog: React.FC<EditGroupDialogProps> = ({
     const isCreate = mode === "create";
     const groupId = group?.id;
     const groupName = group?.name;
+    // 用 ref 读打开瞬间的名字，避免把 groupName 放进 deps 导致输入被父渲染弹回原名
+    const groupNameRef = React.useRef(groupName);
+    groupNameRef.current = groupName;
 
-    // 弹窗每次打开时初始化名称。
-    // 依赖里只放 open / groupId / isCreate，**故意不含 groupName**：父组件每次渲染
-    // 都会传一个新的 group 对象，跟着它走的话，用户刚改了一个字，下一次渲染就会
-    // 把输入框弹回原名（表现是「打字打不进去」）。名字只在打开那一刻取一次就够了。
+    // 弹窗每次打开时初始化名称；依赖只放 open / groupId / isCreate。
+    // 之前为了避开 groupName 的引用抖动必须 disable exhaustive-deps；
+    // 改成读 ref 后 ESLint 与行为都满足「只在打开那一刻取一次」。
     React.useEffect(() => {
         if (!open) return;
-        setName(isCreate ? "" : groupName ?? "");
+        setName(isCreate ? "" : groupNameRef.current ?? "");
         setShowDeleteConfirm(false);
         setDeleteConfirmText("");
         setCopiedTick(false);
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅在 open / groupId / isCreate 变化时重置表单
     }, [open, groupId, isCreate]);
 
     const handleSave = () => {

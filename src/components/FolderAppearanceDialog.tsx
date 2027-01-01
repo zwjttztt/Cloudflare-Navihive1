@@ -4,7 +4,7 @@
 // 数据按约定枚举存：icon 存图标名（FOLDER_ICONS 里的 key），color 存十六进制色值。
 // 渲染端只认自己清单里的名字 —— 脏数据（手改过库 / 旧版本）直接按默认样式画，
 // 不会因为一个未知字符串把左栏打崩。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
@@ -31,14 +31,18 @@ export default function FolderAppearanceDialog({ open, folder, onSave, onClose }
     const [icon, setIcon] = useState("");
     const [color, setColor] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
+    // 只在 folder?.id / open 变化时重置草稿，不跟随对象引用（用 ref 读打开时的值）
+    const folderRef = useRef(folder);
+    folderRef.current = folder;
 
     useEffect(() => {
-        if (folder) {
-            setIcon(folder.icon ?? "");
-            setColor(folder.color ?? null);
+        const current = folderRef.current;
+        if (current) {
+            setIcon(current.icon ?? "");
+            setColor(current.color ?? null);
             setSaving(false);
         }
-    }, [folder?.id, open]); // eslint-disable-line react-hooks/exhaustive-deps -- 仅在 folder?.id / open 变化时重置表单
+    }, [folder?.id, open]);
 
     const submit = async () => {
         setSaving(true);

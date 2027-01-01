@@ -14,7 +14,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { mkdir, readFile } from "node:fs/promises";
-import { readdirSync, statSync } from "node:fs";
 import { timingSafeEqual, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import path from "node:path";
@@ -37,7 +36,8 @@ import { classifyHelperExitCode, rollbackTerminalEvent } from "./upgradeHealth";
 import { NavigationAPI } from "../src/API/navigationApi";
 import { MIGRATION_VERSION } from "../src/API/methods/migration";
 import { readSchemaVersionFromFile, snapshotBeforeMigration } from "./preMigrationBackup";
-import { isPublicHost, normalizeRemoteAddress } from "./net";
+import { normalizeRemoteAddress } from "./net";
+import { logStartupWarnings } from "./startupChecks";
 import { installFatalErrorHandlers } from "./fatalErrors";
 import { setEgressBlocked, setEgressResolver, setFetchImpl } from "../worker/safeFetch";
 import { installEgressDispatcher } from "./egressDispatch";
@@ -958,53 +958,18 @@ server.listen(PORT, HOST, () => {
     console.log(`  定时任务   ${CRON_IN_PROCESS ? "进程内每小时（NAVIHIVE_CRON=0 关闭，改用 POST /__cron）" : "关闭（用 POST /__cron 外部触发）"}`);
     console.log(`  XFF 信任   ${TRUST_XFF === "1" ? "开（取 X-Forwarded-For 作为真实 IP）" : "关（限速共用一个 unknown 桶）"}`);
     console.log(`  X-Real-IP 信任 ${TRUST_X_REAL_IP === "1" ? "开（需反代覆盖写入）" : "关（只按 XFF / socket 对端分桶）"}`);
-    if (TRUST_X_REAL_IP === "1" && TRUST_XFF !== "1") {
-        console.warn("⚠️ 设了 NAVIHIVE_TRUST_X_REAL_IP=1 但 NAVIHIVE_TRUST_XFF=0：X-Real-IP 只在两个开关都开时才读，当前设置无效（入口也会把该头删掉）。");
-    }
-    // 「配置本身能跑但跑错了」的两类情况，不报错、不阻断启动，只在这里说一句：
-    // 它们的共同点是**现象离原因很远**（定时任务悄悄不跑 / 一个人输错密码全站被锁），
-    // 等发现时往往已经过了很久。
-    if (!CRON_IN_PROCESS && !CRON_TOKEN) {
-        console.warn("⚠️ NAVIHIVE_CRON=0 且没配 NAVIHIVE_CRON_TOKEN：定时任务既不在进程内跑、也没有外部触发口，等于全关。二选一：去掉 NAVIHIVE_CRON=0，或配 token 后用 crontab/systemd timer 打 POST /__cron。");
-    }
-    if (isPublicHost(HOST) && TRUST_XFF === "1") {
-        console.warn(`⚠️ 监听地址是 ${HOST}（非回环），而 XFF 信任是开的：客户端随手加一个 X-Forwarded-For 就能换一个限速桶，把登录爆破限速绕过去。前面确实挡了可信反代就忽略本条；直接暴露到公网请设 NAVIHIVE_TRUST_XFF=0。`);
-    }
-    // AUTH_SECRET 缺失已在启动前 assertAuthConfigOrExit() 挡掉（直接退出），这里不再重复
-    if (serverEnv.AUTH_ENABLED !== "true") {
-        console.warn("⚠️ AUTH_ENABLED 不是 true：站点当前无需登录即可读写，仅建议内网调试时这么用。");
-    }
-    // ---- 启动自检：本地快照是否太久没更新（DATA-10 配套，非阻塞）----
-    // 只在「已经有快照、但最新一份超过阈值」时才 warn，不阻断启动。
-    // 没有快照文件 = 静默（操作者可能还没到备份这一步，或压根不放本目录）。
-    // 扫描目录默认是数据库所在目录（scripts/backup-sqlite.mjs 默认也把快照放这儿），
-    // 可用 NAVIHIVE_BACKUP_DIR 指向你 crontab 实际写备份的目录；
-    // 阈值用 NAVIHIVE_BACKUP_WARN_DAYS（默认 30）。详情见 deploy/selfhost.md 第七节。
-    {
-        const warnDays = Number(process.env.NAVIHIVE_BACKUP_WARN_DAYS || "30");
-        const scanDir = process.env.NAVIHIVE_BACKUP_DIR || path.dirname(path.resolve(DB_FILE));
-        try {
-            const stem = path.basename(DB_FILE).replace(/\.[^.]+$/, "");
-            const re = new RegExp(
-                "^" + stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "-.+\\.db$"
-            );
-            const files = readdirSync(scanDir).filter((f) => re.test(f));
-            if (files.length > 0) {
-                const newest = Math.max(
-                    ...files.map((f) => statSync(path.join(scanDir, f)).mtimeMs)
-                );
-                const days = Math.floor((Date.now() - newest) / 86_400_000);
-                if (days >= warnDays) {
-                    console.warn(
-                        `⚠️ 距上次本地快照已 ${days} 天（阈值 ${warnDays} 天）：建议运行 node scripts/backup-sqlite.mjs 备份，` +
-                            `或检查定时任务是否还在跑。`
-                    );
-                }
-            }
-        } catch {
-            // 目录不存在 / 无权限都静默跳过：自检失败绝不能阻断启动
-        }
-    }
+    // 启动自检（误配提醒 + 本地快照陈旧检查）纯逻辑在 server/startupChecks.ts，
+    // 可注入时钟 / fs 做行为测试；这里只负责打印，原顺序与原文案保持不变。
+    logStartupWarnings({
+        env: process.env,
+        host: HOST,
+        trustXff: TRUST_XFF === "1",
+        trustXRealIp: TRUST_X_REAL_IP === "1",
+        cronInProcess: CRON_IN_PROCESS,
+        cronToken: CRON_TOKEN,
+        authEnabled: serverEnv.AUTH_ENABLED === "true",
+        dbFile: DB_FILE,
+    });
 });
 
 if (CRON_IN_PROCESS) scheduleCron();

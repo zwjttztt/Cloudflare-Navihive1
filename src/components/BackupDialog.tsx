@@ -157,6 +157,9 @@ export function BackupPanel({
 }: BackupPanelProps) {
     /** 正文的滚动容器（WebDAV 测试结果出来后要滚到它底部，见下面那个 effect） */
     const scrollRef = useRef<HTMLDivElement | null>(null);
+    // 外部 webdavConfig 是重取/重挂载时的初值，不进 effect deps（避免保存后表单被外部 prop 冲掉）
+    const webdavConfigRef = useRef(webdavConfig);
+    webdavConfigRef.current = webdavConfig;
 
     // 页签选择本会话内持久化；initialTab（命令面板直达恢复页）变化时仍由下方 effect 接管
     const [tab, setTab] = usePersistedTab("navihive:tab:backup", initialTab);
@@ -268,7 +271,7 @@ export function BackupPanel({
             initialTabRef.current = initialTab;
             setTab(initialTab);
         }
-        setConfig(webdavConfig);
+        setConfig(webdavConfigRef.current);
         setTestResult(null);
         setLocalFile(null);
         setLocalData(null);
@@ -288,8 +291,7 @@ export function BackupPanel({
         setOverwrite(false);
         setImportProgress(null);
         setRestoring(false);
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在挂载 / initialTab 变化时重跑；不跟随外部 webdavConfig，避免表单被清空
-    }, [initialTab]);
+    }, [initialTab, setTab]);
 
     const handleConfigChange = (field: keyof WebDavConfig) => (
         e: React.ChangeEvent<HTMLInputElement>

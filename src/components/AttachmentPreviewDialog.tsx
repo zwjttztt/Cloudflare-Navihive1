@@ -106,6 +106,11 @@ export default function AttachmentPreviewDialog({
     /** 显示名：重命名成功后要以服务端返回的为准 */
     const [filename, setFilename] = useState("");
     const idRef = useRef<string | null>(null);
+    // target / 回调每次渲染可能是新字面量：effect 只按 id 重取，用 ref 读最新值，不进 deps
+    const targetRef = useRef(target);
+    targetRef.current = target;
+    const onSaveContentRef = useRef(onSaveContent);
+    onSaveContentRef.current = onSaveContent;
 
     const id = target?.id ?? null;
 
@@ -124,8 +129,8 @@ export default function AttachmentPreviewDialog({
         setImageLoaded(false);
         setEditing(false);
         setRenaming(false);
-        setFilename(target?.filename ?? "");
-        setMime(target?.mime ?? "");
+        setFilename(targetRef.current?.filename ?? "");
+        setMime(targetRef.current?.mime ?? "");
         setSize(0);
 
         void (async () => {
@@ -164,7 +169,7 @@ export default function AttachmentPreviewDialog({
                 setStatus("ready");
                 // 用户需求：弹窗打开附件直接就是可编辑状态（不必先点「编辑」）。
                 // 仅在「给了保存能力 + 文本可编辑」时进编辑态；图片 / 二进制 / 超大只读不进。
-                if (onSaveContent && isTextMime(type) && body.length <= EDITABLE_MAX_CHARS) setEditing(true);
+                if (onSaveContentRef.current && isTextMime(type) && body.length <= EDITABLE_MAX_CHARS) setEditing(true);
             } catch (err) {
                 if (!live) return;
                 setStatus("error");
@@ -176,7 +181,6 @@ export default function AttachmentPreviewDialog({
             live = false;
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅依赖 id；objectUrl 在清理逻辑里按引用回收
     }, [id]);
 
     const isImage = mime.startsWith("image/");

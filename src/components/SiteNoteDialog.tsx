@@ -18,7 +18,7 @@
 // ⚠️ 这里 import 了 markdown 渲染层（markdownToReact）。这在**首屏**是禁忌
 // （它会把 markdown-it 整包拖进首页），但本文件只被 SiteCard 用 lazy() 引，
 // 属于「打开才下载」的块 —— 体积预算那条守卫盯的是首屏，这里安全。
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
     Box,
     Button,
@@ -75,6 +75,9 @@ export default function SiteNoteDialog({ site, onClose }: Props) {
     const notify = useNotify();
     const boundId = site.note_id ?? null;
     const boundTitle = site.note_title || "";
+    // 兜底标题只在打开那一刻取，不进 preview effect 的 deps（避免父渲染触发重取）
+    const boundTitleRef = useRef(boundTitle);
+    boundTitleRef.current = boundTitle;
     // 绑过就先给预览；没绑直接进选择器
     const [mode, setMode] = useState<"preview" | "picker">(boundId != null ? "preview" : "picker");
     const [notes, setNotes] = useState<NoteRow[] | null>(null);
@@ -141,7 +144,7 @@ export default function SiteNoteDialog({ site, onClose }: Props) {
             if (!alive) return;
             setPreview({
                 status: "ok",
-                title: note.title || boundTitle || "未命名笔记",
+                title: note.title || boundTitleRef.current || "未命名笔记",
                 body,
                 empty: !note.content.trim(),
             });
@@ -149,8 +152,6 @@ export default function SiteNoteDialog({ site, onClose }: Props) {
         return () => {
             alive = false;
         };
-        // boundTitle 只在兜底标题时用到，不该作为依赖触发重取
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [mode, boundId, notesBridge]);
 
     const filtered = useMemo(() => {
