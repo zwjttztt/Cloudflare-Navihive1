@@ -5,7 +5,10 @@
 //   1. react-hooks/exhaustive-deps 显式豁免：18 → 10（改为 ref / 稳定依赖 / 模块级纯函数；
 //      余下 10 处是首屏挂载型 effect、AI 内容指纹依赖、api 单例故意留依赖等有意取舍，
 //      再往下压会顶破首屏 index 的 5% 余量线，见 v46.7.0 预算复测）；
-//   2. 读源码文本的测试文件数：132（含静态红线守卫，不误伤安全不变量；新行为测试优先用 DOM）；
+//   2. 读源码/配置做**断言**的测试文件数：35（v46.7.0 审查修正：原先用 `readFileSync\(`
+//      一刀切数到了 132，但其中 ~97 个只是 `projectDir()` helper 里的
+//      `readFileSync(resolve(dir, "package.json"))`——那不是源码耦合，是定位仓库根。
+//      精确口径只算真正读了 src/ worker/ server/ shared/ docs/ 等路径做断言的文件）；
 //   3. >1000 行的 src 文件数：13（大文件拆分只许减不许增）；
 //   4. 单文件行数上限：2500（App.tsx 当前 2485，给拆分留明确的硬天花板）。
 // 降基线必须连同对应改动一起提交并写明理由，不能静默放宽。
@@ -47,7 +50,7 @@ const testFiles = walk(path.join(ROOT, "tests"), n => /\.test\.tsx?$/.test(n));
 
 const BASE = {
     hookDisables: 10,
-    sourceAssertionTests: 132,
+    sourceAssertionTests: 35,
     largeFiles: 13,
     maxFileLines: 2500,
 };
@@ -65,18 +68,27 @@ test("react-hooks/exhaustive-deps 显式豁免只许降不许升（基线 10）"
     );
 });
 
-test("读源码文本的测试文件数只许降不许升（基线 132）", () => {
+test("读源码/配置做断言的测试文件数只许降不许升（基线 35，精确口径）", () => {
     const hits: string[] = [];
     for (const f of testFiles) {
-        if (path.basename(f) === "qualityRatchet.test.ts") continue; // 本守卫自己要扫源码
+        if (path.basename(f) === "qualityRatchet.test.ts") continue;
         const text = readFileSync(f, "utf8");
-        if (/readSrcFile|readIndexCss|readFileSync\(/.test(text)) {
-            hits.push(path.basename(f));
-        }
+        // 精确口径：排除 projectDir() 里的 `readFileSync(resolve(dir, "package.json"))`，
+        // 只算真正读了 src/ worker/ server/ shared/ 等源码/配置路径做断言的调用。
+        const reads = [
+            ...text.matchAll(
+                /(?:readSrcFile|readIndexCss|readFileSync)\s*\(\s*(?:path\.)?(?:join|resolve)\s*\([^)]*\)/g
+            ),
+        ].map(m => m[0]);
+        const hasRealRead = reads.some(r =>
+            /(src|worker|server|shared|docs|index\.css|CHANGELOG|README|Dockerfile|docker-compose|\.github|precache|public)/.test(r)
+        );
+        const onlyPkg = reads.length > 0 && reads.every(r => /package\.json/.test(r));
+        if (hasRealRead && !onlyPkg) hits.push(path.basename(f));
     }
     assert.ok(
         hits.length <= BASE.sourceAssertionTests,
-        `源码文本断言测试 ${hits.length} > 基线 ${BASE.sourceAssertionTests}`
+        `源码/配置断言测试 ${hits.length} > 基线 ${BASE.sourceAssertionTests}`
     );
 });
 

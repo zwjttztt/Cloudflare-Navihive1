@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v46.7.0**（2027-01-01）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v46.7.1**（2027-01-01）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v46.7.1**：质量棘轮口径修正——源码文本断言测试从粗算 132 精确到 **35**（原口径把 ~97 个仅用 `readFileSync(resolve(dir, "package.json"))` 定位仓库根的 `projectDir()` helper 误计为源码耦合），阶段 1 剩余项据此大幅缩减。
 - **v46.7.0**：阶段 1（可维护性与测试质量）——自托管启动自检纯提取并补 6 条行为测试；18 处 hook 依赖豁免降到 10 处；新增按文件覆盖率短板报告与四项质量棘轮测试；依赖自动修复评估为不安全（多为 major 降级）暂留档。
 - **v46.5.0**：阶段 0 质量补强——Cloudflare 生产构建加 lint/契约/品牌/预算门禁；视觉回归修好保险库与回收站陈旧入口并重录基线；自托管入口补 `uncaughtException` / `unhandledRejection` 脱敏日志 + 受控退出；README 版本同步并加守卫；VPS 全新卷恢复演练通过。
 - **v46.4.1**：AI 补全 502 修复——线上 `ai.textModel` 指向已下线的 `llama-3.2-3b-instruct`（上游 410 被 Cloudflare 代理替换成通用 502）；已换回 `@cf/meta/llama-3.1-8b-instruct`，并让上游 410/404 返回 400 + 可行动文案（指向「AI 设置」换模型）。

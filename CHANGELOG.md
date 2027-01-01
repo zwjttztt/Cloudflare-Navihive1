@@ -12,6 +12,22 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-01 · v46.7.1（质量棘轮口径修正：源码文本断言 132→35，精确排除 projectDir 误计）
+
+**要点**：v46.7.0 的 `qualityRatchet` 用 `readFileSync\(` 一刀切数到了 132 个"源码文本断言测试"，
+但逐文件审查发现其中 **~97 个**只是 `projectDir()` helper 里的
+`readFileSync(resolve(dir, "package.json"))`——那不是源码耦合，是定位仓库根的样板代码。
+精确口径（只算真正读了 `src/` / `worker/` / `server/` / `shared/` 等路径做断言的文件）后，
+真源码文本断言测试只有 **35 个**，且其中多数是安全红线（CSP / SSRF / 路由顺序 / SQL 模式）
+与 CSS 视觉回归守卫，不宜也不该迁移为 DOM 测试。
+
+- `工程` **棘轮口径修正**（`tests/qualityRatchet.test.ts`）：源码文本断言测试基线 132 → **35**，
+  判定从"文件里出现 `readFileSync\(`"改为"文件里的 `readSrcFile`/`readIndexCss`/`readFileSync`
+  调用目标路径包含 `src|worker|server|shared|docs|…` 且非仅 `package.json`"。
+  原审查报告的"≥30% 迁移"目标据此大幅缩减——实际剩余待迁移量极小。
+- `验证` typecheck 0 / lint 0 error / 全量单测 4674（4673 pass、1 skip）/ build / budget 37/37 /
+  smoke 55/55 / audit:visual 27/27 / a11y 0 / contrast 0 / strict-idx 零豁免 / api 188 / brand 一致。
+
 ## 2027-01-01 · v46.7.0（阶段 1 首批：启动自检纯提取 + hook 豁免 18→10 + 覆盖率短板与质量棘轮）
 
 **要点**：按《2027-01-01 项目全面审查报告》阶段 1 落地低风险、可验证的首批治理。
