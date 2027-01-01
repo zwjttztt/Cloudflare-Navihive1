@@ -12,6 +12,23 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-01 · v46.6.0（视觉回归门禁口径修正：几何差异观察、中断/页面错误必红）
+
+**要点**：v46.5.0 首次把视觉回归 `continue-on-error` 摘掉后，CI 实跑（run 53141881675）
+确认了原始注释里的跨机器字体差异：27 个用例中 **20 个一致**（首页/设置/记事本/分享），
+**7 个 MUI 对话框表单场景**（vault / recycle / audit × 3 视口）仅按钮宽度、文本框高度、
+对话框高度差 10~22px，全部来自 Ubuntu 与 Windows 的中文字体度量，不是布局回归。
+于是修正门禁口径（并已写入 ci.yml 注释与复核日 2027-04-01）：
+- 几何/样式「有差异」(status=diff) 继续作为观察项，不阻断；
+- 新增 `script/visualGate.mjs` + `script/visual-gate.mjs`（CI `视觉回归门禁` 步骤）：
+  脚本中断（error）、页面自身报错（page-errors）、缺基线（no-baseline）、缺证据/损坏/
+  0 用例/update 模式一律**阻断** —— 保险库/回收站陈旧入口那类假绿正是这一类，必须先堵死；
+- 统一容器重录基线后再评估把 diff 升级为阻断（复核日 2027-04-01）。
+- `测试` 新增 `tests/visualGate.test.ts` 6 条表驱动用例（放行 diff、阻断 error/page-errors/
+  no-baseline/缺失/损坏/0 用例/带错误用例/自相矛盾 diff）。
+- `验证` typecheck 0 / lint 0 error / `tests/visualGate` 6/6 / 本地 `visual-gate` 放行最新
+  summary；CI 与 CF/VPS 验证见 Release 正文。
+
 ## 2027-01-01 · v46.5.0（阶段 0：发布/运维/视觉门禁补强 + 自托管异常兜底）
 
 **要点**：按《2027-01-01 项目全面审查报告》阶段 0 落地。①**Cloudflare 生产门禁**：通过
@@ -20,7 +37,8 @@
 ②**视觉回归假绿修复**：保险库 2026-12-16 迁到顶栏锁形按钮后旧脚本还在设置左栏找
 `[data-workspace-nav="vault"]`，回收站 2026-12-13 迁到「数据与维护 → 清理」后旧脚本还在点
 `backup` 面板 —— 两处中断一直被 `continue-on-error` 吞成绿灯；修好两处入口、重录全部 27 份
-基线（原基线也早已落后于近期 UI 改动），本地 27/27 连续通过，CI 升级为阻断门禁；
+基线（原基线也早已落后于近期 UI 改动），本地 27/27 连续通过，并尝试在 CI 升级为阻断门禁
+（跨机字体差异的实测结论与最终口径见 v46.6.0）；
 ③**自托管进程异常兜底**：入口新增 `uncaughtException` / `unhandledRejection` 处理 ——
 脱敏日志（Bearer/JWT/URL query/控制字符/4KB 截断）→ 停止收新请求 → 关库 → exit 1 交给容器重启；
 ④**README 版本同步**：README 顶部从 v45.2.0 同步到 v46.4.1 口径并加三处一致性守卫测试；
@@ -37,7 +55,9 @@
   `.github/workflows/ci.yml`、`tests/visual-baseline/*`）：vault 改点顶栏
   `aria-label="打开密码保险库"` 并等建库屏就绪；recycle 改用
   `openNavCenterPanel: "config-data"`（数据与维护 → 清理）；vault/recycle 指纹表独立化；
-  全部 27 份基线在当前代码重录并本地连续两轮 27/27 一致；CI 移除 `continue-on-error: true`。
+  （`openNavCenterPanel: "config-data"`（数据与维护 → 清理）；vault/recycle 指纹表独立化；
+  全部 27 份基线在当前代码重录并本地连续两轮 27/27 一致；CI 先移除 `continue-on-error: true`，
+  实测跨机字体差异后由 v46.6.0 改为「中断阻断 + 几何观察」口径）。
 - `修复` **自托管入口全局异常兜底**（`server/entry.ts` / 新 `server/fatalErrors.ts`）：
   统一 `beginShutdown(exitCode)` 供 SIGINT/SIGTERM（exit 0）与异常路径（exit 1）复用；
   `describeFatalError` 脱敏并截断；`installFatalErrorHandlers` 只触发一次且回调自炸不外溢；

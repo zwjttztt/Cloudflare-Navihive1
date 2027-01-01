@@ -19,9 +19,10 @@
 
 ## 🚀 最近更新
 
-当前版本 **v46.5.0**（2027-01-01）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v46.6.0**（2027-01-01）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
-- **v46.5.0**：阶段 0 质量补强——Cloudflare 生产构建加 lint/契约/品牌/预算门禁；视觉回归修好保险库与回收站陈旧入口、重录基线并升级为 CI 阻断门禁；自托管入口补 `uncaughtException` / `unhandledRejection` 脱敏日志 + 受控退出；README 版本同步并加守卫；VPS 全新卷恢复演练通过。
+- **v46.6.0**：视觉回归门禁口径修正——CI 实跑确认 20/27 一致、7 个 MUI 对话框场景仅因跨机字体差 10~22px；几何差异继续观察，新增 `visual-gate` 对脚本中断 / 页面报错 / 缺基线 / 缺证据强制阻断（根治此前数周的「假绿」）。
+- **v46.5.0**：阶段 0 质量补强——Cloudflare 生产构建加 lint/契约/品牌/预算门禁；视觉回归修好保险库与回收站陈旧入口并重录基线；自托管入口补 `uncaughtException` / `unhandledRejection` 脱敏日志 + 受控退出；README 版本同步并加守卫；VPS 全新卷恢复演练通过。
 - **v46.4.1**：AI 补全 502 修复——线上 `ai.textModel` 指向已下线的 `llama-3.2-3b-instruct`（上游 410 被 Cloudflare 代理替换成通用 502）；已换回 `@cf/meta/llama-3.1-8b-instruct`，并让上游 410/404 返回 400 + 可行动文案（指向「AI 设置」换模型）。
 - **v46.4.0**：125% 缩放分组栏二次修复——展开线下移到 1480（避开 Windows 经典滚动条约 17px），1480~1591 紧凑展开 140px 保留分组名、≥1592 恢复全宽；主行左槽随视口线性让位。
 - **v46.3.0**：移动端「更多操作」弹窗补「复制密码」（按 `hasPassword` 显隐、点击时按需取明文）；125% 缩放分组栏首次重设计。
