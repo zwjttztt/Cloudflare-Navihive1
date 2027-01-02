@@ -115,12 +115,12 @@
 - `src/components/PasswordHealthDialog.tsx:2, 12`
 - `src/utils/passwordGenerator.ts:2, 4, 9`
 - `src/utils/passwordHealth.ts:2, 8`
-- `src/App.tsx:352`、`src/components/AccountDialog.tsx:120, 246, 842`
+- `src/App.tsx:349`、`src/components/AccountDialog.tsx:120, 246, 842`
 
 ### 方案 B — 端到端加密保险库（vault）
 PBKDF2→AES-GCM 信封加密、服务端只存密文。覆盖 `vault` 域的传输层、服务端方法、迁移（schema 26）、弹窗与加密层。
 出现：
-- `src/App.tsx:1732`、`src/API/types.ts:882`、`src/API/mock.ts:361`
+- `src/App.tsx:1668`、`src/API/types.ts:882`、`src/API/mock.ts:361`
 - `src/API/clientMethods/vault.ts:2`、`src/API/methods/vault.ts:2`、`src/API/methods/migration.ts:87, 538`、`src/API/methods/internals.ts:89`
 - `src/components/VaultDialog.tsx:2`、`src/utils/vaultCrypto.ts:2`
 

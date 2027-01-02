@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.1.0（阶段 1 弹窗专用 hook 下沉懒块：App.tsx 1929→1868 行，首屏余量 6.8KB）
+
+**要点**：把四个只服务懒弹窗的编排 hook 连同调用处一起搬出首屏，继续兑现审查报告阶段 1「首屏距 5% 警戒线余量 ≥5 KB」的验收标准。`App.tsx` 1929→**1868 行**，首屏 `index` 262937→**257620 B**（预算 272 KB、5% 线 264601 B，余量从 2.3 KB 提到 **6.8 KB**）。
+
+- `重构` **设置写逻辑下沉**（`NavCenterDialogBundle.tsx` / `AccountDialogGate.tsx` 新增 / `navCenterDialogProps.ts` / `App.tsx`）：`useSiteSettings` 不再在首屏常驻；App 只准备一份 `settingsInputs`，由懒块自己补上 `onError` / `onLogout` 并调用。设置中心与账号弹窗两处消费点共用同一份入参，行为不变。
+- `重构` **三个弹窗专用 hook 进懒装配层**（新增 `AddSiteDialogGate.tsx` / `BookmarkImportDialogGate.tsx` / `TagManagerDialogGate.tsx`）：`useNewSiteAiAssist`（超时 + 请求号防串台）、`useBookmarkImport`（写库）、`useTagOpsActions`（改名 / 合并整份写回与撤销）分别跟着各自弹窗按需装配；`OverlayHost` 改为直接透传 gate props，不再逐条复制回调名。
+- `工程` **守卫与文档同步**（`tests/addSiteDialogAi.dom.test.tsx` / `docs/architecture.md` / `docs/codes.md`）：AI 补全守卫跟随实现迁到 `AddSiteDialogGate` 并保留反跑空断言；架构文档补记实测拆分边界——整棵视图层或全量 hook 编排经大状态对象搬运会涨约 6~10 KB，在本预算下不适用；行号台账同步到现行 `App.tsx:349` / `App.tsx:1668`。
+- `验证` typecheck 0 / lint 0 error（29 warning，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass、1 skip）/ build / check:budget 37/37（257620 B）/ smoke 55/55 / audit:visual 27/27 全一致 / a11y 0 不合格 / contrast 0 处 / coverage 两层通过（第 1 层 533/533 100%、第 2 层 90.6%）/ strict-idx 零豁免 / api 188 端点 / brand 一致 / e2e:auth 87/87 / e2e:chunk / e2e:ai-fault 全绿。
+- `后续` 阶段 1 剩余：`useBulkActions` 仍因批量删除确认与标签管理删除两处消费点留在首屏，需连同那两处确认 / 弹窗一起下沉；`SiteSettingsModal` / `SiteCard` / `GroupCard` 三个千行组件纯拆分；dev 依赖 6 high / 6 moderate 等上游兼容版本；外部 `ALERT_WEBHOOK` 地址待用户提供后做真实送达验收。
+
 ## 2027-01-02 · v47.0.0（阶段 1 App.tsx 拆分：2482→1929 行，命令表下沉懒块首屏反降 2.3KB）
 
 **要点**：`src/App.tsx` 从 **2482 行降到 1929 行**。关键一刀是把只在 Ctrl/Cmd + K 打开时才需要的命令域（`useAppCommands` 324 行 + `useCommandPaletteSources` 97 行 + `commandsWithNotes`）整体下沉到新懒块 `src/components/CommandPaletteGate.tsx`，由 `OverlayHost` 按需挂载 —— 命令表不再白压首屏，`index` 从 265160 B 降到 **262937 B**（预算 272 KB / 5% 线 265264 B，余量从 ~0.1KB 回到 **2.3KB**）。其余按「小接口纯提取」拆出 8 个域 hook，8 处长篇历史决策说明归位到 `docs/app-design-notes.md`（并登记 `docs/README.md`）。

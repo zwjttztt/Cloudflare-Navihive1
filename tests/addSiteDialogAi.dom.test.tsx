@@ -256,17 +256,22 @@ test("hooks/useNewSiteAiAssist.ts：AI 请求必须有序号、超时兜底与�
     );
 });
 
-test("App.tsx：真的接上了 useNewSiteAiAssist，且把补全动作给了新增弹窗", () => {
+test("App.tsx → AddSiteDialogGate：AI 补全状态机随弹窗懒加载，且把补全动作给了新增弹窗", () => {
     const src = stripComments(readFileSync(resolve(projectDir(), "src", "App.tsx"), "utf8"));
-    assert.match(src, /=\s*useNewSiteAiAssist\(\{/, "逻辑搬走后必须真的调用（否则两条静态守卫都会绿而产品无效）");
+    const gate = stripComments(
+        readFileSync(resolve(projectDir(), "src", "components", "AddSiteDialogGate.tsx"), "utf8")
+    );
+    assert.match(src, /<AddSiteDialogGate[\s\S]*?\{\.\.\.aiAssistInputs\}/, "App 要把补全入参交给懒装配层");
+    // 阶段 1 下沉到懒块后，守卫跟着实现走；下面三条都是反跑空断言。
+    assert.match(gate, /=\s*useNewSiteAiAssist\(\{/, "懒装配层必须真的调用（否则两条静态守卫都会绿而产品无效）");
     assert.match(
-        src,
-        /handleAiComplete:\s*handleAiCompleteNew/,
+        gate,
+        /handleAiComplete,\s*handleCloseAddSiteWithAiReset/,
         "返回值要接回原来的引用名，新增弹窗的 onAiComplete 才拿得到",
     );
     assert.match(
-        src,
-        /onAiComplete=\{\(\) => \{ void handleAiCompleteNew\(\); \}\}/,
+        gate,
+        /onAiComplete=\{\(\) => \{ void handleAiComplete\(\); \}\}/,
         "AddSiteDialog 上要真挂上补全回调（no-misused-promises 要求事件回调显式丢弃 Promise）",
     );
 });

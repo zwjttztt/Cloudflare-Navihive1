@@ -19,10 +19,18 @@ import {
     type NavCenterDialogArgsForBundle,
 } from "./navCenterDialogProps";
 import { useBackupController } from "../hooks/useBackupController";
+import { useSiteSettings } from "../hooks/useSiteSettings";
 
 export default function NavCenterDialogBundle({ args }: { args: NavCenterDialogArgsForBundle }) {
     const backup = useBackupController(args.backupDeps);
+    // 「网站设置 / 管理员凭据」的写逻辑只在中心打开时才装配（阶段 1 从 App.tsx 下沉）：
+    // onError / onLogout 复用中心已有的控制器入口，App 不必把七个回调逐条传来传去。
+    const settings = useSiteSettings({
+        ...args.settingsInputs,
+        onError: args.backupDeps.handleError,
+        onLogout: args.handleLogout,
+    });
     return (
-        <NavigationCenterDialog {...buildNavCenterDialogProps({ ...args, backup })} />
+        <NavigationCenterDialog {...buildNavCenterDialogProps({ ...args, ...settings, backup })} />
     );
 }

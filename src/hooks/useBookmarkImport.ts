@@ -24,7 +24,7 @@ export type BookmarkImportApi = {
     createSite(input: Site): Promise<Site | undefined>;
 };
 
-type UseBookmarkImportParams = {
+export type UseBookmarkImportParams = {
     api: BookmarkImportApi;
     groups: GroupWithSites[];
     /** 图标 API 模板（来自网站设置） */

@@ -33,14 +33,12 @@ import FirstRunGuide from "./components/FirstRunGuide";
 import BuildBadge from "./components/BuildBadge";
 import { useDocumentEffects } from "./hooks/useDocumentEffects";
 import { useConfigController } from "./hooks/useConfigController";
-import { useSiteSettings } from "./hooks/useSiteSettings";
 import { useCollapseController } from "./hooks/useCollapseController";
 import { useSiteSearch } from "./hooks/useSiteSearch";
 import { useAccountSession } from "./hooks/useAccountSession";
 import { usePwaInstall } from "./hooks/usePwaInstall";
 import { useHistoryStack } from "./hooks/useHistoryStack";
 import { useNotify } from "./hooks/useNotify";
-import { useNewSiteAiAssist } from "./hooks/useNewSiteAiAssist";
 import { useSites } from "./hooks/useSites";
 import { useSiteSync } from "./hooks/useSiteSync";
 import { useMultiSelect } from "./hooks/useMultiSelect";
@@ -50,7 +48,6 @@ import { useReducedMotionHint } from "./hooks/useReducedMotionHint";
 import { useOfflineSyncEffects } from "./hooks/useOfflineSyncEffects";
 import { useAddBookmarklet } from "./hooks/useAddBookmarklet";
 import { useFirstRunGuideState } from "./hooks/useFirstRunGuideState";
-import { useTagOpsActions } from "./hooks/useTagOpsActions";
 import { useAiDomain } from "./hooks/useAiDomain";
 import { AiContext } from "./context/AiContext";
 import { useAppDialogs } from "./hooks/useAppDialogs";
@@ -58,7 +55,6 @@ import { useThemeController } from "./hooks/useThemeController";
 import { useOverlayScrollLock } from "./hooks/useOverlayScrollLock";
 import { useSortController } from "./hooks/useSortController";
 import { useSiteCreator } from "./hooks/useSiteCreator";
-import { useBookmarkImport } from "./hooks/useBookmarkImport";
 import { useSiteActions } from "./hooks/useSiteActions";
 import { useGroupActions } from "./hooks/useGroupActions";
 import { useUndoRedo } from "./hooks/useUndoRedo";
@@ -94,11 +90,11 @@ import HeaderGroupsButton from "./components/HeaderGroupsButton";
 // 新增卡片 / 新建分组：点「新增」才用得到，懒加载。
 // ⚠️ 注意 OverlayHost 里那五个（命令面板 / 书签导入 / 标签管理 / 两个 AI 弹窗）也走 lazy，
 //    但它们写在 OverlayHost 里 —— 别只在这里数 lazy( 的个数，得看每个组件的 import 语句本身。
-const AddSiteDialog = lazy(() => import("./components/AddSiteDialog"));
+const AddSiteDialogGate = lazy(() => import("./components/AddSiteDialogGate"));
 const ImportPreviewDialog = lazy(() => import("./components/ImportPreviewDialog"));
 const EditGroupDialog = lazy(() => import("./components/EditGroupDialog"));
 // 账号管理（改账号密码 / 恢复密钥 / 邀请码 / 登录设备 / 注销）：从「设置」进入，懒加载
-const AccountDialog = lazy(() => import("./components/AccountDialog"));
+const AccountDialogGate = lazy(() => import("./components/AccountDialogGate"));
 // 注销确认弹窗只有点「注销当前账号」才会用到，懒加载省首屏体积。
 // ⚠️ 只给普通账号：站点所有者不渲染这个入口（后端也拒 owner），见下面 onDeleteAccount。
 const DeleteAccountDialog = lazy(() => import("./components/DeleteAccountDialog"));
@@ -111,7 +107,7 @@ const NotesOverlay = lazy(() => import("./components/NotesOverlay"));
 import type { NavCenterPanelId } from "./components/navigationCenter/model";
 // 「设置」中心的入参对象在这里显式标注类型（见 return 上方那段 navCenterArgs）：
 // 只在类型位置上用到，编译后被擦掉，不会把中心那块代码拽回首屏包。
-import type { NavCenterDialogArgsForBundle } from "./components/navCenterDialogProps";
+import type { NavCenterDialogArgsForBundle, SiteSettingsInputs } from "./components/navCenterDialogProps";
 // App ↔ 记事本之间的两座桥（站点侧 / 笔记侧）：整块在 components/app/notesBridges.ts
 import { createNotesBridge } from "./components/app/notesBridges";
 import { useNotesDomain } from "./hooks/useNotesDomain";
@@ -725,16 +721,6 @@ function App() {
         handleError,
     });
 
-    // ---- 标签重命名 / 合并 ----
-    // 改一个标签会同时动几十张卡片，所以走「整份写回 + 提示条上给一次撤销」，
-    // 不做逐条修改（逐条改到一半失败就是半改名状态，没法收拾）。
-    const { renameTagWithUndo, mergeTagsWithUndo } = useTagOpsActions({
-        tags,
-        applyTagOps,
-        setActiveTags,
-        notify,
-    });
-
     // ---- AI 助手 + 语义搜索 / 标签建议域 ----
     // 整段收进 hooks/useAiDomain（阶段 1 纯提取），返回变量名与原先一致。
     const {
@@ -835,56 +821,6 @@ function App() {
     // 避免刷新重复弹窗。整个 effect 搬进 hooks/useAddBookmarklet.ts（2026-12）。
     useAddBookmarklet({ isAuthenticated, groups, handleOpenAddSite });
 
-    // 新增站点弹窗的 AI 补全（超时 + 请求号防串台）整套搬到 hooks/useNewSiteAiAssist.ts。
-    // 引用点名字保持不变，下面的 JSX 一行都不用改。
-    const {
-        aiBusy: aiBusyNew,
-        aiMessage: aiMessageNew,
-        aiMessageError: aiMessageErrorNew,
-        handleAiComplete: handleAiCompleteNew,
-        handleCloseAddSiteWithAiReset,
-    } = useNewSiteAiAssist({
-        siteAi,
-        newSite,
-        setNewSite,
-        groupNames: groups.map(g => g.name),
-        allTags,
-        openAddSite,
-        closeAddSite: handleCloseAddSite,
-    });
-
-    // 「网站设置 / 管理员凭据」的写逻辑：整段搬到 hooks/useSiteSettings.ts
-    // （临时配置编辑、凭据提交、整批保存）。独立弹窗已退场，open / close 那套不再有。
-    const {
-        handleSaveAuthCredentials,
-        pickAccent,
-        handleConfigInputChange,
-        handleConfigSliderChange,
-        tempGlassBlur,
-        handleGlassBlurChange,
-        handleSaveConfig,
-    } = useSiteSettings({
-        api,
-        notify,
-        onError: handleError,
-        onLogout: handleLogout,
-        configs,
-        setConfigs,
-        tempConfigs,
-        setTempConfigs,
-        setAccentPreview,
-        authUsername,
-        authCurrentPassword,
-        authNewPassword,
-        setAuthUsername,
-        setAuthCurrentPassword,
-        setAuthNewPassword,
-        savingAuth,
-        setSavingAuth,
-        setOpenAccount,
-        setSavingConfig,
-    });
-
     /**
      * 「上次推到服务端的内容」缓存，usePrefSync 与 useBackupController 共用：
      * 打开同步开关时后者会立刻推一次并记下内容，前者才不会转头又原样推一遍。
@@ -977,16 +913,6 @@ function App() {
     const handleGroupAccentChange = useGroupAccent(api, setConfigs, notify);
 
     const runLinkCheck = useLinkCheck(groups, notify, setDeadLinks, setDeadOnly);
-
-    // 书签导入的写库过程搬到 hooks/useBookmarkImport（解析 / 差异 / 预览三处都有用例，
-    // 缺的就是「确认之后到底往库里写了什么」这一层，搬出来它才能被单独测到）。
-    const { importBookmarks } = useBookmarkImport({
-        api,
-        groups,
-        iconApi: configs["site.iconApi"] ?? "",
-        refresh: fetchData,
-        onNotify: notify,
-    });
 
     // ---- 一键全部折叠 / 展开 ----
     // 分组折叠：本机存储 / 跨标签页同步 / 「全部折叠」开关整套搬到
@@ -1110,8 +1036,28 @@ function App() {
         Number(configs["site.backgroundMaskOpacity"])
     );
 
+    // 「网站设置 / 管理员凭据」的写逻辑随设置中心一起懒加载（阶段 1 从 App.tsx 下沉）
+    const settingsInputs: SiteSettingsInputs = {
+        api, notify, configs, setConfigs, tempConfigs, setTempConfigs, setAccentPreview,
+        authUsername, authCurrentPassword, authNewPassword,
+        setAuthUsername, setAuthCurrentPassword, setAuthNewPassword,
+        savingAuth, setSavingAuth, setOpenAccount, setSavingConfig,
+    };
+
     // 历史决策说明见 docs/app-design-notes.md#app-note-5
+    // 新增弹窗的 AI 补全状态机随弹窗一起懒加载（阶段 1 从 App.tsx 下沉）
+    const aiAssistInputs = {
+        siteAi,
+        newSite,
+        setNewSite,
+        groupNames: groups.map(g => g.name),
+        allTags,
+        openAddSite,
+        closeAddSite: handleCloseAddSite,
+    };
+
     const navCenterArgs: NavCenterDialogArgsForBundle = {
+        settingsInputs,
         api,
         groups,
         configs,
@@ -1125,21 +1071,13 @@ function App() {
         fetchData,
         notify,
         runLinkCheck: () => { void runLinkCheck(); },
-        handleSaveConfig: async () => {
-            await handleSaveConfig();
-        },
         tempConfigs,
         setTempConfigs,
-        handleConfigInputChange,
-        handleConfigSliderChange,
-        pickAccent,
         setAccentPreview,
         radius,
         setRadius,
         fontScale,
         setFontScale,
-        tempGlassBlur,
-        handleGlassBlurChange,
         glassEffects,
         setGlassEffects,
         offlineFull,
@@ -1197,7 +1135,6 @@ function App() {
         setAuthUsername,
         setAuthCurrentPassword,
         setAuthNewPassword,
-        handleSaveAuthCredentials,
         savingAuth,
         recoveryConfigured,
         handleGenerateRecoveryKey,
@@ -1573,9 +1510,8 @@ function App() {
                     </ChunkBoundary>
 
                     <ChunkBoundary when={openAddSite}>
-                        <AddSiteDialog
+                        <AddSiteDialogGate
                             open={openAddSite}
-                            onClose={handleCloseAddSiteWithAiReset}
                             site={newSite}
                             onInputChange={handleSiteInputChange}
                             showPassword={showNewSitePassword}
@@ -1584,10 +1520,7 @@ function App() {
                             onFetchIcon={handleFetchNewSiteIcon}
                             onCreate={handleCreateSite}
                             ai={siteAi}
-                            aiBusy={aiBusyNew}
-                            aiMessage={aiMessageNew}
-                            aiMessageError={aiMessageErrorNew}
-                            onAiComplete={() => { void handleAiCompleteNew(); }}
+                            {...aiAssistInputs}
                         />
                     </ChunkBoundary>
                     {/* 「设置」统一中心（2026-10-29）：桌面顶栏按钮与移动端底栏
@@ -1605,8 +1538,11 @@ function App() {
                         「不活跃停用」同样对所有者不开放（后端扫描本就跳过 owner），
                         普通账号仍会被自动治理。 */}
                     <ChunkBoundary when={openAccount}>
-                    <AccountDialog
+                    <AccountDialogGate
                         open={openAccount}
+                        settingsInputs={settingsInputs}
+                        onError={handleError}
+                        onLogout={handleLogout}
                         onClose={() => setOpenAccount(false)}
                         sites={allSitesWithCreds}
                         auth={{
@@ -1619,7 +1555,6 @@ function App() {
                             else if (field === "currentPassword") setAuthCurrentPassword(value);
                             else setAuthNewPassword(value);
                         }}
-                        onSaveAuth={() => void handleSaveAuthCredentials()}
                         saving={savingAuth}
                         currentUser={currentUser}
                         recoveryKeyConfigured={recoveryConfigured}
@@ -1849,8 +1784,11 @@ function App() {
                     bookmarkImport={{
                         open: bookmarkOpen,
                         onClose: () => setBookmarkOpen(false),
-                        onImport: importBookmarks,
-                        groups: groups,
+                        groups,
+                        api,
+                        iconApi: configs["site.iconApi"] ?? "",
+                        refresh: fetchData,
+                        onNotify: notify,
                     }}
                     bulkBar={{
                         visible: multiSelect && sortMode === SortMode.None,
@@ -1908,10 +1846,12 @@ function App() {
                         tags: allTags,
                         counts: tagCounts,
                         onDeleteTag: deleteTagWithUndo,
-                        onRenameTag: renameTagWithUndo,
-                        onMergeTags: (sources, target) => mergeTagsWithUndo(sources, target),
                         onAiSuggest: () => setAiSuggestOpen(true),
                         onClose: () => setTagManagerOpen(false),
+                        tagMap: tags,
+                        applyTagOps,
+                        setActiveTags,
+                        notify,
                     }}
                 />
                 {/* 部署版本徽标（右下角）：记事本页是整屏覆盖，徽标会压在正文上，

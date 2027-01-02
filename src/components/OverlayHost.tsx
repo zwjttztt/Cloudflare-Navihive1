@@ -17,20 +17,21 @@ import ConfirmDialog from "./ConfirmDialogGate";
 // 它是最干净的一刀 —— 代价是首次进入多选时要等一个小数百 KB 的块。
 // 类型只用得到这几条，单独走 import type（编译期擦除，不会把组件本体拖回主包）。
 import type { CommandPaletteGateProps } from "./CommandPaletteGate";
+import type { BookmarkImportDialogGateProps } from "./BookmarkImportDialogGate";
+import type { TagManagerDialogGateProps } from "./TagManagerDialogGate";
 import type { AiConfigClient as AiConfigClientLike } from "./AiAssistantDialog";
 import type { AiAssistant } from "../hooks/useAiAssistant";
 import type { GroupWithSites } from "../types";
 import type { DuplicateHit } from "../utils/duplicate";
-import type { ParsedBookmarkGroup } from "../utils/bookmarks";
 import ChunkBoundary from "./ChunkBoundary";
 
 // 命令面板连同它的 324 行命令表 / 笔记跳转来源整块下沉到懒块（阶段 1）：
 // 只有 Ctrl/Cmd + K 打开时才下载与计算，首屏不再为它付字节。
 const CommandPaletteGate = lazy(() => import("./CommandPaletteGate"));
-const BookmarkImportDialog = lazy(() => import("./BookmarkImportDialog"));
+const BookmarkImportDialogGate = lazy(() => import("./BookmarkImportDialogGate"));
 const AiSuggestDialog = lazy(() => import("./AiSuggestDialog"));
 const AiAssistantDialog = lazy(() => import("./AiAssistantDialog"));
-const TagManagerDialog = lazy(() => import("./TagManagerDialog"));
+const TagManagerDialogGate = lazy(() => import("./TagManagerDialogGate"));
 const BulkActionBar = lazy(() => import("./BulkActionBar"));
 
 export interface OverlayHostProps {
@@ -58,13 +59,7 @@ export interface OverlayHostProps {
         activeGroupId: number | null;
     };
     commandPalette: CommandPaletteGateProps;
-    bookmarkImport: {
-        open: boolean;
-        onClose: () => void;
-        onImport: (groups: ParsedBookmarkGroup[]) => Promise<number>;
-        /** 现有分组：导入前用来判断哪些链接库里已经有了 */
-        groups: GroupWithSites[];
-    };
+    bookmarkImport: BookmarkImportDialogGateProps;
     /** 批量操作条：只在多选且非排序模式时出现 */
     bulkBar: {
         visible: boolean;
@@ -108,16 +103,7 @@ export interface OverlayHostProps {
         allTags: string[];
         onApply: (picked: { id: number; tags: string[] }[]) => void;
     };
-    tagManager: {
-        open: boolean;
-        tags: string[];
-        counts: Record<string, number>;
-        onDeleteTag: (tag: string) => void;
-        onRenameTag?: (from: string, to: string) => void;
-        onMergeTags?: (sources: string[], target: string) => void;
-        onAiSuggest?: () => void;
-        onClose: () => void;
-    };
+    tagManager: TagManagerDialogGateProps;
     /** 「设置 → AI 设置」：开关、模型服务、凭据与测试连接 */
     aiAssistant: {
         open: boolean;
@@ -200,12 +186,7 @@ export default function OverlayHost({
 
             {/* 浏览器书签批量导入 */}
             <ChunkBoundary when={bookmarkImport.open}>
-                <BookmarkImportDialog
-                    open={bookmarkImport.open}
-                    onClose={bookmarkImport.onClose}
-                    onImport={bookmarkImport.onImport}
-                    groups={bookmarkImport.groups}
-                />
+                <BookmarkImportDialogGate {...bookmarkImport} />
             </ChunkBoundary>
 
             {/* 批量多选：底部操作条（删除 / 星标 / 标签 / 移动分组） */}
@@ -280,16 +261,7 @@ export default function OverlayHost({
 
             {/* 标签管理：集中删标签，删掉即从所有卡片上摘掉 */}
             <ChunkBoundary when={tagManager.open}>
-                <TagManagerDialog
-                    open={tagManager.open}
-                    tags={tagManager.tags}
-                    counts={tagManager.counts}
-                    onDeleteTag={tagManager.onDeleteTag}
-                    onRenameTag={tagManager.onRenameTag}
-                    onMergeTags={tagManager.onMergeTags}
-                    onAiSuggest={tagManager.onAiSuggest}
-                    onClose={tagManager.onClose}
-                />
+                <TagManagerDialogGate {...tagManager} />
             </ChunkBoundary>
 
             {/* AI 标签建议：看完勾一勾再落地，不自动改库 */}

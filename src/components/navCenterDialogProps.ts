@@ -174,7 +174,20 @@ export interface NavCenterDialogArgs {
 }
 
 /** App 侧交给懒块的参数：`backup` 由懒块自己算出来，App 不需要也不该提供 */
-export type NavCenterDialogArgsForBundle = Omit<NavCenterDialogArgs, "backup">;
+export type SiteSettingsInputs = Omit<Parameters<typeof useSiteSettings>[0], "onError" | "onLogout">;
+
+/** App 侧交给懒块的参数：backup 与网站设置写逻辑都由懒块自己算出来 */
+export type NavCenterDialogArgsForBundle = Omit<
+    NavCenterDialogArgs,
+    | "backup"
+    | "handleSaveConfig"
+    | "handleConfigInputChange"
+    | "handleConfigSliderChange"
+    | "pickAccent"
+    | "tempGlassBlur"
+    | "handleGlassBlurChange"
+    | "handleSaveAuthCredentials"
+> & { settingsInputs: SiteSettingsInputs };
 
 export function buildNavCenterDialogProps(args: NavCenterDialogArgs): import("./NavigationCenterDialog").NavigationCenterDialogProps {
     const {
