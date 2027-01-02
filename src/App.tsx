@@ -81,13 +81,9 @@ import {
     SortMode,
     headerSearchSlotSx,
 } from "./constants";
-import HeaderSearchBox from "./components/HeaderSearchBox";
-import HeaderActionsSlot from "./components/HeaderActionsSlot";
+import AppHeaderActions from "./components/app/AppHeaderActions";
+import AppFiltersBar from "./components/app/AppFiltersBar";
 import LoginScreen from "./components/LoginScreen";
-import SearchStatusLine from "./components/SearchStatusLine";
-import SearchFacets from "./components/SearchFacets";
-import DisplayControls from "./components/DisplayControls";
-import HeaderGroupsButton from "./components/HeaderGroupsButton";
 // 弹窗 / 全屏页的主要 lazy 声明与挂载收在 components/app/AppDialogsLayer.tsx；
 // 快捷键与保险库这两个小而独立的弹窗仍在本文件按需挂载。
 // 命令面板 / 书签导入 / 标签管理 / 两个 AI 弹窗则在 OverlayHost 里 ——
@@ -116,9 +112,6 @@ import SiteListBody from "./components/SiteListBody";
 // 体积上它很便宜：一个容器 + 两行字 + 一个按钮，纯 DOM + 共用的面板样式
 // （见 components/panelStyles.ts），不吃额外的 MUI 组件。
 import SiteListErrorState from "./components/SiteListErrorState";
-// 标签筛选栏只在「有用过的标签 / 检出失效链接 / 正在按星标筛」时才出现，
-// 首屏绝大多数时候渲染它也是白占体积 —— 走 lazy，块按需下载。
-const TagBar = lazy(() => import("./components/TagBar"));
 // 超宽屏右侧辅助栏：只在 ≥1920 挂载，懒块避免首屏预算被它吃掉。
 const NavAuxRail = lazy(() => import("./components/NavAuxRail"));
 // 历史决策说明见 docs/app-design-notes.md#app-note-3
@@ -1234,154 +1227,136 @@ function App() {
                         headerCompact={headerCompact}
                         clock={<HeaderClock compact={headerCompact} />}
                         actions={
-                            <>
-                                {sortMode === SortMode.None && (
-                                    <Box className='nav-header-search' sx={headerSearchSlotSx}>
-                                    <HeaderSearchBox
-                                        searchInputRef={searchInputRef}
-                                        searchPanelRef={searchPanelRef}
-                                        searchQuery={searchQuery}
-                                        setSearchQuery={setSearchQuery}
-                                        setActiveResult={setActiveResult}
-                                        setSearchFocused={setSearchFocused}
-                                        searchAnchor={searchAnchor}
-                                        setSearchAnchor={setSearchAnchor}
-                                        dropdownOpen={dropdownOpen}
-                                        historyOpen={historyOpen}
-                                        query={query}
-                                        results={flatResults}
-                                        activeResult={activeResult}
-                                        openResult={openResult}
-                                        searchHistory={searchHistory}
-                                        applyHistoryTerm={applyHistoryTerm}
-                                        clearSearchHistory={clearSearchHistory}
-                                        headerCompact={headerCompact}
-                                        semantic={{
-                                            enabled: semanticSearch,
-                                            onToggle: setSemanticSearch,
-                                            ready: ai.ready,
-                                            reason: ai.reason,
-                                            busy: semanticBusy,
-                                        }}
-                                    />
-                                    </Box>
-                                )}
-                                {/* 窄桌面（900~1343px）的分组入口：这一段左栏没有、底栏也没有 */}
-                                {sortMode === SortMode.None && (
-                                    <HeaderGroupsButton
-                                        onOpen={event => {
-                                            setMobileGroupsAnchor(event.currentTarget);
-                                            setGroupsAnchorFromTop(true);
-                                        }}
-                                        open={Boolean(mobileGroupsAnchor)}
-                                        count={displayedGroups.length}
-                                        onExitViewport={handleExitGroupsButtonViewport}
-                                    />
-                                )}
-                                {/* 显示控制：星标 / 当前视图（点开是密度与主题）/ 多选。
-                                    紧跟搜索：这几项都属于「当下怎么看这个列表」 */}
-                                {sortMode === SortMode.None && (
-                                    <DisplayControls
-                                        viewMode={viewMode}
-                                        setViewMode={setViewMode}
-                                        density={density}
-                                        setDensity={setDensity}
-                                        multiSelect={multiSelect}
-                                        setMultiSelect={setMultiSelect}
-                                        exitMultiSelect={exitMultiSelect}
-                                        starFilter={starFilter}
-                                        setStarFilter={setStarFilter}
-                                        themeMode={themeMode}
-                                        setThemeMode={setThemeMode}
-                                        favoritesEnabled={favoritesEnabled}
-                                        onFavoritesEnabledChange={setFavoritesEnabled}
-                                        onStartGroupSort={startGroupSort}
-                                    />
-                                )}
-                                <HeaderActionsSlot
-                                    sortMode={sortMode}
-                                    onOpenVault={() => setVaultOpen(true)}
-                                    onSaveGroupOrder={() => { void handleSaveGroupOrder(); }}
-                                    onSaveSiteSort={() => { void handleSaveSiteSort(); }}
-                                    onCancelSort={cancelSort}
-                                    onQuickAdd={handleQuickAdd}
-                                    addTargetName={quickAddTargetName}
-                                    onOpenAddGroup={handleOpenAddGroup}
-            onOpenNotes={() => setNotesOpen(true)}
-            notesCount={notesCount}
-                                    onMenuOpen={handleMenuOpen}
-                                    menuOpen={navCenterOpen}
-                                />
-                            </>
+                            <AppHeaderActions
+                                sortMode={sortMode}
+                                headerCompact={headerCompact}
+                                headerSearchSlotSx={headerSearchSlotSx}
+                                search={{
+                                    searchInputRef,
+                                    searchPanelRef,
+                                    searchQuery,
+                                    setSearchQuery,
+                                    setActiveResult,
+                                    setSearchFocused,
+                                    searchAnchor,
+                                    setSearchAnchor,
+                                    dropdownOpen,
+                                    historyOpen,
+                                    query,
+                                    results: flatResults,
+                                    activeResult,
+                                    openResult,
+                                    searchHistory,
+                                    applyHistoryTerm,
+                                    clearSearchHistory,
+                                }}
+                                semantic={{
+                                    enabled: semanticSearch,
+                                    onToggle: setSemanticSearch,
+                                    ready: ai.ready,
+                                    reason: ai.reason,
+                                    busy: semanticBusy,
+                                }}
+                                groupsButton={{
+                                    onOpen: event => {
+                                        setMobileGroupsAnchor(event.currentTarget);
+                                        setGroupsAnchorFromTop(true);
+                                    },
+                                    open: Boolean(mobileGroupsAnchor),
+                                    count: displayedGroups.length,
+                                    onExitViewport: handleExitGroupsButtonViewport,
+                                }}
+                                display={{
+                                    viewMode,
+                                    setViewMode,
+                                    density,
+                                    setDensity,
+                                    multiSelect,
+                                    setMultiSelect,
+                                    exitMultiSelect,
+                                    starFilter,
+                                    setStarFilter,
+                                    themeMode,
+                                    setThemeMode,
+                                    favoritesEnabled,
+                                    onFavoritesEnabledChange: setFavoritesEnabled,
+                                    onStartGroupSort: startGroupSort,
+                                }}
+                                actions={{
+                                    sortMode,
+                                    onOpenVault: () => setVaultOpen(true),
+                                    onSaveGroupOrder: () => { void handleSaveGroupOrder(); },
+                                    onSaveSiteSort: () => { void handleSaveSiteSort(); },
+                                    onCancelSort: cancelSort,
+                                    onQuickAdd: handleQuickAdd,
+                                    addTargetName: quickAddTargetName,
+                                    onOpenAddGroup: handleOpenAddGroup,
+                                    onOpenNotes: () => setNotesOpen(true),
+                                    notesCount,
+                                    onMenuOpen: handleMenuOpen,
+                                    menuOpen: navCenterOpen,
+                                }}
+                            />
                         }
                     />
 
-                    {/* 标签筛选栏：有用过的标签、或检出失效链接时才出现 */}
-                    {sortMode === SortMode.None &&
-                        !loading &&
-                        (allTags.length > 0 || deadCount > 0 || starFilter) && (
-                            <ChunkBoundary>
-                                <TagBar
-                                    tags={allTags}
-                                    activeTags={activeTags}
-                                    onToggleTag={toggleActiveTag}
-                                    onClearTags={() => setActiveTags([])}
-                                    starFilter={starFilter}
-                                    onToggleStarFilter={() => setStarFilter(prev => !prev)}
-                                    deadCount={deadCount}
-                                    deadOnly={deadOnly}
-                                    onToggleDeadOnly={() => setDeadOnly(prev => !prev)}
-                                    onManageTags={() => setTagManagerOpen(true)}
-                                />
-                            </ChunkBoundary>
-                        )}
-
-                    {/* 结果计数：搜索框在上方标题栏里，这里只保留一行轻提示 */}
-                    <SearchStatusLine
-                        filtering={
-                            sortMode === SortMode.None &&
-                            Boolean(
-                                query ||
-                                    starFilter ||
-                                    deadOnly ||
-                                    activeTags.length > 0 ||
-                                    groupFilter !== null
-                            )
+                    <AppFiltersBar
+                        sortMode={sortMode}
+                        loading={loading}
+                        allTags={allTags}
+                        deadCount={deadCount}
+                        starFilter={starFilter}
+                        activeTags={activeTags}
+                        tagBar={{
+                            onToggleTag: toggleActiveTag,
+                            onClearTags: () => setActiveTags([]),
+                            onToggleStarFilter: () => setStarFilter(prev => !prev),
+                            deadOnly,
+                            onToggleDeadOnly: () => setDeadOnly(prev => !prev),
+                            onManageTags: () => setTagManagerOpen(true),
+                        }}
+                        status={{
+                            filtering:
+                                sortMode === SortMode.None &&
+                                Boolean(
+                                    query ||
+                                        starFilter ||
+                                        deadOnly ||
+                                        activeTags.length > 0 ||
+                                        groupFilter !== null
+                                ),
+                            matchedCount,
+                            renderedCount,
+                            searchTruncated,
+                            searchExpanded,
+                            onExpand: expandAllResults,
+                            onCollapse: collapseAllResults,
+                            onClearFilters: clearAllFilters,
+                            hint: sortMode === SortMode.None ? advancedHint(advancedQuery) : "",
+                            semanticEnabled: sortMode === SortMode.None && semanticSearch,
+                            semanticNote,
+                            aiReady: ai.ready,
+                            embeddedCount: ai.status?.embedded ?? 0,
+                            semanticBusy,
+                            onBuildSemanticIndex: () => void buildSemanticIndex(true),
+                        }}
+                        facets={
+                            facets
+                                ? {
+                                      facets,
+                                      groupFilter,
+                                      onToggleGroup: id => setGroupFilter(prev => (prev === id ? null : id)),
+                                      activeTags,
+                                      onToggleTag: toggleActiveTag,
+                                      starFilter,
+                                      onToggleStar: () => setStarFilter(prev => !prev),
+                                      deadOnly,
+                                      onToggleDead: () => setDeadOnly(prev => !prev),
+                                      onClearAll: clearAllFilters,
+                                  }
+                                : null
                         }
-                        matchedCount={matchedCount}
-                        renderedCount={renderedCount}
-                        searchTruncated={searchTruncated}
-                        searchExpanded={searchExpanded}
-                        onExpand={expandAllResults}
-                        onCollapse={collapseAllResults}
-                        onClearFilters={clearAllFilters}
-                        hint={sortMode === SortMode.None ? advancedHint(advancedQuery) : ""}
-                        semanticEnabled={sortMode === SortMode.None && semanticSearch}
-                        semanticNote={semanticNote}
-                        aiReady={ai.ready}
-                        embeddedCount={ai.status?.embedded ?? 0}
-                        semanticBusy={semanticBusy}
-                        onBuildSemanticIndex={() => void buildSemanticIndex(true)}
                     />
-
-                    {/* 搜索分面（2026-12-20）：有搜索词且算出了分面才显示（facets 为 null
-                        就是没搜索词）。只在正常浏览模式出现 —— 排序模式里没有「结果」可筛。
-                        每个 chip 都落到现有筛选状态上（分组单选 / 标签交集 / 星标 / 失效），
-                        计数不随这些选择变化，见 utils/searchFacets.ts 头注。 */}
-                    {sortMode === SortMode.None && facets && (
-                        <SearchFacets
-                            facets={facets}
-                            groupFilter={groupFilter}
-                            onToggleGroup={id => setGroupFilter(prev => (prev === id ? null : id))}
-                            activeTags={activeTags}
-                            onToggleTag={toggleActiveTag}
-                            starFilter={starFilter}
-                            onToggleStar={() => setStarFilter(prev => !prev)}
-                            deadOnly={deadOnly}
-                            onToggleDead={() => setDeadOnly(prev => !prev)}
-                            onClearAll={clearAllFilters}
-                        />
-                    )}
 
                     {/* 三态，顺序是 error → loading → 列表。
                         ⚠️ error 必须排在最前面：它是「真的加载失败」的唯一信号

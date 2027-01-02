@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v47.7.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v47.8.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v47.8.0**：阶段 1 顶栏 actions 与筛选区纯提取到 `AppHeaderActions` / `AppFiltersBar`，DOM 与条件不变，首屏余量约 6.3 KB。
 - **v47.7.0**：阶段 1 新建卡片表单域随 `AddSiteDialogGate` 懒加载，首屏 `index` 降至 255972 B（距 5% 警戒线约 7.0 KB），行为不变。
 - **v47.6.0**：阶段 1 `App.tsx` 弹窗挂载层纯提取到 `AppDialogsLayer.tsx`，主文件 1859 → 1736 行；懒加载边界与 ≥5 KB 首屏余量保持不变。
 - **v47.5.0**：阶段 1 `GroupCard` 置顶头部与工具条纯提取到 `groupCard/`，主文件 1136 → 857 行；四个重点大文件全部降至 1000 行以下。

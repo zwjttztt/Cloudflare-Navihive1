@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.8.0（阶段 1 顶栏 actions 与筛选区纯提取）
+
+**要点**：把 `App.tsx` 主列表的顶栏 actions 组合与筛选/结果计数/搜索分面组合分别提取到 `components/app/AppHeaderActions.tsx`、`AppFiltersBar.tsx`，条件渲染顺序与 DOM 一字未改；采用分组窄接口传参控制接线字节，首屏 `index` 255972 → 256502 B，距 5% 警戒线仍有约 **6.3 KB**。
+
+- `重构` **顶栏 actions 纯提取**（`src/components/app/AppHeaderActions.tsx`）：`HeaderSearchBox` / `HeaderGroupsButton` / `DisplayControls` / `HeaderActionsSlot` 的条件与 props 从各组件自身派生类型（`ComponentProps`），避免类型漂移。
+- `重构` **筛选区纯提取**（`src/components/app/AppFiltersBar.tsx`）：`TagBar`（仍保持 lazy + `ChunkBoundary`）/ `SearchStatusLine` / `SearchFacets` 的显示条件与顺序不变。
+- `验证` typecheck / lint（0 error，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass+1 skip）/ build / check:budget 37/37 / smoke 55/55 / a11y 0 / contrast 0 / coverage 两层过 / strict-idx 0 / api / brand / e2e 全系（auth 87/87）/ visual 27/27 全一致，全部本地通过。
+
 ## 2027-01-02 · v47.7.0（阶段 1 新建卡片表单域随弹窗懒加载）
 
 **要点**：把 `useSiteCreator` 按首屏依赖拆成两个窄 hook —— 新建分组留首屏，新建卡片表单草稿、重复链接闸门、提交与离线提示整体收进 lazy 的 `AddSiteDialogGate`。首屏 `index` 257976 → **255972 B**（省 2 KB，距 5% 警戒线余量回到约 **7.0 KB**）；行为不变，App 只留一个 `{ groupId, prefill }` 打开请求。
