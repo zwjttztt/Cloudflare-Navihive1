@@ -16,7 +16,7 @@ import ConfirmDialog from "./ConfirmDialogGate";
 // 平时首屏根本用不到它，却有 6.8 KB 躺在 index chunk 里。首屏预算只剩几 KB 余量，
 // 它是最干净的一刀 —— 代价是首次进入多选时要等一个小数百 KB 的块。
 // 类型只用得到这几条，单独走 import type（编译期擦除，不会把组件本体拖回主包）。
-import type { CommandItem } from "./CommandPalette";
+import type { CommandPaletteGateProps } from "./CommandPaletteGate";
 import type { AiConfigClient as AiConfigClientLike } from "./AiAssistantDialog";
 import type { AiAssistant } from "../hooks/useAiAssistant";
 import type { GroupWithSites } from "../types";
@@ -24,7 +24,9 @@ import type { DuplicateHit } from "../utils/duplicate";
 import type { ParsedBookmarkGroup } from "../utils/bookmarks";
 import ChunkBoundary from "./ChunkBoundary";
 
-const CommandPalette = lazy(() => import("./CommandPalette"));
+// 命令面板连同它的 324 行命令表 / 笔记跳转来源整块下沉到懒块（阶段 1）：
+// 只有 Ctrl/Cmd + K 打开时才下载与计算，首屏不再为它付字节。
+const CommandPaletteGate = lazy(() => import("./CommandPaletteGate"));
 const BookmarkImportDialog = lazy(() => import("./BookmarkImportDialog"));
 const AiSuggestDialog = lazy(() => import("./AiSuggestDialog"));
 const AiAssistantDialog = lazy(() => import("./AiAssistantDialog"));
@@ -55,11 +57,7 @@ export interface OverlayHostProps {
         onJumpGroup: (groupId: number) => void;
         activeGroupId: number | null;
     };
-    commandPalette: {
-        open: boolean;
-        onClose: () => void;
-        commands: CommandItem[];
-    };
+    commandPalette: CommandPaletteGateProps;
     bookmarkImport: {
         open: boolean;
         onClose: () => void;
@@ -195,13 +193,9 @@ export default function OverlayHost({
                 ))}
             </Menu>
 
-            {/* 命令面板：Ctrl / Cmd + K */}
+            {/* 命令面板：Ctrl / Cmd + K（命令表与来源都在懒块里算） */}
             <ChunkBoundary when={commandPalette.open}>
-                <CommandPalette
-                    open={commandPalette.open}
-                    onClose={commandPalette.onClose}
-                    commands={commandPalette.commands}
-                />
+                <CommandPaletteGate {...commandPalette} />
             </ChunkBoundary>
 
             {/* 浏览器书签批量导入 */}

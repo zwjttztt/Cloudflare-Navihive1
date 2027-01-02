@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v46.8.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v47.0.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v47.0.0**：阶段 1 `App.tsx` 拆分——2482→**1929 行**；命令面板的 324 行 `useAppCommands` 与来源 hook 整体下沉到懒块 `CommandPaletteGate`（首屏 index 反而减 2.3KB）；另抽出 8 个域 hook（认证失败、启动副作用、空闲预取、拼音、AI 域、记事本域、导航快捷键），8 处长篇历史决策说明归位到 `docs/app-design-notes.md`。
 - **v46.8.0**：阶段 1 大文件拆分——`worker/loginGuard.ts` 1294→1001 行：类型 / 常量 / 纯计算函数（`clientBucket` / `computeLockAfterFailure` / `parseGuardStore` 等）拆到新 `worker/loginGuardCore.ts`（336 行），loginGuard.ts 只剩 D1 读写与闸门逻辑。
 - **v46.7.1**：质量棘轮口径修正——源码文本断言测试从粗算 132 精确到 **35**（原口径把 ~97 个仅用 `readFileSync(resolve(dir, "package.json"))` 定位仓库根的 `projectDir()` helper 误计为源码耦合），阶段 1 剩余项据此大幅缩减。
 - **v46.7.0**：阶段 1（可维护性与测试质量）——自托管启动自检纯提取并补 6 条行为测试；18 处 hook 依赖豁免降到 10 处；新增按文件覆盖率短板报告与四项质量棘轮测试；依赖自动修复评估为不安全（多为 major 降级）暂留档。

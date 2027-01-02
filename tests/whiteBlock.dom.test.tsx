@@ -307,8 +307,14 @@ test("App.tsx：NotesOverlay 的 loadingFallback 是模块级稳定常量 + when
     assert.match(src, /when=\{notesOpen\}/, "NotesOverlay 的 ChunkBoundary 要显式声明挂载条件");
 });
 
-test("App.tsx：notesOpen 会同步 html[data-notes-open]（关闭时移除）", () => {
-    const src = stripComments(readSrc("App.tsx"));
+test("useNotesDomain：notesOpen 会同步 html[data-notes-open]（关闭时移除）", () => {
+    // 阶段 1 从 App.tsx 纯提取到 hooks/useNotesDomain.ts；守卫跟着实现走，语义不变。
+    const src = stripComments(readSrc("hooks/useNotesDomain.ts"));
+    assert.match(
+        stripComments(readSrc("App.tsx")),
+        /useNotesDomain\(/,
+        "App 必须接上 useNotesDomain，否则守卫对着一个孤儿 hook 跑空"
+    );
     assert.match(src, /setAttribute\("data-notes-open"/, "打开时要打标记");
     assert.match(src, /removeAttribute\("data-notes-open"\)/, "关闭 / 卸载时要摘标记");
     assert.match(src, /\[notesOpen\]\),?;/, "effect 必须跟着 notesOpen 跑");

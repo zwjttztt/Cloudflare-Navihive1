@@ -12,6 +12,16 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.0.0（阶段 1 App.tsx 拆分：2482→1929 行，命令表下沉懒块首屏反降 2.3KB）
+
+**要点**：`src/App.tsx` 从 **2482 行降到 1929 行**。关键一刀是把只在 Ctrl/Cmd + K 打开时才需要的命令域（`useAppCommands` 324 行 + `useCommandPaletteSources` 97 行 + `commandsWithNotes`）整体下沉到新懒块 `src/components/CommandPaletteGate.tsx`，由 `OverlayHost` 按需挂载 —— 命令表不再白压首屏，`index` 从 265160 B 降到 **262937 B**（预算 272 KB / 5% 线 265264 B，余量从 ~0.1KB 回到 **2.3KB**）。其余按「小接口纯提取」拆出 8 个域 hook，8 处长篇历史决策说明归位到 `docs/app-design-notes.md`（并登记 `docs/README.md`）。
+
+- `性能` **命令域下沉懒块**（`components/CommandPaletteGate.tsx` 新增 / `components/OverlayHost.tsx`、`src/App.tsx` 调整）：`OverlayHost` 改为 `lazy(() => import("./CommandPaletteGate"))`，门控仍是 `<ChunkBoundary when={commandPalette.open}>`；`CommandPalette` 自身仍保持 lazy，预热清单不变。
+- `重构` **域 hook 纯提取**（新增 `hooks/useAppIdlePrefetch.ts` / `useAppAuthFailure.ts` / `useAppBootEffects.ts` / `usePinyinReady.ts` / `useAiDomain.ts` / `useNotesDomain.ts` / `useAppNavShortcuts.ts`）：认证失败唯一处置口、启动期纯副作用、拼音词典按需加载、AI 助手与语义搜索、分组分享与记事本入口、新增主按钮与全局键盘；行为、依赖数组与 hook 豁免总数均不变。
+- `工程` **历史决策说明归位**（`docs/app-design-notes.md` 新增 / `docs/README.md`、`docs/architecture.md`、`docs/codes.md` 同步）：源码里的长篇取舍说明改为一行指针，台账行号同步到现行 `App.tsx`；守卫 `lazyPrefetch.dom.test.tsx` 与 `whiteBlock.dom.test.tsx` 跟随实现文件更新路径并保留「App 必须接线」的反跑空断言。
+- `验证` typecheck 0 / lint 0 error（29 warning，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass、1 skip）/ build / check:budget 37/37（262937 B）/ smoke 55/55 / audit:visual 27/27 全一致 / audit:a11y 0 不合格 / audit:contrast 0 处 / check:coverage 两层通过 / check:strict-idx 零豁免 / check:api / check:brand / e2e:auth / e2e:chunk / e2e:ai-fault 全绿。
+- `后续` 要到审查报告建议的 <1200 行，需把仅被弹窗使用的 `useSiteSettings` / `useBulkActions` / `useBookmarkImport` / `useNewSiteAiAssist` / `useTagOpsActions` 等 hook 连同状态一起迁进各自懒块（会改变弹窗开关期间的状态生命周期，属独立架构步，本次未做）。
+
 ## 2027-01-02 · v46.8.0（阶段 1 大文件拆分：loginGuard 1294→1001 行，纯计算函数拆到 loginGuardCore）
 
 **要点**：`worker/loginGuard.ts` 从 1294 行拆到 **1001 行**——把限速系统的**类型**（`LoginGuard` / `GuardState` / `GuardStore` / `ExportGuard` / `GuardDecision`）、**常量**（十把锁的 key / 阈值 / 窗口全部集中到一处）、**纯计算函数**（`clientBucket` / `computeLockAfterFailure` / `parseGuardStore` / `serializeGuardStore` / `exportBucket` / `writeBucket` / `endpointBucket` / `shareBucket` / `credentialBucket` / `nextDecayedCount` / `nextExportCount`）共 **336 行**拆到新 `worker/loginGuardCore.ts`。loginGuard.ts 只剩 D1 读写与闸门逻辑；15 个测试文件的 `import from "./loginGuard"` 无需改动（loginGuard.ts 顶部 `export * from "./loginGuardCore"` re-export）。

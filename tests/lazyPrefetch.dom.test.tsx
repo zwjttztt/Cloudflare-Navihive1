@@ -57,7 +57,12 @@ test("prefetchOnIdle：重复调度是幂等的，任务最终全部执行", asy
 });
 
 test("App：登录后有空闲预取，且覆盖「设置」菜单与常用弹窗", () => {
-    const code = strip(readSrc("App.tsx"));
+    const code = strip(readSrc("hooks", "useAppIdlePrefetch.ts"));
+    assert.match(
+        strip(readSrc("App.tsx")),
+        /useAppIdlePrefetch\(isAuthenticated\)/,
+        "App 必须接上 useAppIdlePrefetch，否则预取清单成了孤儿"
+    );
     assert.match(code, /prefetchOnIdle\(\[/, "App 要在登录后调度空闲预取");
     for (const key of [
         "navigationCenter", "siteCardContextMenu", "addSite", "siteSettings", "settings", "stats",
@@ -138,7 +143,7 @@ test("「设置」中心：挂载时并行预取全部二级转发块", () => {
 });
 
 test("App 空闲预取清单未被本轮碰坏：14 个常用 key 与访客限制都在，二级转发块不许进首屏", () => {
-    const code = strip(readSrc("App.tsx"));
+    const code = strip(readSrc("hooks", "useAppIdlePrefetch.ts"));
     for (const key of [
         "navigationCenter", "siteCardContextMenu", "addSite", "siteSettings", "settings", "stats",
         "backup", "recycle", "confirm", "snackbar", "bulk", "aiSuggest", "deleteAccount",

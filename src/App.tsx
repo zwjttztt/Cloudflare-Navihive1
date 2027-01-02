@@ -1,7 +1,4 @@
 import { reportError } from "./utils/errorReporter";
-import { prefetchOnIdle } from "./utils/lazyPrefetch";
-import { installRum } from "./utils/rum";
-import { dialogChunks } from "./utils/dialogChunks";
 import {
     useState,
     useEffect,
@@ -9,11 +6,9 @@ import {
     useRef,
     useCallback,
     lazy,
-    type SetStateAction,
 } from "react";
 import { NavigationClient } from "./API/client";
 import { MockNavigationClient } from "./API/mock";
-import { UNAUTHORIZED_EVENT } from "./API/transport";
 import type { BootstrapData, Site } from "./API/http";
 import { GroupWithSites } from "./types";
 import { AppConfigProvider } from "./context/AppConfigContext";
@@ -21,17 +16,14 @@ import { NotifyContext } from "./context/NotifyContext";
 import { setClipChipNotice } from "./utils/clipChipNotice";
 import { useUIPrefs, RADIUS_PX } from "./context/uiPrefsStore";
 import GroupNavRail from "./components/GroupNavRail";
-// 弹窗/面板类组件按需加载：首屏用不到它们，拆出去能让主包小一大截
-// （命令面板与书签导入已随 OverlayHost 一起搬走；命令条目的类型跟着
-//  useAppCommands 走，App 这边连类型都不必留）
-// 顶部那一排浮层（滚动进度条 / 维护横幅 / 分组分享 / 断网横幅 / 回到顶部 /
-// 读屏播报区 / 限流倒计时 / 提示条 / 背景装饰层）整块搬到了
-// components/app/AppOverlays.tsx（2026-11 D6）。
-// 它们全是 fixed / absolute、脱离文档流、与页面骨架没有布局关系，所以能整块搬；
-// 搬的时候一个节点都没动。九个组件的懒加载声明也跟着挂载点走了，别在这里找。
+// 历史决策说明见 docs/app-design-notes.md#app-note-1
 import AppOverlays from "./components/app/AppOverlays";
 import { useOfflineBannerVisible } from "./hooks/useOfflineBannerVisible";
-import type { CommandItem } from "./components/CommandPalette";
+import { useAppIdlePrefetch } from "./hooks/useAppIdlePrefetch";
+import { useAppAuthFailure } from "./hooks/useAppAuthFailure";
+import { useAppBootEffects } from "./hooks/useAppBootEffects";
+import { useAppNavShortcuts } from "./hooks/useAppNavShortcuts";
+import { usePinyinReady } from "./hooks/usePinyinReady";
 // 二次确认走按需入口：它只在用户点了删除之后才出现，不该占首屏
 import ConfirmDialog from "./components/ConfirmDialogGate";
 // 浮层挂载点：纯渲染的 JSX，从 App 的渲染树里抽出来
@@ -57,11 +49,9 @@ import { useBulkMaintenanceRunner } from "./hooks/useBulkMaintenanceRunner";
 import { useReducedMotionHint } from "./hooks/useReducedMotionHint";
 import { useOfflineSyncEffects } from "./hooks/useOfflineSyncEffects";
 import { useAddBookmarklet } from "./hooks/useAddBookmarklet";
-import { useDeepLinkOpen } from "./hooks/useDeepLinkOpen";
-import { useCommandPaletteSources } from "./hooks/useCommandPaletteSources";
 import { useFirstRunGuideState } from "./hooks/useFirstRunGuideState";
 import { useTagOpsActions } from "./hooks/useTagOpsActions";
-import { useAiAssistant, useSiteAiMeta } from "./hooks/useAiAssistant";
+import { useAiDomain } from "./hooks/useAiDomain";
 import { AiContext } from "./context/AiContext";
 import { useAppDialogs } from "./hooks/useAppDialogs";
 import { useThemeController } from "./hooks/useThemeController";
@@ -69,17 +59,12 @@ import { useOverlayScrollLock } from "./hooks/useOverlayScrollLock";
 import { useSortController } from "./hooks/useSortController";
 import { useSiteCreator } from "./hooks/useSiteCreator";
 import { useBookmarkImport } from "./hooks/useBookmarkImport";
-import { iconCandidates } from "./utils/iconCache";
-import { queueIconWarmup } from "./utils/iconBatch";
-import { useSemanticSearch } from "./hooks/useSemanticSearch";
 import { useSiteActions } from "./hooks/useSiteActions";
 import { useGroupActions } from "./hooks/useGroupActions";
 import { useUndoRedo } from "./hooks/useUndoRedo";
 import { useCronErrorNotice } from "./hooks/useCronErrorNotice";
 import { useImportPreviewBridge } from "./hooks/useImportPreviewBridge";
-import { useAppCommands } from "./hooks/useAppCommands";
 import { usePrefSync } from "./hooks/usePrefSync";
-import { useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useViewportUi } from "./hooks/useViewportUi";
 import {
     useGroupAccent,
@@ -117,16 +102,7 @@ const AccountDialog = lazy(() => import("./components/AccountDialog"));
 // 注销确认弹窗只有点「注销当前账号」才会用到，懒加载省首屏体积。
 // ⚠️ 只给普通账号：站点所有者不渲染这个入口（后端也拒 owner），见下面 onDeleteAccount。
 const DeleteAccountDialog = lazy(() => import("./components/DeleteAccountDialog"));
-// 「设置」的统一中心（2026-10-29）：一个弹窗装下原来那一列菜单动作，
-// 桌面顶栏按钮与移动端底栏「更多」打开的都是它。九个面板在它内部再分一层 lazy，
-// 只有被选中那一个才会真的下载（tests/navigationCenterLazyGuard.test.ts 盯着）。
-//
-// ⚠️ 统计 / 备份 / 回收站 / 审计这四个**不再有一级挂载点**（T02 已搬进中心的面板），
-//    所以这里也不再为它们声明 lazy —— 它们的块由中心内部的面板层按需引入，
-//    dialogChunks 里那几条预取入口指向的还是同一批模块。
-// 中心的 prop 组装器（navCenterDialogProps.ts）与中心外壳（NavigationCenterDialog）
-// 都收进 NavCenterDialogBundle 一块懒加载（外壳的 lazy 声明随之搬进 Bundle）：
-// 组装器若从 App 静态引入，约 2.9 KB 会把首屏 gzip 余量压破 3% 棘轮（2026-11-01 实测）。
+// 历史决策说明见 docs/app-design-notes.md#app-note-2
 const NavCenterDialogBundle = lazy(() => import("./components/NavCenterDialogBundle"));
 const VaultDialog = lazy(() => import("./components/VaultDialog"));
 // 记事本：独立页面（参考 inkstone 的工作区布局）。懒加载。
@@ -137,21 +113,15 @@ import type { NavCenterPanelId } from "./components/navigationCenter/model";
 // 只在类型位置上用到，编译后被擦掉，不会把中心那块代码拽回首屏包。
 import type { NavCenterDialogArgsForBundle } from "./components/navCenterDialogProps";
 // App ↔ 记事本之间的两座桥（站点侧 / 笔记侧）：整块在 components/app/notesBridges.ts
-import { createNotesBridge, createNotesSiteLinkApi } from "./components/app/notesBridges";
+import { createNotesBridge } from "./components/app/notesBridges";
+import { useNotesDomain } from "./hooks/useNotesDomain";
 // bootstrap 里「分组」之外的落地（配置 / 链接健康 / 星标标签合并）：整块在 components/app
 import { applyBootstrapExtras } from "./components/app/applyBootstrapExtras";
 import HeaderClock from "./components/HeaderClock";
 import SiteListHeader from "./components/SiteListHeader";
-import { loadPinyinMatcher } from "./utils/pinyin";
 import {
     switchAccountBoundary,
 } from "./utils/sessionBoundary";
-import {
-    domCardEnv,
-    focusCardByDirection as focusCardByDirectionImpl,
-    NAV_CARD_SELECTOR,
-} from "./utils/cardFocus";
-import { setSiteIndex } from "./utils/siteIndex";
 import { LINK_HEALTH_SYNC_CONFIG } from "./appDefaults";
 import { setUndoAccountUid } from "./utils/undoPersist";
 import SiteListBody from "./components/SiteListBody";
@@ -165,18 +135,7 @@ import SiteListErrorState from "./components/SiteListErrorState";
 const TagBar = lazy(() => import("./components/TagBar"));
 // 超宽屏右侧辅助栏：只在 ≥1920 挂载，懒块避免首屏预算被它吃掉。
 const NavAuxRail = lazy(() => import("./components/NavAuxRail"));
-// 加载态直接用 components/Spinner（自带样式，首屏已有），不再单独 lazy 一个骨架屏组件：
-// 那张「假卡片骨架」2026-11-06 按用户反馈退场；2026-12-20 用户明确要求恢复**列表加载骨架**
-// （components/SiteListSkeleton，静态 import 进首屏 —— loading 正是首屏可能撞上的状态，懒块
-// 会在最该出现时多一次往返）。它只替换下面的列表 loading 分支：index.html 的启动圆环与
-// LoginScreen 的认证检查态仍用 <Spinner />。
-// 断网提示 / 维护横幅 / 提示条 / 限流条的懒加载与常驻决定，都跟着挂载点搬到了
-// components/app/AppOverlays.tsx（每条为什么 lazy、为什么常驻，注释一起搬过去了）。
-// ⚠️ 维护横幅那条「别改回 lazy」的结论仍然有效，只是现在写在那边。
-// 登录页是 lazy chunk（见 components/LoginScreen.tsx）：它不进首屏包，但登录页本身
-// 是首屏 —— 所以配合下面的「预热」，让它的 chunk 与认证检查那次请求并行下载：
-// 等 chunk 到位时正好渲染，用户感觉不到多等一次。
-// （备份面板已收进「设置」中心，不再在此声明一级 lazy；它的块由中心内部面板层按需引入）
+// 历史决策说明见 docs/app-design-notes.md#app-note-3
 import "./App.css";
 import {
     KeyboardSensor,
@@ -188,16 +147,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 // Material UI 导入
 import { Container, Box, ThemeProvider, CssBaseline, useMediaQuery } from "@mui/material";
-// 整页级转圈：全站只有一个实现（40px 内联 SVG 环，规格是 index.html 文档头那条
-// `.bs-spinner` —— 全站唯一一处定义，React 侧靠同一个类名复用它）。
-// 是 SVG 描边环、不是 CSS border 环：border 环不被 Chrome 算作内容绘制，会让首屏
-// FCP 失去锚点（32.4.0 CI 红过一次，理由记在 index.html 的注释里）。
-// 2026-11-06 之前这里用的是 MUI 的
-// <CircularProgress>（SVG 弧线），跟启动占位那个环是两种观感 ——
-// 用户的原话是「两个转圈不一样统一一下」，别再把 CircularProgress 用回整页加载态。
-// ⚠️ 2026-12-20 起 App 自己**不再直接用 <Spinner />**：列表 loading 分支换回
-// 布局同构骨架 <SiteListSkeleton />（见该文件头注）。整页级转圈的仅存调用点是
-// LoginScreen（认证检查态 + 懒块兜底），tests/spinnerUnified.test.ts 按这个钉住。
+// 历史决策说明见 docs/app-design-notes.md#app-note-4
 import SiteListSkeleton from "./components/SiteListSkeleton";
 import ChunkBoundary from "./components/ChunkBoundary";
 // 记事本加载骨架：做成**懒块**（动态 import），不写进 index.html 的 preload，
@@ -253,6 +203,17 @@ function App() {
     // （v39.9.0 原设计是 ≥1920，v39.9.1 因「1920 屏 + 125% 缩放」CSS 视口只有 1536
     // 永远不触发，下移到 1480 —— 见 CHANGELOG v39.9.1 那节，别按这行注释改回 1920。）
     const wideViewport = useMediaQuery("(min-width:1480px)");
+
+    // 认证失败收口 / bootstrap 身份标记（阶段 1 抽出，调用点保持在 useSites 之前）
+    const {
+        isAuthRequired,
+        setIsAuthRequired,
+        isAuthenticated,
+        setIsAuthenticatedTracked,
+        identityFromBootstrapRef,
+        recoveryFromBootstrapRef,
+        handleAuthFailure,
+    } = useAppAuthFailure(api);
 
     // 只读数据层切片：分组 / 加载中 / 错误状态与 bootstrap 落地逻辑已抽到 useSites，
     // 配置落地 + 偏好 / 链接健康合并等需要其它 App 层状态的步骤交还给 onRemoteExtras。
@@ -330,151 +291,26 @@ function App() {
         groupsRef.current = groups;
     }, [groups]);
 
-    // 真实用户性能采集：挂一次，页面隐藏时发一次；失败静默。
-    useEffect(() => installRum(), []);
-
-    // D2 双向绑定：把站点列表喂给模块级索引，记事本那边 `[[站名]]` 才认得出来。
-    // 只存 id / name / url 三个字段的最小快照 —— 索引只用于「名字/网址匹配」，
-    // 存整个 Site 对象会让这份模块级引用拖住整棵 groups 树不释放。
-    useEffect(() => {
-        const flat = groups.flatMap(g =>
-            (g.sites ?? []).map(s => ({ id: s.id, name: s.name || "", url: s.url || "" }))
-        );
-        setSiteIndex(flat);
-    }, [groups]);
 
 
-    // 新增认证状态（这两个开关留在 App：useSites 的鉴权失败回调比账号 hook 更早用到它们的 setter）
-    const [isAuthRequired, setIsAuthRequired] = useState(false);
-    const [isAuthenticated, setIsAuthenticated] = useState(false);
 
     // 首运行向导：登录后库里一个分组都没有时弹一次。状态与三个回调搬进
     // hooks/useFirstRunGuideState.ts（2026-12）；调用点放在 useSiteCreator 之后
     // （handleOpenAddGroup / setBookmarkOpen 到那里才解构出来，放前面会 TDZ）。
-    // 懒弹窗块的空闲预取（2026-10-17 首开延迟排查）：首屏渲染完、浏览器空闲时，
-    // 按「常用优先」把「设置」菜单、卡片菜单与各弹窗的块逐个备齐 ——
-    // 用户第一次点击任何按键都不用再现场等块下载（详见 utils/lazyPrefetch.ts 头注）。
-    // 只在登录后跑：访客视图用不到管理弹窗，白下载。
-    useEffect(() => {
-        if (!isAuthenticated) return;
-        prefetchOnIdle([
-            ["navigationCenter", dialogChunks.navigationCenter],
-            ["siteCardContextMenu", dialogChunks.siteCardContextMenu],
-            ["addSite", dialogChunks.addSite],
-            ["siteSettings", dialogChunks.siteSettings],
-            ["settings", dialogChunks.settings],
-            ["stats", dialogChunks.stats],
-            ["backup", dialogChunks.backup],
-            ["recycle", dialogChunks.recycle],
-            ["shortcuts", dialogChunks.shortcuts],
-            ["editGroup", dialogChunks.editGroup],
-            ["account", dialogChunks.account],
-            ["audit", dialogChunks.audit],
-            ["aiAssistant", dialogChunks.aiAssistant],
-            ["tagManager", dialogChunks.tagManager],
-            ["groupShare", dialogChunks.groupShare],
-            ["bookmarkImport", dialogChunks.bookmarkImport],
-            ["importPreview", dialogChunks.importPreview],
-            ["commandPalette", dialogChunks.commandPalette],
-            // 第二轮排查补进的小件：首次触发（删除确认 / 首个 toast / 多选 / AI 建议 /
-            // 注销账号 / 标签栏）原本要现场等 1 个 RTT，登录后错峰备齐即 0 请求。
-            ["confirm", dialogChunks.confirm],
-            ["snackbar", dialogChunks.snackbar],
-            ["bulk", dialogChunks.bulk],
-            ["aiSuggest", dialogChunks.aiSuggest],
-            ["deleteAccount", dialogChunks.deleteAccount],
-            ["tagBar", dialogChunks.tagBar],
-            // 记事本整块最贵（357KB + 编辑器 + markdown），刻意排最尾：
-            // 只在前面那些常用小件都备齐、且浏览器确实闲下来之后才取，不跟首屏抢带宽；
-            // 桌面 hover 笔记按钮已能提前取，这里兜底「开了页面没碰过按钮」的路径。
-            ["notesOverlay", dialogChunks.notesOverlay],
-        ]);
-    }, [isAuthenticated]);
-
-    // 「这一轮会话里到底有没有登录过」。
-    // 鉴权失败时（bootstrap 401）要调 logout 把服务端会话吊销 —— 但从未登录过的访客
-    // 打开页面同样是 401，这时候去 logout 只会给我们自己再制造一条 401：
-    // 浏览器控制台上三条红色报错里有两条就是这么来的，看起来像崩了，其实只是没登录。
-    const hadSessionRef = useRef(false);
-
-    // bootstrap?full=1 有没有顺带把「我是谁」「恢复密钥配没配」带回来。
-    // 带回来了，启动就少两次请求（见下面 applyRemoteExtras 与 useAccountSession）。
-    // 放在 App 是因为写它们的是 applyRemoteExtras（useSites 那一侧），
-    // 读它们的是 useAccountSession —— 两边得看同一个引用。
-    const identityFromBootstrapRef = useRef(false);
-    const recoveryFromBootstrapRef = useRef(false);
-    const setIsAuthenticatedTracked = (value: SetStateAction<boolean>) => {
-        // 没法从 updater 里判断登录态，但函数式更新必然发生在「当前已登录」的前提下
-        if (value !== false) hadSessionRef.current = true;
-        setIsAuthenticated(value);
-    };
-
-    // 「界面已经停在登录页了吗」的同步镜像。
-    // 给 401 的处置函数当幂等判据用：并发 401 会连发多个事件，而那个函数是用
-    // 空依赖注册的监听器，闭包里读不到最新的 isAuthRequired —— 只能读 ref。
-    const authRequiredRef = useRef(false);
-    useEffect(() => {
-        authRequiredRef.current = isAuthRequired;
-    }, [isAuthRequired]);
-
-    /**
-     * 认证失败的**唯一**处置口：bootstrap 加载失败（useSites 的 onAuthFail）与
-     * 任意接口的 401 广播（见下面的监听器）都走这里。
-     *
-     * 为什么要有它（2026-10-28）：原来「回登录页」只挂在 bootstrap 这一条链路上，
-     * 令牌过期之后点任何按钮都只弹同一句 toast，界面永远停在原地，用户以为卡死了。
-     * 现在 client 在任何 401 上都会广播 navihive:unauthorized，由这里统一收口。
-     *
-     * 幂等：已经在登录页就什么都不做 —— 否则并发 401 会重复 setState，
-     * 还会重复发 logout（那条请求带着已失效的令牌，必然又是一条 401）。
-     */
-    function handleAuthFailure() {
-        if (authRequiredRef.current) return;
-        authRequiredRef.current = true;
-        // 只有登录过的人才需要吊销会话；没登录过的那次 401 本来就是正常答复
-        // 登出是网络请求，认证已失败的收尾流程不等它（内部自带失败兜底）
-        if (hadSessionRef.current) void api.logout();
-        setIsAuthRequired(true);
-        setIsAuthenticatedTracked(false);
-    }
-
-    // 401 的统一触发点：client 是纯传输层，不该知道「登录页」是什么，只广播事件。
-    // 挂一次就够 —— handleAuthFailure 读的都是 ref，不需要因为状态变化重新注册。
-    useEffect(() => {
-        window.addEventListener(UNAUTHORIZED_EVENT, handleAuthFailure);
-        return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleAuthFailure);
-        // 只在挂载时注册：handleAuthFailure 每次渲染都是新函数，进 deps 会反复摘挂监听器
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-
+    useAppIdlePrefetch(isAuthenticated);
     // 配置域：设置弹窗 / 管理员凭据 / WebDAV 备份配置的整套状态，
     // 搬到了 hooks/useConfigController（写逻辑在 useSiteSettings）。
     // 解构出来的变量名与抽取前完全一致，下面几百行引用无需改动。
     // ⚠️ accent 之所以留在这一簇里，是因为 useThemeController 紧接着就要读它 ——
     //    主题 hook 的调用点比 useSiteSettings 靠前得多，挪走就引用不到了。
     const {
-        configs,
-        setConfigs,
-        tempConfigs,
-        setTempConfigs,
-        openAccount,
-        setOpenAccount,
-        savingAuth,
-        setSavingAuth,
-        savingConfig,
-        setSavingConfig,
-        setAccentPreview,
-        accent,
-        webdavConfig,
-        setWebdavConfig,
-        authUsername,
-        setAuthUsername,
-        authCurrentPassword,
-        setAuthCurrentPassword,
-        authNewPassword,
-        setAuthNewPassword,
-        applyConfigs,
+        configs, setConfigs, tempConfigs,
+        setTempConfigs, openAccount, setOpenAccount,
+        savingAuth, setSavingAuth, savingConfig,
+        setSavingConfig, setAccentPreview, accent,
+        webdavConfig, setWebdavConfig, authUsername,
+        setAuthUsername, authCurrentPassword, setAuthCurrentPassword,
+        authNewPassword, setAuthNewPassword, applyConfigs,
     } = useConfigController();
 
     // 创建Material UI主题（放在 configs 之后，才能读到自定义主色）
@@ -549,80 +385,29 @@ function App() {
 
     // 本机显示偏好与访问统计
     const {
-        viewMode,
-        setViewMode,
-        density,
-        setDensity,
-    favoritesEnabled,
-    setFavoritesEnabled,
-    glassEffects,
-    setGlassEffects,
-    liteMode,
-    setLiteMode,
-    offlineFull,
-    setOfflineFull,
-    iconPrivacy,
-    setIconPrivacy,
-    auxRailEnabled,
-    setAuxRailEnabled,
-    visits,
-    recordVisit,
-        clearVisits,
-        radius,
-        setRadius,
-        fontScale,
-        setFontScale,
-        deadLinks,
-        setDeadLinks,
-        searchHistory,
-        pushSearchHistory,
-        clearSearchHistory,
-        starred,
-        setStarredMany,
-        tags,
-        setSiteTags,
-        addTagsToMany,
-        removeTagFromAll,
-        applyTagOps,
-        forgetSites,
-        allTags,
-        tagCounts,
-        railCollapsed,
-        setRailCollapsed,
-        pinyinSearch,
-        setPinyinSearch,
-        restoreLocalPrefs,
-        prefSync,
-        setPrefSync,
-        mergeRemotePrefs,
-        mergeRemoteVisits,
-        markVisitsSynced,
+        viewMode, setViewMode, density,
+        setDensity, favoritesEnabled, setFavoritesEnabled,
+        glassEffects, setGlassEffects, liteMode,
+        setLiteMode, offlineFull, setOfflineFull,
+        iconPrivacy, setIconPrivacy, auxRailEnabled,
+        setAuxRailEnabled, visits, recordVisit,
+        clearVisits, radius, setRadius,
+        fontScale, setFontScale, deadLinks,
+        setDeadLinks, searchHistory, pushSearchHistory,
+        clearSearchHistory, starred, setStarredMany,
+        tags, setSiteTags, addTagsToMany,
+        removeTagFromAll, applyTagOps, forgetSites,
+        allTags, tagCounts, railCollapsed,
+        setRailCollapsed, pinyinSearch, setPinyinSearch,
+        restoreLocalPrefs, prefSync, setPrefSync,
+        mergeRemotePrefs, mergeRemoteVisits, markVisitsSynced,
         setPrefsAccountUid,
     } = useUIPrefs();
 
+    useAppBootEffects(api, groups, iconPrivacy, configs);
 
-    // 拼音搜索：开关打开后才按需加载词典（约 28KB 的独立 chunk），加载完刷新一次筛选
-    const [pinyinReady, setPinyinReady] = useState(false);
-    useEffect(() => {
-        if (!pinyinSearch) {
-            setPinyinReady(false);
-            return;
-        }
-        let cancelled = false;
-        // 词典是 28KB 的独立 chunk，首开还要建索引。等一帧再加载，让开关先画出来——
-        // 否则「点下去到看见开关动」之间会夹着这段工作，观感就是点了卡一下。
-        // （不能改成打开设置弹窗就预加载：那会让从没开过拼音的人也白白下载这个 chunk。）
-        const timer = window.setTimeout(() => {
-            void loadPinyinMatcher().then(() => {
-                if (!cancelled) setPinyinReady(true);
-            });
-        }, 0);
-        return () => {
-            cancelled = true;
-            window.clearTimeout(timer);
-        };
-    }, [pinyinSearch]);
-    const usePinyin = pinyinSearch && pinyinReady;
+
+    const usePinyin = usePinyinReady(pinyinSearch);
 
     // 批量多选：进入后点卡片是「勾选」而不是打开网页。
     // 状态收进 useMultiSelect；批量动作（星标/标签/移动/删除）仍留在本组件——
@@ -640,15 +425,9 @@ function App() {
     // App 级弹窗的开关集中收进 useAppDialogs（命令面板/统计/快捷键/
     // 书签导入/标签管理/重复网址确认），各自的数据与提交逻辑仍留在本组件。
     const {
-        commandOpen,
-        openShortcuts,
-        bookmarkOpen,
-        tagManagerOpen,
-        dupPrompt,
-        setCommandOpen,
-        setOpenShortcuts,
-        setBookmarkOpen,
-        setTagManagerOpen,
+        commandOpen, openShortcuts, bookmarkOpen,
+        tagManagerOpen, dupPrompt, setCommandOpen,
+        setOpenShortcuts, setBookmarkOpen, setTagManagerOpen,
         setDupPrompt,
     } = useAppDialogs();
     // 筛选：只看星标 + 标签（可多选，取交集）
@@ -668,18 +447,10 @@ function App() {
     // 视口相关的那一簇（头部收缩 / 当前分组高亮 / 顶栏与底栏的菜单锚点，
     // 以及「锚点所在按钮被卸载时把菜单收掉」的补救）整套搬到 hooks/useViewportUi。
     const {
-        navCenterOpen,
-        setNavCenterOpen,
-        activeGroupId,
-        headerCompact,
-        mobileGroupsAnchor,
-        setMobileGroupsAnchor,
-        groupsAnchorFromTop,
-        setGroupsAnchorFromTop,
-        handleMenuOpen,
-        handleMenuClose,
-        handleExitMobileViewport,
-        handleExitGroupsButtonViewport,
+        navCenterOpen, setNavCenterOpen, activeGroupId,
+        headerCompact, mobileGroupsAnchor, setMobileGroupsAnchor,
+        groupsAnchorFromTop, setGroupsAnchorFromTop, handleMenuOpen,
+        handleMenuClose, handleExitMobileViewport, handleExitGroupsButtonViewport,
     } = useViewportUi({ loading, groupCount: groups.length });
 
     // 命令面板直达「设置」中心的某一屏（统计 / 备份已收进中心，不再有独立弹窗）。
@@ -767,36 +538,16 @@ function App() {
     // 认证与账号治理：整段搬到 hooks/useAccountSession.ts
     // （注册 / 登录 / 登出 / 恢复密钥 / 邀请码 / 会话踢线）
     const {
-        isAuthChecking,
-        loginError,
-        loginLoading,
-        recoveryConfigured,
-        setRecoveryConfigured,
-        currentUser,
-        setCurrentUser,
-        invite,
-        deleteAccountOpen,
-        setDeleteAccountOpen,
-        deleteAccountPassword,
-        setDeleteAccountPassword,
-        deleteAccountBusy,
-        accountList,
-        sessions,
-        inactivePolicy,
-        handleRegister,
-        handleCreateInvite,
-        fetchAccountList,
-        handleSaveInactivePolicy,
-        handleExemptUser,
-        handleSweepInactive,
-        fetchSessions,
-        handleRevokeSession,
-        handleRevokeOthers,
-        handleDeleteAccount,
-        checkAuthStatus,
-        handleLogin,
-        handleRecover,
-        handleGenerateRecoveryKey,
+        isAuthChecking, loginError, loginLoading,
+        recoveryConfigured, setRecoveryConfigured, currentUser,
+        setCurrentUser, invite, deleteAccountOpen,
+        setDeleteAccountOpen, deleteAccountPassword, setDeleteAccountPassword,
+        deleteAccountBusy, accountList, sessions,
+        inactivePolicy, handleRegister, handleCreateInvite,
+        fetchAccountList, handleSaveInactivePolicy, handleExemptUser,
+        handleSweepInactive, fetchSessions, handleRevokeSession,
+        handleRevokeOthers, handleDeleteAccount, checkAuthStatus,
+        handleLogin, handleRecover, handleGenerateRecoveryKey,
         handleLogout,
     } = useAccountSession({
         api,
@@ -984,62 +735,18 @@ function App() {
         notify,
     });
 
-    // ---- AI 助手 ----
-    // 默认关、配置不全时 ready 为 false，界面上所有 AI 入口都只是置灰并在旁边写清原因。
-    const ai = useAiAssistant({ api });
-    const aiStatusText = useMemo(() => {
-        const st = ai.status;
-        if (!st) return "";
-        if (!st.enabled) return "未启用";
-        if (st.problem) return st.problem;
-        const provider = st.provider === "workers-ai" ? "Workers AI" : "OpenAI 兼容接口";
-        return `已就绪（${provider} · ${st.textModel}）· 已建语义索引 ${st.embedded} 条`;
-    }, [ai.status]);
-
-    // ⚠️ 必须 memo：AI 弹窗的「打开时读一次配置」effect 把 api 放进依赖数组，
-    // 每次渲染新建对象的话，**任何一次 App 重渲染都会让它重跑一遍**——
-    // 表现为顶部加载条反复闪 + /api/configs 被打爆（实测背景页面滚动 3.5 秒
-    // 发了 157 次）。弹窗开着时把滚动条拖到两头，滚动链穿透到背景页面
-    // （MuiDialog 默认 disableScrollLock:true，见 useThemeController），
-    // 背景一滚 App 就重渲染，于是用户看到「滑到顶部或底部会出现加载条」。
-    const aiConfigClient = useMemo(
-        () => ({
-            // 只给读写配置这两个方法：AI 弹窗不该摸到别的 API
-            getConfigs: () => api.getConfigs(),
-            // 加密键按需单条取（服务端不再随 getConfigs 批量下发密钥明文）
-            getConfig: (key: string) => api.getConfig(key),
-            setConfigs: (configs: Record<string, string>) => api.setConfigs(configs),
-        }),
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- api 是模块级单例，列进来是为了 api 被整体替换时能重算 —— 删掉反而会掩盖替换
-        [api]
-    );
-
-    // 语义搜索用原始输入（不小写、不拆词）：模型见到的是用户真正打的那句话
-    const aiQuery = searchQuery.trim();
-
-    // 往下传给卡片的那份：只含「能不能补全」三个字段，引用稳定
-    const siteAi = useSiteAiMeta(ai);
-
-    const [aiSuggestOpen, setAiSuggestOpen] = useState(false);
-    // ---- AI 语义搜索 / 标签建议域 ----
-    // 开关、命中、提示、忙碌四个状态 + 两个 effect（关掉清空 / 防抖重搜）
-    // + 两个回调（建索引 / 应用标签建议）全在 useSemanticSearch 里；
-    // 合并标签的纯计算在 utils/tagOps.ts 的 applyTagSuggestions（有单测）。
-    // 返回值沿用原来的变量名与回调名，下面的 JSX 一行都不用改。
+    // ---- AI 助手 + 语义搜索 / 标签建议域 ----
+    // 整段收进 hooks/useAiDomain（阶段 1 纯提取），返回变量名与原先一致。
     const {
-        openAiAssistant,
-        setOpenAiAssistant,
-        aiSuggestSites,
-        semanticSearch,
-        setSemanticSearch,
-        semanticHits,
-        semanticNote,
-        semanticBusy,
-        buildSemanticIndex,
+        ai, aiStatusText, aiConfigClient,
+        siteAi, aiSuggestOpen, setAiSuggestOpen,
+        openAiAssistant, setOpenAiAssistant, aiSuggestSites,
+        semanticSearch, setSemanticSearch, semanticHits,
+        semanticNote, semanticBusy, buildSemanticIndex,
         applyAiTagSuggestions,
-    } = useSemanticSearch({
-        ai,
-        query: aiQuery,
+    } = useAiDomain({
+        api,
+        searchQuery,
         groups,
         tags,
         applyTagOps,
@@ -1077,21 +784,11 @@ function App() {
     // 全在 useSortController 里；排列计算本身在 utils/sortable.ts（纯函数，有单测）。
     // 引用点名字与抽走前保持一致，下面的 JSX 一行都不用改。
     const {
-        sortMode,
-        currentSortingGroupId,
-        draggingSite,
-        startGroupSort,
-        startSiteSort,
-        cancelSort,
-        handleDragEnd,
-        nudgeGroup,
-        handleSiteSortDragOver,
-        handleSiteSortDragEnd,
-        handleSiteDragStart,
-        handleSiteDragCancel,
-        handleSaveGroupOrder,
-        handleSaveSiteOrder,
-        handleSaveSiteSort,
+        sortMode, currentSortingGroupId, draggingSite,
+        startGroupSort, startSiteSort, cancelSort,
+        handleDragEnd, nudgeGroup, handleSiteSortDragOver,
+        handleSiteSortDragEnd, handleSiteDragStart, handleSiteDragCancel,
+        handleSaveGroupOrder, handleSaveSiteOrder, handleSaveSiteSort,
     } = useSortController({
         api,
         groupsRef,
@@ -1103,21 +800,11 @@ function App() {
     // 表单状态 + 九个回调全在 useSiteCreator 里；字段变更与图标跟随的计算在
     // utils/siteForm.ts（纯函数，有单测）。引用点名字保持原样，JSX 一行没改。
     const {
-        openAddGroup,
-        openAddSite,
-        newSite,
-        setNewSite,
-        showNewSitePassword,
-        setShowNewSitePassword,
-        creatingSite,
-        handleOpenAddGroup,
-        handleCloseAddGroup,
-        handleCreateGroup,
-        handleOpenAddSite,
-        handleCloseAddSite,
-        handleSiteInputChange,
-        handleFetchNewSiteIcon,
-        handleCreateSite,
+        openAddGroup, openAddSite, newSite,
+        setNewSite, showNewSitePassword, setShowNewSitePassword,
+        creatingSite, handleOpenAddGroup, handleCloseAddGroup,
+        handleCreateGroup, handleOpenAddSite, handleCloseAddSite,
+        handleSiteInputChange, handleFetchNewSiteIcon, handleCreateSite,
     } = useSiteCreator({
         api,
         groupsRef,
@@ -1205,80 +892,14 @@ function App() {
     const lastHealthPushRef = useRef("");
     const lastPrefPushRef = useRef("");
 
-    // ---- 分组分享（2026-10-11 阶段④）----
-    const [shareGroupId, setShareGroupId] = useState<number | null>(null);
-    const shareGroupName = useMemo(
-        () => groups.find(g => g.id === shareGroupId)?.name ?? "",
-        [groups, shareGroupId]
-    );
-    const handleShareGroup = useCallback((groupId: number) => {
-        setShareGroupId(groupId);
-    }, []);
-
-    // ---------- 记事本 ----------
-    //
-    // ⚠️⚠️ 这里**刻意不调 useNotes**（2026-10-06 改的）：hooks 不能异步调用，
-    // 只要 App 顶层调了它，整个 hook（连带 notes / recycle 的数据层与全部文案）
-    // 就都进了首屏包 —— 哪怕面板还没打开过。
-    // 现在改成：hook 与视图一起塞在 lazy 的 NotesOverlay 里，
-    // 打开记事本才下载那个 chunk；App 这边只留一个「条数」数字给顶栏菜单显示。
-    const [notesOpen, setNotesOpen] = useState(false);
-    /**
-     * 打开记事本时要直接跳过去的那条笔记（D2：站点设置里点「相关笔记」）。
-     * 空 = 照常打开（选中上次那条）。
-     */
-    const [notesFocusId, setNotesFocusId] = useState<number | null>(null);
-    /** 顶栏菜单上那个「记事本（N）」的 N。进面板时由 NotesOverlay 回报。 */
-    const [notesCount, setNotesCount] = useState(0);
-    // 命令面板里的笔记条目 / 分组·标签·失效命令：state + 两个 effect 搬进
-    // hooks/useCommandPaletteSources.ts（2026-12）。调用点在 useCollapseController
-    // 之后（jumpToGroup / allTags / deadCount 到那里才齐）。
-
-    // 记事本打开期间给 <html> 打标记，交给 index.css 把背景主页面整块停绘。
-    //
-    // 为什么需要：NotesOverlay 只是 `{notesOpen && ...}` 叠加的一层 fixed div，
-    // 不是 Portal / MUI Modal —— 底下的 .nav-root 全程留在 DOM 里，
-    // content-visibility:auto 的 420px 占位、navCardIn 的透明 backwards 帧、
-    // 以及 scrollbar-gutter 那道缝里漏出来的主界面都照常跑（笔记界面下半部的
-    // 方形白块 + 三根窄竖条就是这么来的）。
-    //
-    // ⚠️ 根因边界：上游 setGroups / applyConfigs 的全量替换**只造成重渲染，不是重挂载**
-    // （NotesOverlay 的 ChunkBoundary 与 ThemeProvider 都复用同一实例，ref/state 不清空）。
-    // 这里停绘针对的是「始终在 DOM 里的背景层」，不是靠重挂载把谁的状态刷掉；
-    // 全量替换本身只造成重渲染，白块 / 灰点 / 卡片空白是它下游的条件分支切换与层级错位。
-    //
-    // 用 visibility:hidden 而不是 display:none：后者会丢滚动位置、让分组的
-    // IntersectionObserver 复位，关掉笔记后主页面必须从原处接着显示。
-    // 只改这一个属性，useOverlayScrollLock 管的 html overflow / padding / gutter
-    // 完全不碰，关闭时属性一摘，visibility 与滚动位置一起复原。
-    useEffect(() => {
-        const root = document.documentElement;
-        if (notesOpen) {
-            root.setAttribute("data-notes-open", "");
-        } else {
-            root.removeAttribute("data-notes-open");
-        }
-        return () => root.removeAttribute("data-notes-open");
-    }, [notesOpen]);
-
-    /**
-     * 记事本里「这篇笔记属于哪个站点」的反查（#477 双向绑定的笔记那一侧）。
-     *
-     * 四个字段的实现整段在 components/app/notesBridges.ts（2026-11 D6）：
-     * 站名直接查内存里的分组树、不发请求，跳转复用 jumpToSite 这些取舍都写在那儿。
-     * 这里只负责「引用什么时候重算」—— 依赖与搬家前完全一致。
-     */
-    const notesSiteLinkApi = useMemo(
-        () =>
-            createNotesSiteLinkApi({
-                groups,
-                closeNotes: () => setNotesOpen(false),
-                jumpToSite,
-                refetchSites: () => void fetchDataRef.current({ silent: true }),
-            }),
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- api 是模块级单例，列进来是为了 api 被整体替换时能重算 —— 删掉反而会掩盖替换
-        [groups, jumpToSite, api]
-    );
+    // ---- 分组分享 + 记事本入口状态（阶段 1 抽到 useNotesDomain）----
+    // ⚠️ 记事本 hook 与视图仍在 lazy 的 NotesOverlay 里；这里只留轻量入口状态与反查桥。
+    const {
+        shareGroupId, setShareGroupId, shareGroupName,
+        handleShareGroup, notesOpen, setNotesOpen,
+        notesFocusId, setNotesFocusId, notesCount,
+        setNotesCount, notesSiteLinkApi,
+    } = useNotesDomain({ api, groups, jumpToSite, fetchDataRef });
 
     // cron 失败留痕的「启动只提示一次」留在首屏（后台任务失败不能等用户打开设置）
     useCronErrorNotice(configs, notify);
@@ -1289,27 +910,13 @@ function App() {
     // 搜索与筛选的派生链：整段搬到 hooks/useSiteSearch.ts
     // （关键词 → 检索索引 → 高级语法 → 语义叠加 → 星标/标签/失效 → 渲染上限 → 常用置前）
     const {
-        query,
-        advancedQuery,
-        clearAllFilters,
-        toggleActiveTag,
-        deadCount,
-        favoritesGroup,
-        facets,
-        matchedCount,
-        searchTruncated,
-        searchExpanded,
-        expandAllResults,
-        collapseAllResults,
-        currentGroupSites,
-        reduceEntryAnimation,
-        renderedCount,
-        flatResults,
-        dropdownOpen,
-        historyOpen,
-        openResult,
-        applyHistoryTerm,
-        displayedGroups,
+        query, advancedQuery, clearAllFilters,
+        toggleActiveTag, deadCount, favoritesGroup,
+        facets, matchedCount, searchTruncated,
+        searchExpanded, expandAllResults, collapseAllResults,
+        currentGroupSites, reduceEntryAnimation, renderedCount,
+        flatResults, dropdownOpen, historyOpen,
+        openResult, applyHistoryTerm, displayedGroups,
     } = useSiteSearch({
         groups,
         searchQuery,
@@ -1394,20 +1001,6 @@ function App() {
     } = useCollapseController(groups);
     resetCollapsedRef.current = resetCollapsed;
 
-    // 命令面板打开时才拉最近笔记；站点命令已在 useAppCommands 里。
-    // 关掉不清理：再次打开直接用缓存，避免每次 Ctrl+K 都发一次请求。
-    // 两个 effect 与 state 整体搬进 hooks/useCommandPaletteSources.ts（2026-12）。
-    const { paletteNotes, paletteJumps } = useCommandPaletteSources({
-        commandOpen,
-        api,
-        groups,
-        allTags,
-        jumpToGroup,
-        setActiveTags,
-        setDeadOnly,
-        deadCount,
-    });
-
     // 四份本机偏好的上传（失效检测 / 星标标签 / 访问统计 / 折叠态）统一在这里接上，
     // 具体实现见 hooks/usePrefSync.ts
     usePrefSync({
@@ -1423,127 +1016,14 @@ function App() {
         collapsedIds,
     });
 
-    // 命令面板：站点跳转 + 常用操作，键盘党不用摸鼠标。
-    // 条目本身搬到 hooks/useAppCommands.ts —— App 只把动作传进去，
-    // 「哪条命令叫什么、按下去跑什么」由那边统一维护。
-    const commands = useAppCommands({
-        groups,
-        canUndo,
-        canRedo,
-        density,
-        favoritesEnabled,
-        glassEffects,
-        allGroupsCollapsed,
-        multiSelect,
-        starFilter,
-        railCollapsed,
-        recordVisit,
-        runUndo: () => { void runUndo(); },
-        runRedo: () => { void runRedo(); },
-        setViewMode,
-        setDensity,
-        toggleTheme,
-        setFavoritesEnabled,
-        setGlassEffects,
-        setOpenShortcuts,
-        handleOpenAddGroup,
-        startGroupSort,
-        setOpenAccount,
-        fetchSessions,
-        fetchAccountList,
-        setBookmarkOpen,
-        runLinkCheck,
-        toggleCollapseAll,
-        openNavCenter,
-        exitMultiSelect,
-        setMultiSelect,
-        setStarFilter,
-        setRailCollapsed,
-        clearVisits,
-    });
-
-    const commandsWithNotes = useMemo<CommandItem[]>(
-        () => [
-            // 跳转命令（分组/标签/失效）与笔记都放前面：默认 9 行、最多 18 行，
-            // 站点+动作很容易把它们挤出首屏；按标题搜时 rankCommands 会重排。
-            ...paletteJumps,
-            ...paletteNotes.map(note => ({
-                id: `note-${note.id}`,
-                label: note.title,
-                hint: "笔记",
-                section: "笔记",
-                keywords: "note 笔记",
-                run: () => {
-                    setCommandOpen(false);
-                    setNotesFocusId(note.id);
-                    setNotesOpen(true);
-                },
-            })),
-            ...commands,
-        ],
-        [commands, paletteJumps, paletteNotes, setCommandOpen]
-    );
-
-    // 顶栏 / 底栏的「新增」主按钮：默认开「新增网站」。
-    // 落到哪个分组按「当前正在看的那个」算 —— 以前固定挂到第一个分组，
-    // 用户滚到第三个分组点新增，卡片却出现在列表最上面，等于白找一趟。
-    // 没有正在看的分组（刚打开、或者左栏没启用）就退回第一个；
-    // 一个分组都还没有时，退回到「新增分组」——不然点了没反应。
-    const handleQuickAdd = useCallback(() => {
-        const current =
-            activeGroupId === null
-                ? undefined
-                : groups.find(g => g.id === activeGroupId && g.id !== undefined);
-        const target = current ?? groups.find(g => g.id !== undefined);
-        if (target) {
-            handleOpenAddSite(target.id);
-            return;
-        }
-        handleOpenAddGroup();
-    }, [groups, activeGroupId, handleOpenAddSite, handleOpenAddGroup]);
-
-    // 中心「账号与安全」屏激活时拉会话 / 账号清单。
-    // 原来这些是在打开独立弹窗时拉的；迁入中心后中心接管了「打开」语义，
-    // 所以把这次拉取钩子挂在这里，避免这一屏进去看到空数据。
-    const handleAccountActivate = useCallback(() => {
-        void fetchSessions();
-        void fetchAccountList();
-    }, [fetchSessions, fetchAccountList]);
-
-    /**
-     * 站外「一键收藏」深链（浏览器扩展用）：`?add-site=<base64url>` 直接开新增弹窗并填好。
-     *
-     * 为什么等 groups 到了才动手：分组列表是异步拉的，参数一进来就开弹窗的话，
-     * 落点分组只能瞎猜一个。所以这里把 groups 放进依赖，分组没到就什么都不做
-     * （参数也留着），分组一到位就兑现 —— 兑现完立刻抹掉参数，刷新不会再来一次。
-     *
-     * 落在哪个分组与「新增」主按钮同规则：当前正在看的那个，没有就第一个。
-     * 深链 effect 与 quickAddTargetName 一起搬进 hooks/useDeepLinkOpen.ts（2026-12）。
-     */
-    const { quickAddTargetName } = useDeepLinkOpen({
+    // 新增主按钮 / 深链 / 全局键盘（阶段 1 抽到 useAppNavShortcuts）
+    const { quickAddTargetName, handleQuickAdd, handleAccountActivate } = useAppNavShortcuts({
         groups,
         activeGroupId,
         handleOpenAddSite,
-    });
-
-    // 方向键在卡片之间移动焦点（按几何位置找同行/同列的邻居）
-    const focusCardByDirection = (dir: "left" | "right" | "up" | "down") => {
-        const env = domCardEnv();
-        // V4 之后 Tab 停在卡片里那个真 <a> 上（外壳 div 的 data-nav-card 降到
-        // tabIndex={-1}，只留给方向键的程序聚焦），activeElement 因此**不带**
-        // data-nav-card 了 —— 不往回找一层的话，`focusCardByDirection` 会把它当成
-        // 「当前没有卡片被聚焦」，一按方向键焦点就甩回第一张卡。
-        const active = env.active as HTMLElement | null;
-        const card = active?.closest?.(NAV_CARD_SELECTOR) as HTMLElement | null;
-        return focusCardByDirectionImpl(dir, { cards: env.cards, active: card ?? env.active });
-    };
-
-    // 全局键盘（「/」聚焦搜索框 / Ctrl+Z 撤销 / 1~9 打开第 N 条 / 「?」说明表 / 方向键导航）
-    // 与「点面板外收起」整套搬到 hooks/useGlobalShortcuts —— 那 100 多行里有 6 条守卫
-    // （正在输入时不拦、有弹窗 / 菜单开着时不拦、搜索态下 1~9 优先开结果……），
-    // 原先一条用例都没有；搬出来之后能用 jsdom 派真键盘事件把它们钉住
-    // （见 tests/globalShortcuts.dom.test.tsx）。
-    useGlobalShortcuts({
+        handleOpenAddGroup,
+        fetchSessions,
+        fetchAccountList,
         searchInputRef,
         searchPanelRef,
         searchAnchor,
@@ -1559,7 +1039,6 @@ function App() {
         runRedo: () => { void runRedo(); },
         setOpenShortcuts,
         setCommandOpen,
-        focusCardByDirection,
     });
 
     // context value 记忆化：只有相关配置真正变化时才通知消费方，避免无谓重渲染
@@ -1592,39 +1071,6 @@ function App() {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- api 是模块级单例，列进来是为了 api 被整体替换时能重算 —— 删掉反而会掩盖替换
         [configs, api]
     );
-
-    // 渲染登录页面
-    // 预热登录页：本地没有可用令牌时，这次启动大概率要走到登录页。
-    // 趁认证检查那次请求还在飞就把 chunk 拉下来，两边并行，登录页就不多等一次。
-    // 有令牌（已登录 / 记住我）时完全不拉 —— 不能让常用路径为一个用不上的组件付流量。
-    useEffect(() => {
-        if (!api.isLoggedIn()) void import("./components/LoginForm");
-        // 只在挂载时判断一次：这是「本次启动要不要预热」的问题，不是跟着状态变的
-    }, []);
-
-    // 图标批量取：首屏十几个 <img> 各发一次 /api/icon，在这条链路上就是十几次
-    // 1~3 秒的固定往返（实测 10 字节的接口 TTFB 3.85 秒）。这里改成**一次**请求
-    // 把它们都取回来；卡片会等这一批而不是自己先发（见 utils/iconBatch 与 useSiteIcon），
-    // 否则同一批图标要下两遍，请求数一点没少。
-    // 只在数据真的换代时才补一批（putIconBlob 会跳过本地已有的，所以重复调用不花钱）；
-    // 隐私模式下一条都不发 —— 那个开关的意思就是「别让第三方知道有人在访问」。
-    useEffect(() => {
-        if (iconPrivacy) return;
-        const iconApi = configs["site.iconApi"] || "";
-        const candidates: string[] = [];
-        for (const group of groups) {
-            for (const site of group.sites) {
-                for (const c of iconCandidates({ icon: site.icon, url: site.url }, iconApi)) {
-                    candidates.push(c);
-                }
-            }
-        }
-        // 走 queueIconWarmup 而不是「立刻发一批」：它把这一帧里所有卡片登记的候选
-        // 合成**一个**请求（详见 utils/iconBatch）。卡片自己也会登记，这里登记的是
-        // 同样的地址、会互相跳过，所以不会多出一个请求；
-        // 而「数据先到、卡片还没渲染」那种时序下，是这里先发、卡片等着 —— 反正只发一次。
-        queueIconWarmup(candidates);
-    }, [groups, iconPrivacy, configs]);
 
     // 如果正在检查认证状态，显示加载界面
     // ⚠️ 登录页两处渲染都要包 RenderBoundary：这两条路径都是直接 return 的「整屏」，
@@ -1664,19 +1110,7 @@ function App() {
         Number(configs["site.backgroundMaskOpacity"])
     );
 
-    // ---- 「设置」统一中心的入参（2026-11 D6）----
-    // 80 个字段全是本组件里的名字。原先这坨字面量内联在
-    //   <NavCenterDialogBundle args={{ … }} />
-    // 里面，把那段 JSX 的结构（ChunkBoundary 套 Bundle）整个埋掉了 —— 现在在 return
-    // 之前一次组装好，JSX 里只留 args={navCenterArgs}。
-    //
-    // 显式标注 NavCenterDialogArgs：少一个字段 / 多一个字段 / 拼错一个名字，都在这里
-    // 报错，而不是等到用户点开中心（那会儿已经在懒块里了）才发现。
-    //
-    // ⚠️ 刻意是**普通 const**，不许换成 useMemo、也不许提到模块级：
-    //    它现在是每次渲染新建的对象，引用恒变。加上记忆化会改变 NavCenterDialogBundle
-    //    的渲染时机（内部若有 React.memo，或依赖引用相等的 effect，就是行为变更）。
-    // 普通函数，不用 useCallback：它位于登录页早返回之后，加 Hook 会改变 Hook 顺序。
+    // 历史决策说明见 docs/app-design-notes.md#app-note-5
     const navCenterArgs: NavCenterDialogArgsForBundle = {
         api,
         groups,
@@ -1867,15 +1301,7 @@ function App() {
                             display: "flex",
                             gap: 3,
                             alignItems: "flex-start",
-                            // 左右对称：主行宽度 = 100% - 2×侧槽；margin auto 让它居中。
-                            // 右侧栏在行内，右侧留白 = 56 + gap 24 + 栏 208；左侧同样 56 槽。
-                            // 1480–1591：左槽从 162 线性增到 227，保证 1480 起就能容下
-                            // 紧凑展开的左栏（left 10 + 栏 140 + 间隙 12 = 162）。之前用
-                            // 「居中 + 总宽缩 200→441.8」的写法，左槽到 1533 才够 162；
-                            // 1920@125% 一扣经典滚动条只剩 ~1519，左栏只能退回圆点条。
-                            // 右留白保持原来的 95→215.9 不变（右栏位置不动），只把省出来
-                            // 的空间从左侧让给展开栏：左 162+0.5803571/px，右 95+1.0892857/px，
-                            // 故 width = 100% - 257px - (100vw - 1480px) * 1.6696428。
+                            // 历史决策说明见 docs/app-design-notes.md#app-note-6
                             "@media (min-width:1480px) and (max-width:1591px)": {
                                 width: "calc(100% - 257px - (100vw - 1480px) * 1.6696428)",
                                 ml: "calc(162px + (100vw - 1480px) * 0.5803571)",
@@ -2061,16 +1487,7 @@ function App() {
                     {error ? (
                         <SiteListErrorState message={error} onRetry={handleRetryLoad} />
                     ) : loading ? (
-                        // 列表加载态：**布局同构骨架**（2026-12-20 按用户明确要求恢复）。
-                        // 2026-11-06 曾因「假卡片 → 转圈 → 骨架 → 真卡片」多次形态跳变把
-                        // 骨架一律拿掉、这里只留转圈；现在只把这**一段**换回来 ——
-                        // 占位画的是与真实列表同构的分组标题 + 卡片网格（列宽断点同
-                        // GroupCard），数据到位是「同构占位 → 真卡片」的一次替换。
-                        // index.html 的启动占位（静态圆环）与 LoginScreen 的认证检查态
-                        // （不是列表）仍是 <Spinner />，那两处不动。
-                        // ⚠️ 别再改成 MUI <Skeleton> 或另起一个「假卡片」组件：骨架自身
-                        //    role=status + aria-label 给读屏一句话，内部占位 aria-hidden；
-                        //    常驻会让人误以为一直在加载，所以只在 loading 期间挂载。
+                        // 历史决策说明见 docs/app-design-notes.md#app-note-7
                         <SiteListSkeleton density={density} />
                     ) : (
                         // ⚠️ 必须常驻（不能传 when 之类的条件）：它得在**卡片渲染崩掉的那一刻**
@@ -2256,18 +1673,7 @@ function App() {
                         里面同时装着 useNotes 这个 hook 与视图，两者一起出首屏。
                         （以前只 lazy 了视图，hook 还留在 App 顶层，首屏照样背着它。） */}
                     {notesOpen && (
-                        // 记事本整页级懒块：弱网真会等几秒，挂骨架当加载信号
-                        // （ChunkBoundary 的 loadingFallback，默认仍是 null）。
-                        // 原本内层那个 <Suspense fallback={null}> 是冗余的 ——
-                        // ChunkBoundary 自带 Suspense，删掉让骨架直接由它兜住。
-                        //
-                        // ⚠️ 外层 `{notesOpen && ...}` 必须保留：NotesOverlay 是全屏普通 div，
-                        // 没有 MUI 退出过渡，点关闭就该立刻消失；若改成常驻 ChunkBoundary
-                        // 只靠 when 控制，UNMOUNT_DELAY_MS=320 会让笔记层在关闭后多留 320ms。
-                        // `when={notesOpen}` 只显式声明挂载条件（state.mounted 初始即 true），
-                        // **不用于清空任何状态**：这条链上没有「靠重挂载 / 换 key 顺手甩掉隐藏状态」
-                        // 这种修法，useRef / useState 的生命周期不受 App 重渲染影响。
-                        // loadingFallback 用模块级常量，App 重渲染时不再换 fallback 引用。
+                        // 历史决策说明见 docs/app-design-notes.md#app-note-8
                         <ChunkBoundary
                             when={notesOpen}
                             loadingFallback={NOTES_LOADING_FALLBACK}
@@ -2398,7 +1804,47 @@ function App() {
                     commandPalette={{
                         open: commandOpen,
                         onClose: () => setCommandOpen(false),
-                        commands: commandsWithNotes,
+                        api,
+                        groups,
+                        allTags,
+                        jumpToGroup,
+                        setActiveTags,
+                        setDeadOnly,
+                        deadCount,
+                        setNotesFocusId,
+                        setNotesOpen,
+                        canUndo,
+                        canRedo,
+                        density,
+                        favoritesEnabled,
+                        glassEffects,
+                        allGroupsCollapsed,
+                        multiSelect,
+                        starFilter,
+                        railCollapsed,
+                        recordVisit,
+                        runUndo: () => { void runUndo(); },
+                        runRedo: () => { void runRedo(); },
+                        setViewMode,
+                        setDensity,
+                        toggleTheme,
+                        setFavoritesEnabled,
+                        setGlassEffects,
+                        setOpenShortcuts,
+                        handleOpenAddGroup,
+                        startGroupSort,
+                        setOpenAccount,
+                        fetchSessions,
+                        fetchAccountList,
+                        setBookmarkOpen,
+                        runLinkCheck,
+                        toggleCollapseAll,
+                        openNavCenter,
+                        exitMultiSelect,
+                        setMultiSelect,
+                        setStarFilter,
+                        setRailCollapsed,
+                        clearVisits,
                     }}
                     bookmarkImport={{
                         open: bookmarkOpen,
