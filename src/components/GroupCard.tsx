@@ -31,26 +31,20 @@ import {
     horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
 // 引入Material UI组件
-import { Paper, Typography, Button, Box, IconButton, Menu, MenuItem, Tooltip, Collapse } from "@mui/material";
-import SortIcon from "@mui/icons-material/Sort";
-import SaveIcon from "@mui/icons-material/Save";
+import { Paper, Typography, Button, Box, IconButton, Collapse } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import EditIcon from "@mui/icons-material/Edit";
-import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import EmptyArt from "./EmptyArt";
 import { useUIPrefsPrefs, useUIPrefsStable } from "../context/uiPrefsStore";
-import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
+import GroupCardHeader from "./groupCard/GroupCardHeader";
+import GroupCardToolbar from "./groupCard/GroupCardToolbar";
 import {
     COLLAPSED_EVENT,
     readCollapsedGroupIds,
     writeCollapsedGroupIds,
 } from "../utils/collapse";
 import { moveSiteByStep } from "../utils/sortable";
-import ShareIcon from "@mui/icons-material/Share";
 import { enqueueMountTask } from "../utils/mountQueue";
 import { shouldVirtualize } from "../utils/virtualWindow";
 
@@ -784,308 +778,36 @@ const GroupCard: React.FC<GroupCardProps> = ({
                 },
             }}
         >
-            <Box
-                className='nav-sticky'
-                sx={{
-                    display: 'flex',
-                    flexDirection: { xs: 'column', sm: 'row' },
-                    justifyContent: 'space-between',
-                    alignItems: { xs: 'flex-start', sm: 'center' },
-                    mb: isCollapsed ? 0 : 2.5,
-                    gap: 1,
-                    py: 1,
-                    px: 1,
-                    mx: -1,
-
-                    // 5% 分组强调色做底：卡片滑过时既能糊掉背后，又能看出「这是哪一组」；
-                    // 透明度压得很低，避免九个分组变成九块彩色补丁。
-                    bgcolor: "color-mix(in srgb, var(--group-accent) 4%, transparent)",
-                    border: "1px solid color-mix(in srgb, var(--group-accent) 9%, transparent)",
-                    borderRadius: "var(--radius-md, 10px)",
-
-                    backdropFilter: "blur(var(--blur-sm))",
-                    WebkitBackdropFilter: "blur(var(--blur-sm))"
-                }}>
-                <Box
-                    sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: 0.5,
-                        // ⚠️ 必须能收缩：超长分组名（连续无空格字符）在 flex 行里默认
-                        // min-width:auto 拒绝收缩，会把整条头部连同右侧「编辑/分享」
-                        // 工具条一起撑出视口 —— 用户就再也点不到「编辑分组」了
-                        // （2026-10-18 用户报告「整个分组不能编辑」）。
-                        minWidth: 0,
-                        flex: "1 1 auto",
-                    }}
-                >
-                    {/* 分组强调色条：没单独设色时按分组 id 自动给一个稳定色 */}
-                    <Box
-                        className='nav-group-accent-bar'
-                        sx={{
-                            // 只是一条细线标记，不铺整块背景：宽度由 token 统一控制
-                            width: "var(--group-accent-width)",
-                            height: 20,
-                            borderRadius: "var(--radius-xs)",
-                            bgcolor: "var(--group-accent)",
-                            flexShrink: 0,
-                        }}
+            <GroupCardHeader
+                groupName={group.name}
+                siteCount={group.sites.length}
+                isVirtualGroup={isVirtualGroup}
+                isCollapsed={isCollapsed}
+                toggleCollapsed={toggleCollapsed}
+                globalSiteSort={globalSiteSort}
+                toolbar={
+                    <GroupCardToolbar
+                        groupName={group.name}
+                        groupId={group.id}
+                        sortMode={sortMode}
+                        selectMode={selectMode}
+                        canManageGroup={canManageGroup}
+                        isCurrentEditingGroup={isCurrentEditingGroup}
+                        toolsAnchor={toolsAnchor}
+                        setToolsAnchor={setToolsAnchor}
+                        orderedSites={orderedSites}
+                        selectedSet={selectedSet}
+                        onToggleSelect={onToggleSelect}
+                        onClearRecent={handleClearRecent}
+                        onSaveSiteOrder={handleSaveSiteOrder}
+                        onAddSite={onAddSite}
+                        onStartSiteSort={onStartSiteSort}
+                        onEditClick={handleEditClick}
+                        hasGroupEdit={Boolean(onUpdateGroup && onDeleteGroup)}
+                        onShareGroup={onShareGroup}
                     />
-                    <Tooltip title={isCollapsed ? "展开分组" : "收起分组"}>
-                        <IconButton
-                            size='small'
-                            onClick={toggleCollapsed}
-                            aria-label={isCollapsed ? "展开分组" : "收起分组"}
-                            aria-expanded={!isCollapsed}
-                            // 6 + 20 + 6 = 32px，small 默认的 5px 内边距只有 30
-                            sx={{ ml: -0.5, p: 0.75 }}
-                        >
-                            {isCollapsed ? (
-                                <ExpandMoreIcon fontSize='small' />
-                            ) : (
-                                <ExpandLessIcon fontSize='small' />
-                            )}
-                        </IconButton>
-                    </Tooltip>
-                    <Typography
-                        variant='h5'
-                        component='h2'
-                        sx={{
-                            fontWeight: '600',
-                            color: 'text.primary',
-                            mb: { xs: 1, sm: 0 },
-                            // 超长 / 连续无空格的分组名在标题处断行，不横向撑破头部
-                            wordBreak: 'break-all',
-                            overflowWrap: 'anywhere',
-                            minWidth: 0,
-                        }}>
-                        {group.name}
-                        {/* L3：虚拟分组与真实分组平级混排，但它不能增删改 ——
-                            给一个「智能视图」角标说清楚为什么没有管理入口。 */}
-                        {isVirtualGroup ? (
-                            <Typography
-                                component='span'
-                                variant='caption'
-                                sx={{
-                                    ml: 0.75,
-                                    px: 0.6,
-                                    py: 0.1,
-                                    borderRadius: 'var(--radius-xs, 6px)',
-                                    border: '1px solid var(--neutral-hairline)',
-                                    color: 'text.secondary',
-                                    fontSize: 11,
-                                    whiteSpace: 'nowrap',
-                                }}
-                            >
-                                智能视图
-                            </Typography>
-                        ) : null}
-                    </Typography>
-                    <Box
-                        component='span'
-                        sx={{
-                            ml: 0.75,
-                            mb: { xs: 1, sm: 0 },
-                            px: 0.85,
-                            py: 0.15,
-                            borderRadius: "999px",
-                            border: "1px solid color-mix(in srgb, var(--group-accent) 16%, transparent)",
-                            bgcolor: "color-mix(in srgb, var(--group-accent) 9%, transparent)",
-                            color: "text.secondary",
-                            fontSize: 11.5,
-                            fontWeight: 500,
-                            lineHeight: 1.5,
-                            whiteSpace: "nowrap",
-                        }}
-                    >
-                        {group.sites.length} 个站点
-                    </Box>
-                </Box>
-
-                {globalSiteSort && (
-                    <Typography
-                        variant='caption'
-                        sx={{
-                            color: 'text.secondary',
-                            display: { xs: 'none', sm: 'inline' },
-                            alignSelf: 'center'
-                        }}>
-                        可拖拽卡片到其他分组
-                    </Typography>
-                )}
-
-                {/* 分组工具条：平时是安静的导航，编辑 / 多选 / 排序态才常显 */}
-                <Box
-                    role='group'
-                    aria-label={`${group.name} 分组操作`}
-                    className={
-                        sortMode === "None" && !selectMode
-                            ? "nav-group-tools"
-                            : "nav-group-tools nav-group-tools-active"
-                    }
-                    sx={{ 
-                        display: 'flex', 
-                        flexDirection: { xs: 'row', sm: 'row' }, 
-                        gap: 1,
-                        width: { xs: '100%', sm: 'auto' },
-                        flexWrap: 'wrap',
-                        justifyContent: { xs: 'flex-start', sm: 'flex-end' }
-                    }}
-                >
-                    {/* 「最近访问」是本地统计出来的名单，只给一个一键清空 */}
-                    {sortMode === "None" && group.id === RECENT_GROUP_ID ? (
-                        <Button
-                            variant='outlined'
-                            color='primary'
-                            size='small'
-                            startIcon={<DeleteSweepIcon />}
-                            onClick={handleClearRecent}
-                            sx={{
-                                minWidth: "auto",
-                                fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                            }}
-                        >
-                            清空
-                        </Button>
-                    ) : isCurrentEditingGroup ? (
-                        <>
-                            {/* 编辑态把「新增」一并摆出来：改顺序时最常见的下一步就是补卡片 */}
-                            {onAddSite && (
-                                <Button
-                                    variant='outlined'
-                                    color='primary'
-                                    size='small'
-                                    className='nav-add-site-btn'
-                                    startIcon={<AddIcon />}
-                                    onClick={() => onAddSite(group.id)}
-                                    sx={{ 
-                                        minWidth: 'auto',
-                                        fontSize: { xs: '0.75rem', sm: '0.875rem' }
-                                    }}
-                                >
-                                    添加卡片
-                                </Button>
-                            )}
-                            <Button
-                                variant='contained'
-                                color='primary'
-                                size='small'
-                                startIcon={<SaveIcon />}
-                                onClick={handleSaveSiteOrder}
-                                sx={{ 
-                                    minWidth: 'auto',
-                                    fontSize: { xs: '0.75rem', sm: '0.875rem' }
-                                }}
-                            >
-                                保存顺序
-                            </Button>
-                        </>
-                    ) : selectMode && canManageGroup ? (
-                        <Button
-                            variant='outlined'
-                            color='primary'
-                            size='small'
-                            className='nav-select-group-btn'
-                            onClick={() => {
-                                const ids = orderedSites
-                                    .map(site => site.id)
-                                    .filter((id): id is number => typeof id === "number");
-                                const allSelected =
-                                    ids.length > 0 && ids.every(id => selectedSet.has(id));
-                                ids.forEach(id => {
-                                    if (allSelected === selectedSet.has(id)) {
-                                        onToggleSelect?.(id);
-                                    }
-                                });
-                            }}
-                            sx={{
-                                minWidth: "auto",
-                                fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                            }}
-                        >
-                            {orderedSites.length > 0 &&
-                            orderedSites.every(site => selectedSet.has(site.id as number))
-                                ? "取消本组"
-                                : "全选本组"}
-                        </Button>
-                    ) : (
-                        sortMode === "None" && canManageGroup && !selectMode && (
-                            <>
-                                {onAddSite && (
-                                    <Button
-                                        variant='text'
-                                        color='primary'
-                                        size='small'
-                                        onClick={() => onAddSite(group.id)}
-                                        startIcon={<AddIcon />}
-                                        sx={{ 
-                                            minWidth: 'auto',
-                                            fontSize: { xs: '0.75rem', sm: '0.875rem' },
-                                            // 分组头有 4% 强调色淡底，primary.main 只有 4.38:1；
-                                            // 用项目里那枚「淡底上的强调文字」token。
-                                            color: "var(--accent-on-wash)",
-                                        }}
-                                    >
-                                        添加卡片
-                                    </Button>
-                                )}
-                                <IconButton
-                                    className='nav-group-more'
-                                    color='primary'
-                                    size='small'
-                                    aria-label='更多分组操作'
-                                    aria-haspopup='menu'
-                                    aria-expanded={Boolean(toolsAnchor)}
-                                    onClick={event => setToolsAnchor(event.currentTarget)}
-                                    sx={{ alignSelf: 'center' }}
-                                >
-                                    <MoreHorizIcon fontSize='small' />
-                                </IconButton>
-                                <Menu
-                                    anchorEl={toolsAnchor}
-                                    open={Boolean(toolsAnchor)}
-                                    onClose={() => setToolsAnchor(null)}
-                                    slotProps={{ list: { "aria-label": `${group.name} 更多操作`, dense: true } }}
-                                >
-                                    <MenuItem
-                                        onClick={() => {
-                                            setToolsAnchor(null);
-                                            onStartSiteSort(group.id);
-                                        }}
-                                    >
-                                        <SortIcon fontSize='small' sx={{ mr: 1 }} />
-                                        排序
-                                    </MenuItem>
-                                    {onUpdateGroup && onDeleteGroup && (
-                                        <MenuItem
-                                            onClick={() => {
-                                                setToolsAnchor(null);
-                                                handleEditClick();
-                                            }}
-                                        >
-                                            <EditIcon fontSize='small' sx={{ mr: 1 }} />
-                                            编辑分组
-                                        </MenuItem>
-                                    )}
-                                    {onShareGroup && (
-                                        <MenuItem
-                                            data-group-share-entry='1'
-                                            onClick={() => {
-                                                setToolsAnchor(null);
-                                                onShareGroup(group.id);
-                                            }}
-                                        >
-                                            <ShareIcon fontSize='small' sx={{ mr: 1 }} />
-                                            分享分组
-                                        </MenuItem>
-                                    )}
-                                </Menu>
-                            </>
-                        )
-                    )}
-                </Box>
-            </Box>
+                }
+            />
 
             {/* 站点卡片区域（收起时隐藏） */}
             <Collapse

@@ -37,9 +37,12 @@ function stripComments(src: string): string {
 const read = (rel: string) => stripComments(readFileSync(resolve(projectDir(), rel), "utf8"));
 const BREAK = /wordBreak:\s*["']break-all["']/;
 
+// 头部纯提取到 groupCard/GroupCardHeader.tsx 后，守卫跟着实现文件走
+const HEADER = "src/components/groupCard/GroupCardHeader.tsx";
+
 test("GroupCard 标题能断行且能收缩（超长分组名不撑破头部）", () => {
-    const src = read("src/components/GroupCard.tsx");
-    const at = src.indexOf("{group.name}");
+    const src = read(HEADER);
+    const at = src.indexOf("{groupName}");
     assert.ok(at > 0, "找不到标题渲染点");
     const window = src.slice(Math.max(0, at - 700), at);
     assert.ok(BREAK.test(window), "标题 Typography 附近要有 wordBreak: break-all");
@@ -47,7 +50,7 @@ test("GroupCard 标题能断行且能收缩（超长分组名不撑破头部）"
 });
 
 test("标题外层容器可收缩，右侧工具条不会再被挤出视口", () => {
-    const src = read("src/components/GroupCard.tsx");
+    const src = read(HEADER);
     const at = src.indexOf('flex: "1 1 auto"');
     assert.ok(at > 0, "标题外层 Box 要有 flex: 1 1 auto（允许被压缩）");
     const window = src.slice(Math.max(0, at - 300), at + 200);

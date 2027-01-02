@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.5.0（阶段 1 GroupCard 头部与工具条纯拆分）
+
+**要点**：把 `GroupCard.tsx` 的置顶头部与分组工具条纯提取到 `groupCard/`，主文件 1136 → 857 行（低于 1000 行棘轮线）。至此审查报告点名的四个「大文件拆分」目标（App / SiteSettingsModal / SiteCard / GroupCard）全部降至 1000 行以下，`>1000 行`文件从 13 降至 **9**。DOM、className、aria-label、菜单项与事件顺序原样保留；首屏 `index` 255066 → 255871 B，距 5% 警戒线尚有约 7.1 KB。
+
+- `重构` **头部与工具条纯提取**（`src/components/groupCard/GroupCardHeader.tsx`、`GroupCardToolbar.tsx`）：强调色条 / 折叠按钮 / 分组名与「智能视图」角标 / 站点数由 `GroupCardHeader` 承担（工具条作 ReactNode 插槽）；清空最近 / 编辑态保存 / 全选本组 / 更多菜单由 `GroupCardToolbar` 承担。`EditGroupDialog` 的 `<ChunkBoundary when={editDialogOpen}>` 仍留在 `GroupCard.tsx`。
+- `工程` **守卫跟随实现文件**（`tests/groupCardLongName.test.ts`）：`wordBreak: break-all`、`flex: "1 1 auto"` 与 `minWidth: 0` 断言改读 `groupCard/GroupCardHeader.tsx`，防止拆出后假绿。
+- `验证` typecheck / lint（0 error，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass+1 skip）/ build / check:budget 37/37 / smoke 55/55 / a11y 0 / contrast 0 / coverage 两层过 / strict-idx 0 / api / brand / e2e 全系（auth 87/87）/ visual 27/27 全一致，全部本地通过。
+
 ## 2027-01-02 · v47.4.0（阶段 1 SiteCard 浮层控件纯拆分）
 
 **要点**：把 `SiteCard.tsx` 外壳上的四颗角钮、多选标记与快捷复制条纯提取到 `SiteCardControls.tsx`，主文件 1153 → 848 行（低于 1000 行棘轮线），DOM 顺序、样式、可访问性口径与移动端隐藏规则原样保留。首屏 `index` 254514 → 255066 B，距 5% 警戒线仍有约 7.9 KB。
