@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v47.1.1**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v47.1.2**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v47.1.2**：同步 `e2e:chunk` 触屏断言到 v47.1.1 的新口径（卡片仅留右上角设置，左上角更多 / 笔记均隐藏）。
 - **v47.1.1**：手机端卡片左上角两个按键（「更多操作」⋮ 与「绑定笔记」📄）去掉，只保留右上角「网站设置」⚙；用 `@media (hover: none)` 限定真触屏，触屏 Windows 笔记本仍走桌面悬停口径；冒烟 / DOM / 视觉 / a11y / 对比度守卫同步。
 - **v47.1.0**：阶段 1 弹窗专用 hook 下沉懒块——`useSiteSettings` / `useNewSiteAiAssist` / `useBookmarkImport` / `useTagOpsActions` 收进各自的 `*DialogGate.tsx`（`NavCenterDialogBundle` 与 `AccountDialogGate` 共用 `settingsInputs`），`App.tsx` 1929→**1868 行**，首屏 `index` 262937→**257620 B**（距 5% 警戒线余量 **6.8 KB**，阶段 1 预算目标 ≥5 KB 达成）；架构文档记录「大对象搬运涨字节」的拆分边界实测。
 - **v47.0.0**：阶段 1 `App.tsx` 拆分——2482→**1929 行**；命令面板的 324 行 `useAppCommands` 与来源 hook 整体下沉到懒块 `CommandPaletteGate`（首屏 index 反而减 2.3KB）；另抽出 8 个域 hook（认证失败、启动副作用、空闲预取、拼音、AI 域、记事本域、导航快捷键），8 处长篇历史决策说明归位到 `docs/app-design-notes.md`。

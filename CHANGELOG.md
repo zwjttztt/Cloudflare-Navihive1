@@ -12,6 +12,13 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.1.2（e2e:chunk 触屏断言同步 v47.1.1 新口径）
+
+**要点**：v47.1.1 的 CI 在 `e2e:chunk` 触屏模拟场景红在一条旧断言（「只留设置与笔记」）—— 产品行为已按用户要求改为「只留设置」，测试口径漏改。本次同步该断言并补测左上角「更多操作」也隐藏；docker-publish 的 merge 因等待 CI 通过而连带失败，随本版一并恢复。
+
+- `工程` **触屏模拟断言同步**（`script/chunk-offline-e2e.mjs`）：新增 `more: opacity(".nav-card-more")` 采集，断言 `settings=1, note=0, more=0, star=0, bar=0|null`。
+- `验证` `npm run e2e:chunk` 本地全绿（14/14 语义项，触屏态实测 `{"settings":1,"note":0,"more":0,"star":0,"bar":null}`）；其余全链沿用 v47.1.1 已通过的结论。
+
 ## 2027-01-02 · v47.1.1（手机端卡片左上角两个按键去掉）
 
 **要点**：按用户要求，手机端卡片左上角不再显示「更多操作」（⋮）与「绑定笔记」（📄）两颗按键，卡片上只留右上角的「网站设置」（⚙），控件更少、不挤占标题区。

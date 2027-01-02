@@ -245,6 +245,7 @@ try {
         navTouch: document.documentElement.classList.contains("nav-touch"),
         settings: opacity(".nav-settings-btn"),
         note: opacity(".nav-note-btn"),
+        more: opacity(".nav-card-more"),
         star: opacity('.nav-star-btn[data-starred="false"]'),
         // 没存账号密码的卡片本来就不渲染复制快捷条 → null 视为「隐藏」
         bar: opacity(".nav-card-actions:not(.nav-card-actions-always)"),
@@ -254,12 +255,19 @@ try {
     check("触摸模拟下媒体查询是 hover:none / pointer:coarse", touch.hoverNone === true && touch.pointerCoarse === true);
     check("html 挂上 nav-touch 且 maxTouchPoints ≥ 1", touch.navTouch === true && touch.maxTouchPoints >= 1);
     check(
-        "触屏常显入口只留设置与笔记（星标 / 快捷条隐藏）",
+        "触屏常显入口只留设置（左上角更多 / 笔记、星标与快捷条隐藏）",
         touch.settings === 1 &&
-            touch.note === 1 &&
+            touch.note === 0 &&
+            touch.more === 0 &&
             touch.star === 0 &&
             (touch.bar === 0 || touch.bar === null),
-        JSON.stringify({ settings: touch.settings, note: touch.note, star: touch.star, bar: touch.bar })
+        JSON.stringify({
+            settings: touch.settings,
+            note: touch.note,
+            more: touch.more,
+            star: touch.star,
+            bar: touch.bar,
+        })
     );
     await send("Emulation.setTouchEmulationEnabled", { enabled: false });
     console.log("  说明：本场景验证的是浏览器触摸模拟（媒体查询 + 常显入口），不含真机多点触控手势");
