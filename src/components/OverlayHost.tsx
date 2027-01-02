@@ -5,17 +5,18 @@
 // 这里全是「开关状态 + 对应回调」的接线，不含业务逻辑——每个被挂的东西本身
 // 已经是独立组件了。抽出来的好处是 App 的渲染树能一眼看到主体，而不是被一堆
 // 挂载点淹没。
-import { Suspense, lazy } from "react";
+import { lazy } from "react";
 import { Menu, MenuItem, ListItemText } from "@mui/material";
 import MobileTabBar from "./MobileTabBar";
 import ConfirmDialog from "./ConfirmDialogGate";
 // 下面六个都是「触发了才用得到」的浮层，所以走 lazy —— 它们外面已经套了 <Suspense>，
 // 静态 import 会让那个 Suspense 永远不触发、包照样进首屏。
 //
-// BulkActionBar 是这里面唯一一条**批量条**：只有进入多选模式（勾了卡片）才出现，
-// 平时首屏根本用不到它，却有 6.8 KB 躺在 index chunk 里。首屏预算只剩几 KB 余量，
-// 它是最干净的一刀 —— 代价是首次进入多选时要等一个小数百 KB 的块。
+// BulkActionsGate 连同 useBulkActions / 批量条 / 批量删除确认一起按需下载：
+// 平时首屏根本用不到它们，只有进入多选模式或确认批量删除时才挂载。
 // 类型只用得到这几条，单独走 import type（编译期擦除，不会把组件本体拖回主包）。
+import type { BulkActionsGateProps } from "./BulkActionsGate";
+import type { BulkActionsParams } from "../hooks/useBulkActions";
 import type { CommandPaletteGateProps } from "./CommandPaletteGate";
 import type { BookmarkImportDialogGateProps } from "./BookmarkImportDialogGate";
 import type { TagManagerDialogGateProps } from "./TagManagerDialogGate";
@@ -32,7 +33,7 @@ const BookmarkImportDialogGate = lazy(() => import("./BookmarkImportDialogGate")
 const AiSuggestDialog = lazy(() => import("./AiSuggestDialog"));
 const AiAssistantDialog = lazy(() => import("./AiAssistantDialog"));
 const TagManagerDialogGate = lazy(() => import("./TagManagerDialogGate"));
-const BulkActionBar = lazy(() => import("./BulkActionBar"));
+const BulkActionsGate = lazy(() => import("./BulkActionsGate"));
 
 export interface OverlayHostProps {
     /** 移动端底栏：搜索 / 分组 / 新增 / 更多 / 星标 */
@@ -60,24 +61,12 @@ export interface OverlayHostProps {
     };
     commandPalette: CommandPaletteGateProps;
     bookmarkImport: BookmarkImportDialogGateProps;
+    /** 批量动作的窄接口依赖：动作与批量条在 BulkActionsGate 里装配 */
+    bulkActions: BulkActionsParams;
     /** 批量操作条：只在多选且非排序模式时出现 */
-    bulkBar: {
-        visible: boolean;
-        count: number;
-        groups: GroupWithSites[];
-        allTags: string[];
-        /** 签名跟 BulkActionBar 保持一致：星标要带目标状态、标签要带标签名、移动要带目标分组 */
-        onStar: (starred: boolean) => void;
-        onTag: (tags: string[]) => void;
-        onMove: (groupId: number) => void;
-        onDelete: () => void;
-        onNormalizeUrls?: () => void;
-        onRecheck?: () => void;
-        onMarkAlive?: () => void;
-        onRefreshIcons?: () => void;
-        onFinish: () => void;
-        onExit: () => void;
-    };
+    bulkBar: BulkActionsGateProps["bulkBar"];
+    /** 批量删除确认是否打开 */
+    bulkDeleteOpen: boolean;
     /** 重复网址确认：撞车时先问一句 */
     dupPrompt: {
         url: string;
@@ -87,13 +76,6 @@ export interface OverlayHostProps {
     onDupConfirm: () => void;
     onDupCancel: () => void;
     onJumpToSite: (siteId: number) => void;
-    /** 批量删除确认 */
-    bulkDelete: {
-        open: boolean;
-        count: number;
-        onConfirm: () => void;
-        onClose: () => void;
-    };
     aiSuggest: {
         open: boolean;
         onClose: () => void;
@@ -121,12 +103,13 @@ export default function OverlayHost({
     mobile,
     commandPalette,
     bookmarkImport,
+    bulkActions,
     bulkBar,
+    bulkDeleteOpen,
     dupPrompt,
     onDupConfirm,
     onDupCancel,
     onJumpToSite,
-    bulkDelete,
     aiSuggest,
     tagManager,
     aiAssistant,
@@ -189,32 +172,14 @@ export default function OverlayHost({
                 <BookmarkImportDialogGate {...bookmarkImport} />
             </ChunkBoundary>
 
-            {/* 批量多选：底部操作条（删除 / 星标 / 标签 / 移动分组） */}
-            {bulkBar.visible && (
-                // lazy 组件必须自己有一层 Suspense，否则 React 会往上找、找不到就报错。
-                // fallback 给 null：批量条是「勾上卡片才出现」的，晚一帧出现比首屏多
-                // 背 6.8 KB 划算；真加载失败时用户也能用卡片上的方式退出多选。
-                <Suspense fallback={null}>
-                    <BulkActionBar
-                        count={bulkBar.count}
-                        groups={bulkBar.groups.map(group => ({
-                            id: group.id,
-                            name: group.name,
-                        }))}
-                        allTags={bulkBar.allTags}
-                        onStar={bulkBar.onStar}
-                        onTag={bulkBar.onTag}
-                        onMove={bulkBar.onMove}
-                        onDelete={bulkBar.onDelete}
-                        onNormalizeUrls={bulkBar.onNormalizeUrls}
-                        onRecheck={bulkBar.onRecheck}
-                        onMarkAlive={bulkBar.onMarkAlive}
-                        onRefreshIcons={bulkBar.onRefreshIcons}
-                        onFinish={bulkBar.onFinish}
-                        onExit={bulkBar.onExit}
-                    />
-                </Suspense>
-            )}
+            {/* 批量多选：底部操作条 + 批量删除确认（动作挂在同一个懒块里） */}
+            <ChunkBoundary when={bulkBar.visible || bulkDeleteOpen}>
+                <BulkActionsGate
+                    actions={bulkActions}
+                    bulkBar={bulkBar}
+                    bulkDeleteOpen={bulkDeleteOpen}
+                />
+            </ChunkBoundary>
 
             {/* 重复网址确认：同一条链接已经加过，先确认再写库 */}
             <ConfirmDialog
@@ -241,22 +206,6 @@ export default function OverlayHost({
                 }
                 onConfirm={onDupConfirm}
                 onClose={onDupCancel}
-            />
-
-            {/* 批量删除确认：删完同样可以在提示条上点「撤销」 */}
-            <ConfirmDialog
-                open={bulkDelete.open}
-                title={`删除选中的 ${bulkDelete.count} 个网站？`}
-                description={
-                    <span>
-                        会先进入回收站（可在「设置 → 回收站」中恢复），也可以在提示条上点「撤销」直接还原；
-                        站点上保存的账号密码会一并删除。批量操作前建议先到「设置 → 备份与恢复」导出一份备份。
-                    </span>
-                }
-                confirmText='删除'
-                danger
-                onConfirm={bulkDelete.onConfirm}
-                onClose={bulkDelete.onClose}
             />
 
             {/* 标签管理：集中删标签，删掉即从所有卡片上摘掉 */}

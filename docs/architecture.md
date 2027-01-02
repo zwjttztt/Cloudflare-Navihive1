@@ -211,7 +211,7 @@ App.tsx（编排）
 
 - **App 只做编排**：`App.tsx` 里几乎只有 hook 调用与条件渲染，状态机拆到 `hooks/`。单条链路（如拖拽排序 `useSortController`）能独立读、独立测。
 - **弹窗与重依赖全部 `lazy()`**：`utils/dialogChunks.ts` 集中声明分块，`utils/lazyPrefetch.ts` 在空闲时预热。首屏只剩导航骨架。
-  只被某个弹窗用到的**编排 hook** 也应跟着下沉到该懒块（如 `CommandPaletteGate.tsx` 把 `useAppCommands` / `useCommandPaletteSources` 一起带出首屏），否则弹窗是懒的、命令表却还压在 `index` 里。阶段 1 进一步把 `useSiteSettings` / `useNewSiteAiAssist` / `useBookmarkImport` / `useTagOpsActions` 收进各自的 `*DialogGate.tsx`（`NavCenterDialogBundle` + `AccountDialogGate` 共用 `settingsInputs`），实测首屏 `index` 从 265160 B 降到 257620 B（距 5% 警戒线余量 6.8 KB）。
+  只被某个弹窗用到的**编排 hook** 也应跟着下沉到该懒块（如 `CommandPaletteGate.tsx` 把 `useAppCommands` / `useCommandPaletteSources` 一起带出首屏），否则弹窗是懒的、命令表却还压在 `index` 里。阶段 1 进一步把 `useSiteSettings` / `useNewSiteAiAssist` / `useBookmarkImport` / `useTagOpsActions` 收进各自的 `*DialogGate.tsx`（`NavCenterDialogBundle` + `AccountDialogGate` 共用 `settingsInputs`），并把整组批量动作（`useBulkActions` + 批量条 + 批量删除确认）收进 `BulkActionsGate.tsx`、删标签与撤销经 `useDeleteTagWithUndo` 供 `TagManagerDialogGate.tsx` 复用；实测首屏 `index` 从 265160 B 降到 254514 B（距 5% 警戒线余量约 8.5 KB）。
   ⚠️ 拆分边界的实测约束：把整棵视图层抽成 `AppView` 并传 288 字段状态对象会让两端各构造一次对象、`index` 涨约 10 KB；把全部 hook 编排塞进单个 `useAppState` 同理。在 `BUDGET_KB=272` 且余量 ≥5 KB 的前提下，`App.tsx` 适合按「窄接口内聚块 + 弹窗专用 hook 下沉」推进，不适合整体大对象搬运。
 - **传输层与业务方法分离**：`client.ts` 只保留 `request()`、实例字段与 mixin 装配；域方法体在 `clientMethods/*.ts`，用 `this: ClientThis` 声明（不是 `NavigationClient`，否则 Mock 与真客户端任何签名差异都会让所有调用点一起红）。
 - **Mock 是同形的第二实现**：`src/API/mock.ts` 实现同一套接口，`tests/clientSurface.test.ts` 在运行时逐方法比对。这保证了演示模式与真后端不会漂移。

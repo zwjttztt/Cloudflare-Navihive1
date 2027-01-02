@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.2.0（阶段 1 批量操作域下沉懒块）
+
+**要点**：把多选批量动作整组（加星 / 打标签 / 移动分组 / 删除 + 撤销）连同批量操作条、批量删除确认框收进新懒块 `BulkActionsGate.tsx`，App 只准备窄接口依赖；删标签与撤销抽成 `useDeleteTagWithUndo` 供 `TagManagerDialogGate` 复用。首屏 `index` 从 257620 B 降到 254514 B（距 5% 警戒线余量约 8.5 KB）。
+
+- `重构` **批量操作整组下沉**（`src/components/BulkActionsGate.tsx`、`src/components/OverlayHost.tsx`、`src/App.tsx`）：`OverlayHost` 按 `bulkBar.visible || bulkDeleteOpen` 包裹 `<ChunkBoundary when>` 按需挂载；批量条与删除确认的文案、撤销语义、退出多选时确认框不丢的行为保持不变。
+- `重构` **删标签撤销共用实现**（`src/hooks/useBulkActions.ts`、`src/components/TagManagerDialogGate.tsx`）：`useDeleteTagWithUndo` 单独导出，保留 `useBulkActions` 返回同名字段供既有行为测试；标签管理弹窗不再依赖整组批量动作。
+- `验证` typecheck / lint（0 error，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass+1 skip）/ build / check:budget 37/37 / smoke 55/55 / a11y 0 / contrast 0 / coverage 两层过 / strict-idx 0 / api / brand / e2e 全系（auth 87、chunk、ai-fault、cron 29、webdav 23、share 36+46、selfhost 33、probe:edge 61）/ visual 27/27 全一致，全部本地通过。
+
 ## 2027-01-02 · v47.1.2（e2e:chunk 触屏断言同步 v47.1.1 新口径）
 
 **要点**：v47.1.1 的 CI 在 `e2e:chunk` 触屏模拟场景红在一条旧断言（「只留设置与笔记」）—— 产品行为已按用户要求改为「只留设置」，测试口径漏改。本次同步该断言并补测左上角「更多操作」也隐藏；docker-publish 的 merge 因等待 CI 通过而连带失败，随本版一并恢复。

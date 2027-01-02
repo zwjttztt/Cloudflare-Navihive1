@@ -42,7 +42,7 @@ import { useNotify } from "./hooks/useNotify";
 import { useSites } from "./hooks/useSites";
 import { useSiteSync } from "./hooks/useSiteSync";
 import { useMultiSelect } from "./hooks/useMultiSelect";
-import { useBulkActions } from "./hooks/useBulkActions";
+import type { BulkActionsParams } from "./hooks/useBulkActions";
 import { useBulkMaintenanceRunner } from "./hooks/useBulkMaintenanceRunner";
 import { useReducedMotionHint } from "./hooks/useReducedMotionHint";
 import { useOfflineSyncEffects } from "./hooks/useOfflineSyncEffects";
@@ -688,9 +688,10 @@ function App() {
     });
 
     // ---- 批量操作（多选模式） ----
-    // 加星 / 打标签 / 删标签 / 移动 / 删除：整组搬进了 useBulkActions，
-    // App 这里只负责把依赖喂进去（纯搬迁，行为不变）。
-    const { bulkStar, bulkTag, deleteTagWithUndo, bulkMove, bulkDelete } = useBulkActions({
+    // 整组动作连同批量条 / 删除确认一起下沉到懒块 BulkActionsGate；
+    // 删标签由 TagManagerDialogGate 复用同一份 useDeleteTagWithUndo。
+    // App 这里只准备窄接口依赖（纯搬迁，行为不变）。
+    const bulkActions: BulkActionsParams = {
         selectedIds,
         clearSelection,
         groupsRef,
@@ -705,7 +706,7 @@ function App() {
         doSitesDelete,
         notify,
         handleError,
-    });
+    };
 
     // 批量维护：实现放在 utils/bulkMaintenance，点「维护」时才动态加载；
     // 首屏只留这个入口，避免把探活/更新逻辑和协议字符串背进主包。
@@ -1790,22 +1791,17 @@ function App() {
                         refresh: fetchData,
                         onNotify: notify,
                     }}
+                    bulkActions={bulkActions}
+                    bulkDeleteOpen={bulkDeleteOpen}
                     bulkBar={{
                         visible: multiSelect && sortMode === SortMode.None,
                         count: selectedIds.length,
                         groups: groups,
                         allTags: allTags,
-                        onStar: bulkStar,
-                        onTag: bulkTag,
-                        onMove: groupId => { void bulkMove(groupId); },
                         onNormalizeUrls: () => void runBulkMaintenance("normalize"),
                         onRecheck: () => void runBulkMaintenance("recheck"),
                         onMarkAlive: () => void runBulkMaintenance("markAlive"),
                         onRefreshIcons: () => void runBulkMaintenance("icons"),
-                        onDelete: () => {
-                            if (selectedIds.length === 0) return;
-                            setBulkDeleteOpen(true);
-                        },
                         onFinish: exitMultiSelect,
                         onExit: exitMultiSelect,
                     }}
@@ -1817,12 +1813,6 @@ function App() {
                     }}
                     onDupCancel={() => setDupPrompt(null)}
                     onJumpToSite={jumpToSite}
-                    bulkDelete={{
-                        open: bulkDeleteOpen,
-                        count: selectedIds.length,
-                        onConfirm: () => { void bulkDelete(); },
-                        onClose: () => setBulkDeleteOpen(false),
-                    }}
                     aiSuggest={{
                         open: aiSuggestOpen,
                         onClose: () => setAiSuggestOpen(false),
@@ -1845,12 +1835,13 @@ function App() {
                         open: tagManagerOpen,
                         tags: allTags,
                         counts: tagCounts,
-                        onDeleteTag: deleteTagWithUndo,
                         onAiSuggest: () => setAiSuggestOpen(true),
                         onClose: () => setTagManagerOpen(false),
                         tagMap: tags,
                         applyTagOps,
                         setActiveTags,
+                        removeTagFromAll,
+                        addTagsToMany,
                         notify,
                     }}
                 />

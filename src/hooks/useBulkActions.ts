@@ -49,6 +49,48 @@ export interface BulkActionsParams {
     handleError: (message: string) => void;
 }
 
+export interface DeleteTagWithUndoParams {
+    tags: Record<string, string[]>;
+    removeTagFromAll: (tag: string) => void;
+    addTagsToMany: (ids: number[], tags: string[]) => void;
+    setActiveTags: Dispatch<SetStateAction<string[]>>;
+    notify: NotifyFn;
+}
+
+/**
+ * 标签管理弹窗里的「删标签」：从所有卡片上摘掉它并给一次撤销机会。
+ *
+ * 单独导出给 TagManagerDialogGate 用 —— 那个弹窗不需要整组批量动作，
+ * 但删标签与批量打标签共用同一套撤销语义，逻辑只留一份。
+ */
+export function useDeleteTagWithUndo({
+    tags,
+    removeTagFromAll,
+    addTagsToMany,
+    setActiveTags,
+    notify,
+}: DeleteTagWithUndoParams) {
+    return useCallback(
+        (tag: string) => {
+            const affected = pickSitesWithTag(tags, tag);
+            if (affected.length === 0) return;
+
+            removeTagFromAll(tag);
+            // 这个标签正在被筛选时，顺手把筛选条件也去掉，免得筛出一片空白
+            setActiveTags(prev => prev.filter(t => t !== tag));
+
+            notify(`已删除标签「${tag}」（${affected.length} 个网站）`, "info", 8000, {
+                label: "撤销",
+                onClick: () => {
+                    addTagsToMany(affected, [tag]);
+                    notify(`已恢复标签「${tag}」`, "success");
+                },
+            });
+        },
+        [tags, removeTagFromAll, addTagsToMany, setActiveTags, notify]
+    );
+}
+
 export function useBulkActions(params: BulkActionsParams) {
     const {
         selectedIds,
@@ -94,25 +136,13 @@ export function useBulkActions(params: BulkActionsParams) {
     );
 
     // 标签管理：删除一个标签 = 从所有卡片上摘掉它，并给一次撤销机会
-    const deleteTagWithUndo = useCallback(
-        (tag: string) => {
-            const affected = pickSitesWithTag(tags, tag);
-            if (affected.length === 0) return;
-
-            removeTagFromAll(tag);
-            // 这个标签正在被筛选时，顺手把筛选条件也去掉，免得筛出一片空白
-            setActiveTags(prev => prev.filter(t => t !== tag));
-
-            notify(`已删除标签「${tag}」（${affected.length} 个网站）`, "info", 8000, {
-                label: "撤销",
-                onClick: () => {
-                    addTagsToMany(affected, [tag]);
-                    notify(`已恢复标签「${tag}」`, "success");
-                },
-            });
-        },
-        [tags, removeTagFromAll, addTagsToMany, setActiveTags, notify]
-    );
+    const deleteTagWithUndo = useDeleteTagWithUndo({
+        tags,
+        removeTagFromAll,
+        addTagsToMany,
+        setActiveTags,
+        notify,
+    });
 
     // 批量移动到分组：一次批量请求改 group_id + order_num，本地同步搬运卡片
     const bulkMove = useCallback(
