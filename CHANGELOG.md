@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.1.1（手机端卡片左上角两个按键去掉）
+
+**要点**：按用户要求，手机端卡片左上角不再显示「更多操作」（⋮）与「绑定笔记」（📄）两颗按键，卡片上只留右上角的「网站设置」（⚙），控件更少、不挤占标题区。
+
+- `修复` **触屏卡片控件精简**（`src/styles/interactions.css`）：在 `@media (hover: none)` 下用 `html.nav-touch .nav-card-more, html.nav-touch .nav-note-btn { display: none; opacity: 0; pointer-events: none; }` 隐藏左上角两颗按键；保留 `.nav-settings-btn` 常显，星标 / 快捷条仍按 2026-11-08 口径隐藏。带触摸屏但有鼠标的笔记本（`hover: hover`）不受影响，仍按 `notes.css` 末尾反制走桌面悬停规则。按钮本体在 DOM 中仍渲染，桌面菜单与其它功能不变。
+- `工程` **守卫同步**（`script/ci-smoke.mjs` / `tests/siteCard.dom.test.tsx`）：冒烟触屏用例改为断言 `settings=1, note=0, more=0, star=0, bar=0`；DOM 守卫钉住 `@media (hover: none)` 规则与「必须提特异性压过 MUI 默认 display」的反面教训。
+- `验证` typecheck 0 / lint 0 error（29 warning，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass、1 skip）/ build / check:budget 37/37（257620 B）/ smoke 55/55 / audit:visual 27/27 全一致 / a11y 0 不合格 / contrast 0 处；真 Chrome 390×844 触屏截图复核：卡片仅剩右上角 ⚙。
+
 ## 2027-01-02 · v47.1.0（阶段 1 弹窗专用 hook 下沉懒块：App.tsx 1929→1868 行，首屏余量 6.8KB）
 
 **要点**：把四个只服务懒弹窗的编排 hook 连同调用处一起搬出首屏，继续兑现审查报告阶段 1「首屏距 5% 警戒线余量 ≥5 KB」的验收标准。`App.tsx` 1929→**1868 行**，首屏 `index` 262937→**257620 B**（预算 272 KB、5% 线 264601 B，余量从 2.3 KB 提到 **6.8 KB**）。

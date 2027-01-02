@@ -652,9 +652,7 @@ test("#477 预览里的附件链接要开附件预览弹窗，而不是整页跳
     );
 });
 
-test("触屏更多入口：卡片始终渲染可访问的「更多操作」（账号/密码/编辑在手机上够得着）", () => {
-    // 手机上右键菜单不可达，nav-touch 又隐藏了复制账号/密码与星标；
-    // 这个按钮是那些操作的唯一显性入口，不能被后续「精简卡片」时顺手删掉。
+test("卡片仍渲染可访问的「更多操作」（显隐交给设备口径 CSS，桌面菜单仍可达）", () => {
     mount(<SiteCard site={makeSite({ username: "u", password: "p" })} onUpdate={() => {}} onDelete={() => {}} />);
     const more = byLabel("更多操作");
     assert.ok(more, "缺少 aria-label=更多操作 的入口");
@@ -663,16 +661,23 @@ test("触屏更多入口：卡片始终渲染可访问的「更多操作」（�
 });
 
 
-test("桌面隐藏「更多操作」的规则必须压过 MUI 默认 display", () => {
+test("桌面隐藏「更多操作」的规则必须压过 MUI 默认 display；真触屏隐藏左上角两颗按键", () => {
     // MUI IconButton 自带 display:inline-flex（0,1,0），单类 .nav-card-more 压不住，
     // 2026-12-13 用户截图里桌面左上角露出来了。这条守卫钉住特异性写法。
+    // 2027-01-02 用户要求手机端卡片左上角「更多操作」+「绑定笔记」两个按键去掉，
+    // 只留右上角「网站设置」；用 @media (hover: none) 限定真触屏，保住触屏笔记本的桌面悬停口径。
     const css = readSrcFile("src/index.css");
     assert.match(
         css,
         /html:not\(\.nav-touch\) \.nav-card-more \{\s*display: none;/,
         "必须用 html:not(.nav-touch) 提特异性，否则桌面会显示"
     );
-    assert.match(css, /html\.nav-touch \.nav-card-more \{\s*display: inline-flex;/);
+    assert.match(
+        css,
+        /@media \(hover: none\)\s*\{\s*html\.nav-touch \.nav-card-more,\s*html\.nav-touch \.nav-note-btn \{\s*display: none;\s*opacity: 0;/,
+        "真触屏必须隐藏左上角两颗按键（更多操作 / 绑定笔记）"
+    );
+    assert.match(css, /html\.nav-touch \.nav-settings-btn \{\s*opacity: 1;/, "右上角网站设置仍要保留");
 });
 
 test("收藏理由：有备注才显示可访问标记，没有就不占位", () => {

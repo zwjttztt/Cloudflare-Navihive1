@@ -99,18 +99,16 @@
    在启动时判断，把 .nav-touch 挂到 <html> 上。
    选择器两段（0,2,0），顺带压过组件 sx 注入的单类样式 —— 之前设置按钮在 sx 里写了
    opacity:0，结果只有快捷条常显、它自己永远不显，就是这么来的。 */
-/* 移动端（触屏）：卡片上只保留「设置」与「笔记」两个按钮，
-   收藏（星标）与右下角快捷操作（复制账号 / 复制密码）一律隐藏。
-   理由：用户明确要求移动端卡片只留设置 + 笔记（2026-11-08）。
+/* 移动端（触屏）：卡片上只保留「设置」一个按钮，
+   左上角的「更多操作」/「绑定笔记」、收藏（星标）与右下角快捷操作
+   （复制账号 / 复制密码）一律隐藏。
+   理由：2026-11-08 先收成设置 + 笔记，2027-01-02 用户进一步要求去掉左上角两个按键。
    编辑模式下的拖动手柄不在其列 —— 它负责移动端排序，必须保留。 */
-/* 「更多」入口只在触屏出现：桌面有右键 / 菜单键，不需要多一个常显按钮。
+/* 「更多」入口桌面不显示：桌面有右键 / 菜单键，不需要多一个常显按钮。
    ⚠️ 必须用 html:not(.nav-touch) 提高特异性：MUI IconButton 自带
    display:inline-flex（0,1,0），单类 .nav-card-more 压不住，桌面上会露出来。 */
 html:not(.nav-touch) .nav-card-more {
     display: none;
-}
-html.nav-touch .nav-card-more {
-    display: inline-flex;
 }
 
 html.nav-touch .nav-card-actions,
@@ -120,11 +118,22 @@ html.nav-touch .nav-card-actions-always {
 html.nav-touch .nav-settings-btn {
     opacity: 1;
 }
-html.nav-touch .nav-note-btn {
-    opacity: 1;
-}
 html.nav-touch .nav-star-btn {
     display: none;
+}
+
+/* 2027-01-02 用户要求：手机端卡片左上角两颗按键（「更多操作」⋮ 与「绑定笔记」📄）去掉，
+   卡片上只留右上角的「网站设置」⚙。
+   ⚠️ 只在真触屏（hover: none）隐藏：带触摸屏的 Windows 笔记本若此刻用鼠标悬停
+   （hover: hover），仍按 notes.css 末尾那套反制走桌面悬停规则，别把桌面入口一起干掉。
+   同时组件仍渲染按钮本体（DOM 与桌面行为不变），只是设备口径下不可见 / 不可点。 */
+@media (hover: none) {
+    html.nav-touch .nav-card-more,
+    html.nav-touch .nav-note-btn {
+        display: none;
+        opacity: 0;
+        pointer-events: none;
+    }
 }
 
 /* 卡片上的标签小标：只做展示，不抢点击 */
