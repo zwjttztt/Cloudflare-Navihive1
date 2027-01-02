@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.6.0（阶段 1 App 弹窗挂载层纯提取）
+
+**要点**：把 `App.tsx` 里已全部 lazy 的弹窗 / 全屏页挂载收拢到 `components/app/AppDialogsLayer.tsx`，主文件 1859 → 1736 行；各弹窗的 `ChunkBoundary when`、预取与懒加载边界一字未动，首屏 `index` 255871 → 257976 B（距 5% 警戒线约 5.0 KB，仍满足阶段 1 ≥5 KB 余量）。
+
+- `重构` **弹窗挂载层纯提取**（`src/components/app/AppDialogsLayer.tsx`）：`EditGroupDialog`、`AddSiteDialogGate`、`NavCenterDialogBundle`、`AccountDialogGate`、`DeleteAccountDialog`、`ImportPreviewDialog`、`NotesOverlay` 的接线与各自 `<ChunkBoundary when>` 一起迁入；快捷键 / 保险库 / 删分组确认三个小而独立的弹窗留在 App，避免窄接口涨字节顶破余量。
+- `工程` **守卫跟随实现文件**：`addSiteDialogAi` / `whiteBlock` / `navigationCenterLazyGuard` / `bundleBudget` 四处源码守卫改读 `AppDialogsLayer.tsx`（保留反跑空断言，不减弱门槛）；踩坑记录：新层里误把三个原本 lazy 的 Gate 写成静态 import 曾使首屏涨 43 KB，已改回 lazy 并由预算守卫挡住。
+- `验证` typecheck / lint（0 error，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass+1 skip）/ build / check:budget 37/37 / smoke 55/55 / a11y 0 / contrast 0 / coverage 两层过 / strict-idx 0 / api / brand / e2e 全系（auth 87/87）/ visual 27/27 全一致，全部本地通过。
+
 ## 2027-01-02 · v47.5.0（阶段 1 GroupCard 头部与工具条纯拆分）
 
 **要点**：把 `GroupCard.tsx` 的置顶头部与分组工具条纯提取到 `groupCard/`，主文件 1136 → 857 行（低于 1000 行棘轮线）。至此审查报告点名的四个「大文件拆分」目标（App / SiteSettingsModal / SiteCard / GroupCard）全部降至 1000 行以下，`>1000 行`文件从 13 降至 **9**。DOM、className、aria-label、菜单项与事件顺序原样保留；首屏 `index` 255066 → 255871 B，距 5% 警戒线尚有约 7.1 KB。

@@ -257,11 +257,14 @@ test("hooks/useNewSiteAiAssist.ts：AI 请求必须有序号、超时兜底与�
 });
 
 test("App.tsx → AddSiteDialogGate：AI 补全状态机随弹窗懒加载，且把补全动作给了新增弹窗", () => {
-    const src = stripComments(readFileSync(resolve(projectDir(), "src", "App.tsx"), "utf8"));
+    // 弹窗挂载点迁到 components/app/AppDialogsLayer.tsx 后，守卫跟着实现走
+    const src = stripComments(
+        readFileSync(resolve(projectDir(), "src", "components", "app", "AppDialogsLayer.tsx"), "utf8")
+    );
     const gate = stripComments(
         readFileSync(resolve(projectDir(), "src", "components", "AddSiteDialogGate.tsx"), "utf8")
     );
-    assert.match(src, /<AddSiteDialogGate[\s\S]*?\{\.\.\.aiAssistInputs\}/, "App 要把补全入参交给懒装配层");
+    assert.match(src, /<AddSiteDialogGate[\s\S]*?\{\.\.\.aiAssistInputs\}/, "弹窗挂载层要把补全入参交给懒装配层");
     // 阶段 1 下沉到懒块后，守卫跟着实现走；下面三条都是反跑空断言。
     assert.match(gate, /=\s*useNewSiteAiAssist\(\{/, "懒装配层必须真的调用（否则两条静态守卫都会绿而产品无效）");
     assert.match(

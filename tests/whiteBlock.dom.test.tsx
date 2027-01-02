@@ -283,7 +283,7 @@ test("useSites 有请求序号 + in-flight 去重，且 applyRemoteData 做结�
 });
 
 test("App.tsx：新增分组 / 新增站点各挂各的 ChunkBoundary，不再共享 when", () => {
-    const src = stripComments(readSrc("App.tsx"));
+    const src = stripComments(readSrc("components/app/AppDialogsLayer.tsx"));
     assert.match(src, /<ChunkBoundary when=\{openAddGroup\}>/, "新增分组要有独立的挂载闸门");
     assert.match(src, /<ChunkBoundary when=\{openAddSite\}>/, "新增站点要有独立的挂载闸门");
     assert.ok(
@@ -293,7 +293,7 @@ test("App.tsx：新增分组 / 新增站点各挂各的 ChunkBoundary，不再�
 });
 
 test("App.tsx：NotesOverlay 的 loadingFallback 是模块级稳定常量 + when={notesOpen}", () => {
-    const src = stripComments(readSrc("App.tsx"));
+    const src = stripComments(readSrc("components/app/AppDialogsLayer.tsx"));
     assert.match(
         src,
         /const NOTES_LOADING_FALLBACK\s*=\s*<NotesLoadingFallback\s*\/>/,

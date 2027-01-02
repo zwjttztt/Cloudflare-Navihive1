@@ -169,12 +169,15 @@ test("App 只在中心打开时挂载它（不许无条件挂载 lazy 组件）"
     // NavCenterDialogBundle，App 挂的是这个包装 —— 两种写法都算条件挂载。
     // （Bundle 若被改回静态引入，上面第一条入口守卫抓不到传递引入，
     // 但下面的产物段守卫会红：外壳标记会出现在 index chunk 里。）
-    const code = stripComments(readFileSync(join(ROOT, "src", "App.tsx"), "utf8"));
+    // 弹窗挂载点迁到 components/app/AppDialogsLayer.tsx，条件以 navCenterArgs.open 表达
+    const code = stripComments(
+        readFileSync(join(ROOT, "src", "components", "app", "AppDialogsLayer.tsx"), "utf8")
+    );
     const mount =
-        /<ChunkBoundary when=\{navCenterOpen\}>\s*<(?:NavigationCenterDialog|NavCenterDialogBundle)/.exec(
+        /<ChunkBoundary when=\{(?:navCenterOpen|navCenterArgs\.open)\}>\s*<(?:NavigationCenterDialog|NavCenterDialogBundle)/.exec(
             code
         );
-    assert.ok(mount, "中心必须挂在 <ChunkBoundary when={navCenterOpen}> 里");
+    assert.ok(mount, "中心必须挂在 <ChunkBoundary when={navCenterArgs.open}> 里");
 });
 
 test("构建产物里：中心与面板的块不在 index.html 的首屏清单里", t => {

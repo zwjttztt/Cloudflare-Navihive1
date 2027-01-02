@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v47.5.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v47.6.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v47.6.0**：阶段 1 `App.tsx` 弹窗挂载层纯提取到 `AppDialogsLayer.tsx`，主文件 1859 → 1736 行；懒加载边界与 ≥5 KB 首屏余量保持不变。
 - **v47.5.0**：阶段 1 `GroupCard` 置顶头部与工具条纯提取到 `groupCard/`，主文件 1136 → 857 行；四个重点大文件全部降至 1000 行以下。
 - **v47.4.0**：阶段 1 `SiteCard` 角钮与快捷复制条纯提取到 `SiteCardControls.tsx`，主文件 1153 → 848 行，行为与移动端隐藏口径不变。
 - **v47.3.0**：阶段 1 `SiteSettingsModal` 按区块纯拆分为 `src/components/siteSettings/` 四个子组件，主文件 1155 → 864 行，行为与首屏体积不变。

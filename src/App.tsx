@@ -24,11 +24,11 @@ import { useAppAuthFailure } from "./hooks/useAppAuthFailure";
 import { useAppBootEffects } from "./hooks/useAppBootEffects";
 import { useAppNavShortcuts } from "./hooks/useAppNavShortcuts";
 import { usePinyinReady } from "./hooks/usePinyinReady";
-// 二次确认走按需入口：它只在用户点了删除之后才出现，不该占首屏
-import ConfirmDialog from "./components/ConfirmDialogGate";
 // 浮层挂载点：纯渲染的 JSX，从 App 的渲染树里抽出来
 // （背景装饰层已随 AppOverlays 一起搬走，见上面那条 import）
 import OverlayHost from "./components/OverlayHost";
+import AppDialogsLayer, { type AiAssistInputs } from "./components/app/AppDialogsLayer";
+import ConfirmDialog from "./components/ConfirmDialogGate";
 import FirstRunGuide from "./components/FirstRunGuide";
 import BuildBadge from "./components/BuildBadge";
 import { useDocumentEffects } from "./hooks/useDocumentEffects";
@@ -87,23 +87,12 @@ import SearchStatusLine from "./components/SearchStatusLine";
 import SearchFacets from "./components/SearchFacets";
 import DisplayControls from "./components/DisplayControls";
 import HeaderGroupsButton from "./components/HeaderGroupsButton";
-// 新增卡片 / 新建分组：点「新增」才用得到，懒加载。
-// ⚠️ 注意 OverlayHost 里那五个（命令面板 / 书签导入 / 标签管理 / 两个 AI 弹窗）也走 lazy，
-//    但它们写在 OverlayHost 里 —— 别只在这里数 lazy( 的个数，得看每个组件的 import 语句本身。
-const AddSiteDialogGate = lazy(() => import("./components/AddSiteDialogGate"));
-const ImportPreviewDialog = lazy(() => import("./components/ImportPreviewDialog"));
-const EditGroupDialog = lazy(() => import("./components/EditGroupDialog"));
-// 账号管理（改账号密码 / 恢复密钥 / 邀请码 / 登录设备 / 注销）：从「设置」进入，懒加载
-const AccountDialogGate = lazy(() => import("./components/AccountDialogGate"));
-// 注销确认弹窗只有点「注销当前账号」才会用到，懒加载省首屏体积。
-// ⚠️ 只给普通账号：站点所有者不渲染这个入口（后端也拒 owner），见下面 onDeleteAccount。
-const DeleteAccountDialog = lazy(() => import("./components/DeleteAccountDialog"));
-// 历史决策说明见 docs/app-design-notes.md#app-note-2
-const NavCenterDialogBundle = lazy(() => import("./components/NavCenterDialogBundle"));
+// 弹窗 / 全屏页的主要 lazy 声明与挂载收在 components/app/AppDialogsLayer.tsx；
+// 快捷键与保险库这两个小而独立的弹窗仍在本文件按需挂载。
+// 命令面板 / 书签导入 / 标签管理 / 两个 AI 弹窗则在 OverlayHost 里 ——
+// 别只数 lazy( 的个数，得看各组件的 import 语句本身（历史坑见 lazyBoundary.test.ts）。
+const ShortcutsDialog = lazy(() => import("./components/ShortcutsDialog"));
 const VaultDialog = lazy(() => import("./components/VaultDialog"));
-// 记事本：独立页面（参考 inkstone 的工作区布局）。懒加载。
-/** 记事本整块（hook + 视图）懒加载：打开之前一行代码都不进首屏 */
-const NotesOverlay = lazy(() => import("./components/NotesOverlay"));
 import type { NavCenterPanelId } from "./components/navigationCenter/model";
 // 「设置」中心的入参对象在这里显式标注类型（见 return 上方那段 navCenterArgs）：
 // 只在类型位置上用到，编译后被擦掉，不会把中心那块代码拽回首屏包。
@@ -146,24 +135,12 @@ import { Container, Box, ThemeProvider, CssBaseline, useMediaQuery } from "@mui/
 // 历史决策说明见 docs/app-design-notes.md#app-note-4
 import SiteListSkeleton from "./components/SiteListSkeleton";
 import ChunkBoundary from "./components/ChunkBoundary";
-// 记事本加载骨架：做成**懒块**（动态 import），不写进 index.html 的 preload，
-// 因此不计入首屏预算（那条 5% 余量红线盯的是首屏字节，骨架只在打开记事本时才按需下载）。
-// 由 ChunkBoundary 的 loadingFallback 引用——见 ChunkBoundary 头注。
-const NotesLoadingFallback = lazy(() => import("./components/NotesLoadingFallback"));
-// ⚠️ 模块级**稳定元素**：原来写成 `loadingFallback={<NotesLoadingFallback />}`，
-// 每次 App 重渲染都会新建一个 React element，Suspense 的 fallback 因而每次都换，
-// 重新挂起时那层 zIndex:2000 的纯白骨架就会在笔记界面上重新闪一次（用户实测的
-// 「下半部一整块方形白块」之一）。提成常量后 fallback 引用不变，只在懒块真正
-// 首次挂起时出现一次。创建 element 不会触发那个 lazy chunk 的下载（渲染才下载）。
-const NOTES_LOADING_FALLBACK = <NotesLoadingFallback />;
+// 记事本加载骨架（NotesLoadingFallback）及其模块级稳定元素已随 NotesOverlay
+// 一起迁到 components/app/AppDialogsLayer.tsx（历史白块坑见该文件头注）。
 // 局部渲染兜底：拦在「站点列表 / 登录页」这一层，别让一张卡片崩了整页变成错误页
 // （见 components/RenderBoundary.tsx 头注）。刻意不用 ChunkBoundary：它的文案是给
 // 「chunk 没下载下来」写的，对渲染期异常是误导。
 import RenderBoundary from "./components/RenderBoundary";
-// 顶部提示条 / 读屏播报区 / 429 限流条都在 components/app/AppOverlays.tsx 里挂载：
-// 提示条懒加载 + 有提示才挂（Snackbar 那套不进首屏关键路径，见
-// docs/site-audit-2026-10-15.md P1），播报区与限流条则常驻 —— 理由写在那边的挂载点上。
-const ShortcutsDialog = lazy(() => import("./components/ShortcutsDialog"));
 
 // 根据环境选择使用真实API还是模拟API
 const isDevEnvironment = import.meta.env.DEV;
@@ -1047,7 +1024,8 @@ function App() {
 
     // 历史决策说明见 docs/app-design-notes.md#app-note-5
     // 新增弹窗的 AI 补全状态机随弹窗一起懒加载（阶段 1 从 App.tsx 下沉）
-    const aiAssistInputs = {
+    const aiAssistInputs: AiAssistInputs = {
+        ai: siteAi,
         siteAi,
         newSite,
         setNewSite,
@@ -1493,211 +1471,109 @@ function App() {
                         </ChunkBoundary>
                     </Box>
 
-                    {/* 新增分组 / 新增站点：两个 lazy 弹窗各挂各的 ChunkBoundary。
-                        ⚠️ 原来挤在同一个 `when={openAddGroup || openAddSite}` / 同一个 Suspense 下：
-                        关掉其中一个时另一个仍被挂载，MUI Dialog 的退出过渡（~195ms）与
-                        ChunkBoundary 的 320ms 延迟卸载叠在一起，会在屏幕上留下一块
-                        MuiDialog-paper 的白色残影（用户实测「弹窗中部被大白块盖住」）。
-                        拆开之后 `when` 各自只认自己的开关，互不留残影。
-                        UNMOUNT_DELAY_MS 的语义不动。 */}
-                    <ChunkBoundary when={openAddGroup}>
-                        <EditGroupDialog
-                            open={openAddGroup}
-                            group={null}
-                            mode='create'
-                            onClose={handleCloseAddGroup}
-                            onSave={group => { void handleCreateGroup(group.name); }}
-                        />
-                    </ChunkBoundary>
-
-                    <ChunkBoundary when={openAddSite}>
-                        <AddSiteDialogGate
-                            open={openAddSite}
-                            site={newSite}
-                            onInputChange={handleSiteInputChange}
-                            showPassword={showNewSitePassword}
-                            onTogglePassword={setShowNewSitePassword}
-                            creating={creatingSite}
-                            onFetchIcon={handleFetchNewSiteIcon}
-                            onCreate={handleCreateSite}
-                            ai={siteAi}
-                            {...aiAssistInputs}
-                        />
-                    </ChunkBoundary>
-                    {/* 「设置」统一中心（2026-10-29）：桌面顶栏按钮与移动端底栏
-                        「更多」都开它。九个业务面板在它内部再分一层 lazy，所以这里
-                        只在 open 时挂载 —— 关着的时候连外壳那块都不下。 */}
-                    <ChunkBoundary when={navCenterOpen}>
-                    <NavCenterDialogBundle args={navCenterArgs} />
-                    </ChunkBoundary>
-
-                    {/* 账号管理：改账号密码 / 恢复密钥 / 邀请码 / 登录设备 / 注销。
-                        原先「账户安全」混在网站设置里、注销账号又孤零零挂在更多菜单，
-                        现在都收在这里 —— 网站设置只管「站点长什么样」。
-                        「注销当前账号」只给普通账号（2026-10-17 用户要求：站点所有者
-                        本人不提供该入口，后端 deleteAccount 对 owner 也一律拒绝）；
-                        「不活跃停用」同样对所有者不开放（后端扫描本就跳过 owner），
-                        普通账号仍会被自动治理。 */}
-                    <ChunkBoundary when={openAccount}>
-                    <AccountDialogGate
-                        open={openAccount}
+                    {/* 弹窗 / 全屏页挂载层：各组件仍是 lazy + 各自的 ChunkBoundary，
+                        详见 components/app/AppDialogsLayer.tsx */}
+                    <AppDialogsLayer
+                        api={api}
+                        notify={notify}
+                        handleError={handleError}
+                        handleLogout={handleLogout}
+                        closeAll={handleMenuClose}
+                        navCenterArgs={navCenterArgs}
                         settingsInputs={settingsInputs}
-                        onError={handleError}
-                        onLogout={handleLogout}
-                        onClose={() => setOpenAccount(false)}
-                        sites={allSitesWithCreds}
-                        auth={{
-                            username: authUsername,
-                            currentPassword: authCurrentPassword,
-                            newPassword: authNewPassword,
-                        }}
-                        onAuthChange={(field, value) => {
-                            if (field === "username") setAuthUsername(value);
-                            else if (field === "currentPassword") setAuthCurrentPassword(value);
-                            else setAuthNewPassword(value);
-                        }}
-                        saving={savingAuth}
+                        aiAssistInputs={aiAssistInputs}
+                        openAddGroup={openAddGroup}
+                        handleCloseAddGroup={handleCloseAddGroup}
+                        handleCreateGroup={handleCreateGroup}
+                        openAddSite={openAddSite}
+                        onSiteInputChange={handleSiteInputChange}
+                        showNewSitePassword={showNewSitePassword}
+                        setShowNewSitePassword={setShowNewSitePassword}
+                        creatingSite={creatingSite}
+                        onFetchNewSiteIcon={handleFetchNewSiteIcon}
+                        onCreateSite={handleCreateSite}
+                        openAccount={openAccount}
+                        setOpenAccount={setOpenAccount}
+                        allSitesWithCreds={allSitesWithCreds}
+                        authUsername={authUsername}
+                        authCurrentPassword={authCurrentPassword}
+                        authNewPassword={authNewPassword}
+                        setAuthUsername={setAuthUsername}
+                        setAuthCurrentPassword={setAuthCurrentPassword}
+                        setAuthNewPassword={setAuthNewPassword}
+                        savingAuth={savingAuth}
                         currentUser={currentUser}
-                        recoveryKeyConfigured={recoveryConfigured}
-                        onGenerateRecoveryKey={handleGenerateRecoveryKey}
+                        recoveryConfigured={recoveryConfigured}
+                        handleGenerateRecoveryKey={handleGenerateRecoveryKey}
                         invite={invite}
-                        onCreateInvite={handleCreateInvite}
+                        handleCreateInvite={handleCreateInvite}
                         sessions={sessions}
-                        onRevokeSession={jti => void handleRevokeSession(jti)}
-                        onRevokeOthers={() => void handleRevokeOthers()}
-                        accounts={accountList}
-                        onExemptUser={uid => void handleExemptUser(uid)}
-                        inactivePolicy={inactivePolicy ?? undefined}
-                        onSaveInactivePolicy={handleSaveInactivePolicy}
-                        onSweepInactive={handleSweepInactive}
-                        onDeleteAccount={
-                            currentUser && currentUser.role !== "owner"
-                                ? () => {
-                                      handleMenuClose();
-                                      setOpenAccount(false);
-                                      setDeleteAccountOpen(true);
-                                  }
-                                : undefined
-                        }
+                        handleRevokeSession={jti => { void handleRevokeSession(jti); }}
+                        handleRevokeOthers={() => { void handleRevokeOthers(); }}
+                        accountList={accountList}
+                        exempt={uid => { void handleExemptUser(uid); }}
+                        inactivePolicy={inactivePolicy}
+                        handleSaveInactivePolicy={handleSaveInactivePolicy}
+                        handleSweepInactive={handleSweepInactive}
+                        setDeleteAccountOpen={setDeleteAccountOpen}
+                        deleteAccountOpen={deleteAccountOpen}
+                        deleteAccountBusy={deleteAccountBusy}
+                        deleteAccountPassword={deleteAccountPassword}
+                        setDeleteAccountPassword={setDeleteAccountPassword}
+                        deleteAccount={() => { void handleDeleteAccount(); }}
+                        importPreview={importPreview}
+                        groups={groups}
+                        closeImportPreview={closeImportPreview}
+                        notesOpen={notesOpen}
+                        notesFocusId={notesFocusId}
+                        notesSiteLinkApi={notesSiteLinkApi}
+                        setNotesOpen={setNotesOpen}
+                        setNotesFocusId={setNotesFocusId}
+                        setNotesCount={setNotesCount}
                     />
+
+                    {/* 快捷键说明表：按 ? 打开，命令面板里也有入口；浏览器给了安装事件时底部带「安装到桌面」 */}
+                    <ChunkBoundary when={openShortcuts}>
+                        <ShortcutsDialog
+                            open={openShortcuts}
+                            onClose={() => setOpenShortcuts(false)}
+                            canInstall={canInstall}
+                            onInstallApp={() => void handleInstallApp()}
+                        />
                     </ChunkBoundary>
 
-                    {/* 注销账号：二次确认 + 当前密码（入口在「账号与安全」，仅普通账号）。
-                        它也是 lazy chunk，同样要有边界 —— 之前漏了这层，
-                        块取不到时（断网、或站点刚更新）会一路冒到根上的错误边界，
-                        变成「整站挂了」，其实只是这一个弹窗没下来。 */}
-                    <ChunkBoundary when={deleteAccountOpen}>
-                    <DeleteAccountDialog
-                        open={deleteAccountOpen}
-                        username={currentUser?.username}
-                        busy={deleteAccountBusy}
-                        password={deleteAccountPassword}
-                        onPasswordChange={setDeleteAccountPassword}
-                        onConfirm={() => void handleDeleteAccount()}
-                        onClose={() => {
-                            if (deleteAccountBusy) return;
-                            setDeleteAccountOpen(false);
-                            setDeleteAccountPassword("");
+                    {/* 密码保险库：端到端加密（方案 B）。client 即 api，结构上满足 VaultTransport */}
+                    <VaultDialog
+                        open={vaultOpen}
+                        onClose={() => setVaultOpen(false)}
+                        client={api}
+                        onNotify={(m, s) => notify(m, s || "info")}
+                    />
+
+                    {/* 删除分组：二次确认 + 导出提示 */}
+                    <ConfirmDialog
+                        open={pendingGroupDelete !== null}
+                        title='删除分组'
+                        danger
+                        description={
+                            <span>
+                                将删除该分组及其下所有网站（先进入回收站，可在回收站恢复）。建议先导出备份。
+                            </span>
+                        }
+                        impact={{
+                            object: "分组及组内网站",
+                            count:
+                                (groups.find(g => g.id === pendingGroupDelete)?.sites.length ?? 0) + 1,
+                            undoable: true,
+                        }}
+                        confirmText='删除'
+                        onClose={() => setPendingGroupDelete(null)}
+                        onConfirm={() => {
+                            const id = pendingGroupDelete;
+                            setPendingGroupDelete(null);
+                            if (id !== null) void doGroupDelete(id);
                         }}
                     />
-                    </ChunkBoundary>
-
-                    {/* 统计（访问统计 / 运营看板）已收进「设置」统一中心 → NavigationCenterDialog stats 面板 */}
-
-                    {/* 记事本：全屏独立页面（不是右侧抽屉），lazy 引入。
-                        ⚠️ 懒的是 **NotesOverlay** 而不是 NotesPage ——
-                        里面同时装着 useNotes 这个 hook 与视图，两者一起出首屏。
-                        （以前只 lazy 了视图，hook 还留在 App 顶层，首屏照样背着它。） */}
-                    {notesOpen && (
-                        // 历史决策说明见 docs/app-design-notes.md#app-note-8
-                        <ChunkBoundary
-                            when={notesOpen}
-                            loadingFallback={NOTES_LOADING_FALLBACK}
-                        >
-                            <NotesOverlay
-                                api={api}
-                                // 站点设置里点「相关笔记」时带上目标笔记 id
-                                focusNoteId={notesFocusId ?? undefined}
-                                // #477 笔记侧反查：状态栏显示「这篇绑在哪个站」并支持跳回卡片
-                                siteLinkApi={notesSiteLinkApi}
-                                onClose={() => {
-                                    setNotesOpen(false);
-                                    setNotesFocusId(null);
-                                }}
-                                onError={handleError}
-                                onNotify={notify}
-                                onCountChange={setNotesCount}
-                                // 左下角那一行（inkstone 布局）：账号名。
-                                // 设置按钮打开的是**记事本自己的**设置（外观/编辑器），
-                                // 不再跳到导航站的配置弹窗 —— 两边配置毫无交集。
-                                accountName={currentUser?.username}
-                            />
-                        </ChunkBoundary>
-                    )}
-
-                    {/* 数据备份与恢复已收进「设置」统一中心 → NavigationCenterDialog backup 面板 */}
-
-                {/* 快捷键说明表：按 ? 打开，命令面板里也有入口；浏览器给了安装事件时底部带「安装到桌面」 */}
-                <ChunkBoundary when={openShortcuts}>
-                <ShortcutsDialog
-                    open={openShortcuts}
-                    onClose={() => setOpenShortcuts(false)}
-                    canInstall={canInstall}
-                    onInstallApp={() => void handleInstallApp()}
-                />
-                </ChunkBoundary>
-
-                {/* 导入预览：恢复前先给用户看差异，勾选后才会真的写库。
-                    覆盖导入时预览要多列一份「将删除」清单并要求显式确认 */}
-                <ChunkBoundary when={importPreview !== null}>
-                    <ImportPreviewDialog
-                        open={importPreview !== null}
-                        data={importPreview?.data ?? null}
-                        current={groups}
-                        overwrite={importPreview?.overwrite ?? false}
-                        onCancel={() => closeImportPreview(null)}
-                        onConfirm={data => closeImportPreview(data)}
-                    />
-                </ChunkBoundary>
-
-
-                {/* 审计日志已收进「设置」统一中心 → NavigationCenterDialog audit 面板 */}
-
-                {/* 回收站已收进「设置」统一中心 → NavigationCenterDialog recycle 面板 */}
-
-                {/* 密码保险库：端到端加密（方案 B）。client 即 api，结构上满足 VaultTransport */}
-                <VaultDialog
-                    open={vaultOpen}
-                    onClose={() => setVaultOpen(false)}
-                    client={api}
-                    onNotify={(m, s) => notify(m, s || "info")}
-                />
-
-                {/* 删除分组：二次确认 + 导出提示 */}
-                <ConfirmDialog
-                    open={pendingGroupDelete !== null}
-                    title='删除分组'
-                    danger
-                    description={
-                        <span>
-                            将删除该分组及其下所有网站（先进入回收站，可在回收站恢复）。建议先导出备份。
-                        </span>
-                    }
-                    // 影响面写实数：删的是哪一组、连带多少个网站，别让用户自己数
-                    impact={{
-                        object: "分组及组内网站",
-                        count:
-                            (groups.find(g => g.id === pendingGroupDelete)?.sites.length ?? 0) + 1,
-                        undoable: true,
-                    }}
-                    confirmText='删除'
-                    onClose={() => setPendingGroupDelete(null)}
-                    onConfirm={() => {
-                        const id = pendingGroupDelete;
-                        setPendingGroupDelete(null);
-                        if (id !== null) void doGroupDelete(id);
-                    }}
-                />
 
                 </Container>
 

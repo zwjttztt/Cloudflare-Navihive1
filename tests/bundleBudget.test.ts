@@ -681,9 +681,11 @@ test("记事本整块不许进首屏（hook 也不能）", t => {
         "App.tsx 顶层又调了 useNotes() —— hooks 不能异步调用，" +
             "这样整个 hook 都会留在首屏。挪进 NotesOverlay 组件里"
     );
+    // 挂载点迁到 components/app/AppDialogsLayer.tsx 后，lazy 声明跟着实现文件走
+    const dialogsSrc = readFileSync(join(dir, "src", "components", "app", "AppDialogsLayer.tsx"), "utf-8");
     assert.ok(
-        /NotesOverlay/.test(appSrc) && /lazy\s*\(\s*\(\)\s*=>\s*import\(["'][^"']*NotesOverlay["']\)/.test(appSrc),
-        "App.tsx 应该是 lazy(() => import('./components/NotesOverlay'))"
+        /NotesOverlay/.test(dialogsSrc) && /lazy\s*\(\s*\(\)\s*=>\s*import\(["'][^"']*NotesOverlay["']\)/.test(dialogsSrc),
+        "AppDialogsLayer.tsx 应该是 lazy(() => import('./components/NotesOverlay'))"
     );
 });
 
