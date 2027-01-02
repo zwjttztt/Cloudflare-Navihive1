@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v47.2.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v47.3.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v47.3.0**：阶段 1 `SiteSettingsModal` 按区块纯拆分为 `src/components/siteSettings/` 四个子组件，主文件 1155 → 864 行，行为与首屏体积不变。
 - **v47.2.0**：阶段 1 批量操作域（`useBulkActions` + 批量条 + 批量删除确认）下沉到懒块 `BulkActionsGate`，删标签撤销供标签管理弹窗复用；首屏 `index` 降至 254514 B。
 - **v47.1.2**：同步 `e2e:chunk` 触屏断言到 v47.1.1 的新口径（卡片仅留右上角设置，左上角更多 / 笔记均隐藏）。
 - **v47.1.1**：手机端卡片左上角两个按键（「更多操作」⋮ 与「绑定笔记」📄）去掉，只保留右上角「网站设置」⚙；用 `@media (hover: none)` 限定真触屏，触屏 Windows 笔记本仍走桌面悬停口径；冒烟 / DOM / 视觉 / a11y / 对比度守卫同步。

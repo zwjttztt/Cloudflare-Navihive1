@@ -13,10 +13,6 @@ import {
     IconButton,
     Typography,
     Box,
-    FormControl,
-    InputLabel,
-    Select,
-    MenuItem,
     Stack,
     Divider,
     Avatar,
@@ -34,12 +30,8 @@ import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import SaveIcon from "@mui/icons-material/Save";
 import CancelIcon from "@mui/icons-material/Cancel";
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import VisibilityIcon from "@mui/icons-material/VisibilityOutlined";
-import VisibilityOffIcon from "@mui/icons-material/VisibilityOffOutlined";
 import AutorenewIcon from "@mui/icons-material/Autorenew";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import FullscreenIcon from "@mui/icons-material/Fullscreen";
 import { useSiteAi } from "../context/AiContext";
 import { copyToClipboard } from "../utils/clipboard";
 import { resolveIconApiUrl } from "../utils/iconApi";
@@ -48,12 +40,11 @@ import { useAppConfig } from "../context/appConfigStore";
 import SiteNotesSection from "./SiteNotesSection";
 import { Section } from "./dialogSection";
 import { dialogActionsSx, dialogContentSx, dialogPaperTokens, dialogTitleSx } from "./dialogShell";
-import {
-    formDataKey,
-    secretInputSx,
-    secretInputType,
-    SECRET_IGNORE_ATTRS,
-} from "../utils/secretInput";
+import { formDataKey } from "../utils/secretInput";
+import GroupTagsSection from "./siteSettings/GroupTagsSection";
+import DescriptionNotesSection from "./siteSettings/DescriptionNotesSection";
+import CredentialsSection from "./siteSettings/CredentialsSection";
+import NotesExpandedDialog from "./siteSettings/NotesExpandedDialog";
 
 interface SiteSettingsModalProps {
     site: Site;
@@ -363,19 +354,6 @@ export default function SiteSettingsModal({
             window.setTimeout(() => setCopiedField(""), 1500);
         }
     };
-
-    const copyButton = (field: "username" | "password", label: string) => (
-        <Tooltip title={copiedField === field ? "已复制" : label} open={copiedField === field || undefined}>
-            <IconButton
-                size='small'
-                onClick={() => { void handleCopy(field); }}
-                disabled={!formData[field]}
-                aria-label={label}
-            >
-                <ContentCopyIcon fontSize='small' />
-            </IconButton>
-        </Tooltip>
-    );
 
     // 处理表单字段变化
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -774,268 +752,44 @@ export default function SiteSettingsModal({
                         {/* 「图标」区块已经并进上面那一行（图标预览在框内左侧、一键获取在
                             框内右侧），这里不再单列 —— 少一个分组标题、弹窗矮约 60px。 */}
 
-                        <Section title='分组与标签'>
-                        {/* 分组选择 */}
-                        {groups.length > 0 && (
-                            <FormControl fullWidth size='small'>
-                                <InputLabel id='group-select-label'>所属分组</InputLabel>
-                                <Select
-                                    labelId='group-select-label'
-                                    id='group_id'
-                                    name='group_id'
-                                    value={formData.group_id}
-                                    label='所属分组'
-                                    onChange={handleSelectChange}
-                                >
-                                    {groups.map(group => (
-                                        <MenuItem key={group.id} value={String(group.id)}>
-                                            {group.name}
-                                        </MenuItem>
-                                    ))}
-                                </Select>
-                            </FormControl>
-                        )}
-
-                        {/* 标签：标题同样做成输入框的浮动 label；右边是已加标签 + 现有/推荐候选 */}
-                        <Box>
-                            <Box
-                                sx={{
-                                    display: "flex",
-                                    flexWrap: "wrap",
-                                    gap: 0.75,
-                                    alignItems: "center",
-                                }}
-                            >
-                                <TextField
-                                    value={tagInput}
-                                    onChange={e => setTagInput(e.target.value)}
-                                    onKeyDown={e => {
-                                        if (e.key === "Enter" || e.key === ",") {
-                                            e.preventDefault();
-                                            commitTag();
-                                        }
-                                    }}
-                                    onBlur={commitTag}
-                                    label='标签'
-                                    placeholder='输入后回车'
-                                    size='small'
-                                    sx={{ width: 128, "& .MuiInputBase-input": { fontSize: 13 } }}
-                                    slotProps={{
-                                        htmlInput: { "aria-label": "添加标签" },
-                                        inputLabel: { shrink: true }
-                                    }} />
-
-                                {siteTags.map(tag => (
-                                    <Chip
-                                        key={tag}
-                                        label={tag}
-                                        size='small'
-                                        variant='outlined'
-                                        className='nav-tag-added'
-                                        onDelete={() =>
-                                            setSiteTags(
-                                                site.id as number,
-                                                siteTags.filter(item => item !== tag)
-                                            )
-                                        }
-                                    />
-                                ))}
-
-                                {/* 输入框右侧：现有标签 / 推荐标签，点一下就加进标签框 */}
-                                {existingSuggestions.length > 0 && (
-                                    <Box
-                                        className='nav-tag-suggest-group'
-                                        data-kind='existing'
-                                        sx={{
-                                            display: "flex",
-                                            flexWrap: "wrap",
-                                            alignItems: "center",
-                                            gap: 0.5,
-                                        }}
-                                    >
-                                        <span className='nav-tag-suggest-label'>现有</span>
-                                        {existingSuggestions.map(tag => (
-                                            <Chip
-                                                key={tag}
-                                                label={tag}
-                                                size='small'
-                                                variant='outlined'
-                                                className='nav-tag-suggest'
-                                                onClick={() => addTags([tag])}
-                                                aria-label={`添加标签 ${tag}`}
-                                            />
-                                        ))}
-                                    </Box>
-                                )}
-
-                                {recommendedSuggestions.length > 0 && (
-                                    <Box
-                                        className='nav-tag-suggest-group'
-                                        data-kind='recommend'
-                                        sx={{
-                                            display: "flex",
-                                            flexWrap: "wrap",
-                                            alignItems: "center",
-                                            gap: 0.5,
-                                        }}
-                                    >
-                                        <span className='nav-tag-suggest-label'>推荐</span>
-                                        {recommendedSuggestions.map(tag => (
-                                            <Chip
-                                                key={tag}
-                                                label={tag}
-                                                size='small'
-                                                variant='outlined'
-                                                className='nav-tag-suggest'
-                                                onClick={() => addTags([tag])}
-                                                aria-label={`添加推荐标签 ${tag}`}
-                                            />
-                                        ))}
-                                    </Box>
-                                )}
-                            </Box>
-                            <Typography
-                                variant='caption'
-                                sx={{
-                                    color: 'text.secondary',
-                                    display: 'block',
-                                    mt: 0.5
-                                }}>
-                                回车即可加标签（可一次输入多个，用逗号分隔），也可以直接点右侧的现有/推荐标签。
-                            </Typography>
-                        </Box>
-
-                        </Section>
-
-                        <Section title='描述与备注'>
-                        {/* 网站描述：单行，长度与网站名称一致 */}
-                        <TextField
-                            id='description'
-                            name='description'
-                            label='网站描述'
-                            fullWidth
-                            value={formData.description || ""}
-                            onChange={handleChange}
-                            placeholder='简短的网站描述'
-                            variant='outlined'
-                            size='small'
+                        <GroupTagsSection
+                            groups={groups}
+                            groupId={formData.group_id}
+                            onSelectGroup={handleSelectChange}
+                            tagInput={tagInput}
+                            onTagInputChange={setTagInput}
+                            onCommitTag={commitTag}
+                            siteTags={siteTags}
+                            onRemoveTag={tag =>
+                                setSiteTags(
+                                    site.id as number,
+                                    siteTags.filter(item => item !== tag)
+                                )
+                            }
+                            existingSuggestions={existingSuggestions}
+                            recommendedSuggestions={recommendedSuggestions}
+                            onAddTag={tag => addTags([tag])}
                         />
 
-                        {/* 备注：放在网站描述下方。右侧放大按钮开大输入框（见 notesExpanded） */}
-                        <TextField
-                            id='notes'
-                            name='notes'
-                            label='备注'
-                            multiline
-                            rows={2}
-                            fullWidth
-                            value={formData.notes || ""}
+                        <DescriptionNotesSection
+                            description={formData.description || ""}
+                            notes={formData.notes || ""}
                             onChange={handleChange}
-                            placeholder='可选的私人备注'
-                            variant='outlined'
-                            size='small'
-                            slotProps={{
-                                input: {
-                                    endAdornment: (
-                                        <InputAdornment position='end'>
-                                            <Tooltip title='放大编辑'>
-                                                <span>
-                                                    <IconButton
-                                                        size='small'
-                                                        edge='end'
-                                                        aria-label='放大编辑备注'
-                                                        onClick={() => setNotesExpanded(true)}
-                                                    >
-                                                        <FullscreenIcon fontSize='small' />
-                                                    </IconButton>
-                                                </span>
-                                            </Tooltip>
-                                        </InputAdornment>
-                                    ),
-                                },
-                            }}
+                            onExpandNotes={() => setNotesExpanded(true)}
                         />
-
-                        </Section>
 
                         {/* 登录凭据：账号 / 密码 + 一键复制。
                             原来这里手写了一个「标题 + 说明」行，和别处的 Section 不是一套视觉，
                             换成 Section 之后说明统一缩进到标题下方 */}
-                        <Section
-                            title='登录凭据'
-                            hint='保存后可随时一键复制；凭据会随备份文件一起导出，请妥善保管备份。'
-                        >
-                            <Stack
-                                direction={{ xs: "column", sm: "row" }}
-                                spacing={1.5}
-                                sx={{ gap: { xs: 1.5, sm: 1.5 } }}
-                            >
-                                    <TextField
-                                        id='username'
-                                        // name 刻意不叫 username：浏览器靠「名字 + 类型」猜这是登录表单，
-                                        // 叫了它就会拿导航站自己的登录凭据来填卡片的账号框
-                                        name='site-account'
-                                        label='账号'
-                                        fullWidth
-                                        value={formData.username || ""}
-                                        onChange={handleChange}
-                                        placeholder='登录用户名 / 邮箱 / 手机号'
-                                        variant='outlined'
-                                        size='small'
-                                        autoComplete='off'
-                                        slotProps={{
-                                            input: {
-                                                endAdornment: (
-                                                    <InputAdornment position='end'>
-                                                        {copyButton("username", "复制账号")}
-                                                    </InputAdornment>
-                                                ),
-                                            },
-
-                                            htmlInput: { ...SECRET_IGNORE_ATTRS }
-                                        }} />
-                                <TextField
-                                    id='password'
-                                    // 同上：不叫 password、不写 new-password。
-                                    // 光靠名字和 autocomplete 挡不住 —— Chrome 有 formless 检测，
-                                    // 没有 <form> 它照样提示保存。真正的办法是让浏览器认不出这是
-                                    // 密码字段：type 换成 text + CSS 遮蔽（见 utils/secretInput.ts）
-                                    name='site-secret'
-                                    label='密码'
-                                    fullWidth
-                                    type={secretInputType(showPassword)}
-                                    sx={secretInputSx(showPassword)}
-                                    value={formData.password || ""}
-                                    onChange={handleChange}
-                                    placeholder='登录密码'
-                                    variant='outlined'
-                                    size='small'
-                                    autoComplete='off'
-                                    slotProps={{
-                                        input: {
-                                            endAdornment: (
-                                                <InputAdornment position='end'>
-                                                    <IconButton
-                                                        size='small'
-                                                        onClick={() => setShowPassword(prev => !prev)}
-                                                        aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                                                        edge={formData.password ? undefined : "end"}
-                                                    >
-                                                        {showPassword ? (
-                                                            <VisibilityOffIcon fontSize='small' />
-                                                        ) : (
-                                                            <VisibilityIcon fontSize='small' />
-                                                        )}
-                                                    </IconButton>
-                                                    {copyButton("password", "复制密码")}
-                                                </InputAdornment>
-                                            ),
-                                        },
-
-                                        htmlInput: { ...SECRET_IGNORE_ATTRS }
-                                    }} />
-                            </Stack>
-                        </Section>
+                        <CredentialsSection
+                            username={formData.username || ""}
+                            password={formData.password || ""}
+                            showPassword={showPassword}
+                            copiedField={copiedField}
+                            onChange={handleChange}
+                            onTogglePassword={() => setShowPassword(prev => !prev)}
+                            onCopy={field => { void handleCopy(field); }}
+                        />
                         {/* D2 双向绑定：提到这个站点的笔记。站名/网址归一化与笔记侧
                             点 `[[站名]]` 用同一份（utils/siteMatch.ts），两边不会各说各话。
                             没接上记事本那座桥时整节不渲染（见 SiteNotesSection）。 */}
@@ -1098,58 +852,14 @@ export default function SiteSettingsModal({
         {/* 备注放大编辑：尺寸与网站设置一致（fullWidth + maxWidth='sm'），
             差别只在里面的输入框更高。放在主 Dialog **外面** —— 弹窗套弹窗时
             关掉大窗不会顺手把设置也关掉。共用 formData.notes，不做第二份状态。 */}
-        <Dialog
+        <NotesExpandedDialog
             open={notesExpanded}
+            notes={formData.notes || ""}
+            paper={settingsPaper()}
+            onChange={handleChange}
             onClose={closeNotes}
-            fullWidth
-            maxWidth='sm'
-            slotProps={{ paper: settingsPaper() }}
-        >
-            <DialogTitle sx={{ ...dialogTitleSx, justifyContent: "space-between" }}>
-                备注
-                <IconButton
-                    aria-label='关闭'
-                    onClick={closeNotes}
-                    size='small'
-                >
-                    <CloseIcon fontSize='small' />
-                </IconButton>
-            </DialogTitle>
-            <DialogContent sx={dialogContentSx}>
-                <TextField
-                    id='notes-expanded'
-                    name='notes'
-                    // 故意不给 label：窗口标题已经是「备注」了，再挂一个就成了重复标签，
-                    // 而且 autoFocus 时 label 的收缩动画容易和 placeholder 叠字（真踩到过）。
-                    // 可见标签由 DialogTitle 承担，这里补 aria-label 保住语义。
-                    slotProps={{ htmlInput: { "aria-label": "备注" } }}
-                    multiline
-                    // 「放大」的实现就是**行数多**，不是把 textarea 硬拉高。
-                    // 之前试过给 textarea / InputBase 设 `height: 100%`，结果内容
-                    // 垂直居中、光标落在框中间、上下打不了字（用户报过两次）——
-                    // 那是硬拉 textarea 的副作用。rows 可预测：框从顶部开始，占多高一目了然。
-                    rows={20}
-                    // 定高之后输入框要吃掉多出来的那截，否则备注框下面空一大块，
-                    // 看起来完全不像「放大」了。
-                    // ⚠️ 只写 flex:1 不够 —— 那只能撑开 FormControl，textarea 在
-                    // InputBase 内部有自己的高度，必须连它一起设成 100%。
-
-                    fullWidth
-                    value={formData.notes || ""}
-                    onChange={handleChange}
-                    placeholder='可选的私人备注'
-                    variant='outlined'
-                    size='small'
-                    // 打开就把光标放进去接着写，不用再点一下
-                    autoFocus
-                />
-            </DialogContent>
-            <DialogActions sx={dialogActionsSx}>
-                <Button onClick={saveNotes} variant='contained' color='primary'>
-                    保存
-                </Button>
-            </DialogActions>
-        </Dialog>
+            onSave={saveNotes}
+        />
         </>
     );
 }

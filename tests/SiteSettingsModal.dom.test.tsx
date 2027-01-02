@@ -596,13 +596,15 @@ test("放大窗的高度下限写在 notesPaper 里，且带视口兜底", () =>
         !/\n\s+height:/.test(body),
         "notesPaper 也别写死 height —— 内容（标题+20 行输入框+按钮）自己就够高了"
     );
-    // rows 才是「撑满」的主力：写死高度 + 拉伸 textarea 会让内容垂直居中
+    // rows 才是「撑满」的主力：写死高度 + 拉伸 textarea 会让内容垂直居中。
+    // 放大窗纯提取到 siteSettings/NotesExpandedDialog.tsx 后，守卫跟着实现文件走。
+    const expanded = readSrcFile(join("src", "components", "siteSettings", "NotesExpandedDialog.tsx"));
     assert.ok(
-        /rows=\{2\d\}/.test(source),
+        /rows=\{2\d\}/.test(expanded),
         "放大窗的输入框要用 rows 撑大（20 行以上），别用 height:100% 硬拉伸"
     );
     assert.ok(
-        !source.includes("MuiInputBase-root"),
+        !source.includes("MuiInputBase-root") && !expanded.includes("MuiInputBase-root"),
         "别再给 InputBase/textarea 设 height:100% —— 那是「光标落在框中间」的来源"
     );
 });
