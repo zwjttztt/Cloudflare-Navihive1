@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.4.0（阶段 1 SiteCard 浮层控件纯拆分）
+
+**要点**：把 `SiteCard.tsx` 外壳上的四颗角钮、多选标记与快捷复制条纯提取到 `SiteCardControls.tsx`，主文件 1153 → 848 行（低于 1000 行棘轮线），DOM 顺序、样式、可访问性口径与移动端隐藏规则原样保留。首屏 `index` 254514 → 255066 B，距 5% 警戒线仍有约 7.9 KB。
+
+- `重构` **角钮与快捷条纯提取**（`src/components/SiteCard.tsx`、`src/components/SiteCardControls.tsx`）：`nav-card-more` / `nav-settings-btn` / `nav-star-btn` / `nav-note-btn`、`nav-select-mark` / `nav-star-badge`、`nav-card-actions` 及其 `quickCopyBtnSx` 一起搬出；事件、预取锚点 (`prefetchSiteSettings` / `prefetchSiteNote`) 与右键菜单定位保留在卡片侧，通过窄接口传入。
+- `工程` **守卫跟随实现文件**（`tests/lazyPrefetch.dom.test.tsx`）：卡片设置按钮悬停预取断言改钉 `SiteCard.tsx` 的 `onPrefetchSettings={prefetchSiteSettings}` 与 `SiteCardControls.tsx` 的 `onPointerEnter={onPrefetchSettings}` 两端，避免拆出后假绿。
+- `验证` typecheck / lint（0 error，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass+1 skip）/ build / check:budget 37/37 / smoke 55/55 / a11y 0 / contrast 0 / coverage 两层过 / strict-idx 0 / api / brand / e2e 全系 / visual 27/27 全一致，全部本地通过（其中 `e2e:auth` 首跑在「深水区笔记新建」偶发超时、单独复测 87/87）。
+
 ## 2027-01-02 · v47.3.0（阶段 1 SiteSettingsModal 纯拆分）
 
 **要点**：把 `SiteSettingsModal.tsx` 的四个独立区块纯提取到 `src/components/siteSettings/`，主文件 1155 → 864 行（低于 1000 行棘轮线），DOM、文案、事件顺序与首屏包字节全部不变。

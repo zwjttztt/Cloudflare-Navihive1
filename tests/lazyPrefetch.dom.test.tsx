@@ -92,7 +92,10 @@ test("「设置」中心：挂载时预取各面板的目标弹窗块", () => {
 
 test("SiteCard：卡片设置按钮悬停预取 + 右键菜单展开预取目标弹窗", () => {
     const code = strip(readSrc("components", "SiteCard.tsx"));
-    assert.match(code, /onPointerEnter=\{prefetchSiteSettings\}/);
+    // 角钮纯提取到 SiteCardControls 后，接线两端都要钉住，避免预取变成孤儿
+    const controls = strip(readSrc("components", "SiteCardControls.tsx"));
+    assert.match(code, /onPrefetchSettings=\{prefetchSiteSettings\}/);
+    assert.match(controls, /onPointerEnter=\{onPrefetchSettings\}/);
     assert.match(code, /if \(menuPos !== null\) prefetchSiteSettings\(\);/, "右键菜单展开时要预取「编辑」的目标块");
 });
 

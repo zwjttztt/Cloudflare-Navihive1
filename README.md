@@ -19,8 +19,9 @@
 
 ## 🚀 最近更新
 
-当前版本 **v47.3.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
+当前版本 **v47.4.0**（2027-01-02）。完整逐版说明见 [CHANGELOG](CHANGELOG.md)，发布记录见 [Releases](https://github.com/zwjttztt/Cloudflare-Navihive1/releases)。
 
+- **v47.4.0**：阶段 1 `SiteCard` 角钮与快捷复制条纯提取到 `SiteCardControls.tsx`，主文件 1153 → 848 行，行为与移动端隐藏口径不变。
 - **v47.3.0**：阶段 1 `SiteSettingsModal` 按区块纯拆分为 `src/components/siteSettings/` 四个子组件，主文件 1155 → 864 行，行为与首屏体积不变。
 - **v47.2.0**：阶段 1 批量操作域（`useBulkActions` + 批量条 + 批量删除确认）下沉到懒块 `BulkActionsGate`，删标签撤销供标签管理弹窗复用；首屏 `index` 降至 254514 B。
 - **v47.1.2**：同步 `e2e:chunk` 触屏断言到 v47.1.1 的新口径（卡片仅留右上角设置，左上角更多 / 笔记均隐藏）。
