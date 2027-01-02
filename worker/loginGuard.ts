@@ -1,190 +1,56 @@
 // worker/loginGuard.ts
+// 限速系统的 D1 读写与闸门逻辑。类型 / 常量 / 纯计算函数已拆到 loginGuardCore.ts
+// （阶段 1 大文件拆分），这里通过 `export *` re-export 让 15 个测试文件不用改 import 路径。
 
+// loginGuardCore.ts 的类型 / 常量 / 纯函数（re-export 给测试与外部调用方）
+export * from "./loginGuardCore";
+// loginGuard.ts 自身要用到的类型 / 常量 / 纯函数
 import type { NavigationAPI } from "../src/API/navigationApi";
 import { ApiError, errorResponse } from "./lib/apiError";
-import { REAL_IP_HEADER, X_REAL_IP_HEADER } from "./httpUtils";
-
-// ============ 登录失败限速 ============
-// 连续输错会越等越久，避免密码被无限次猜。
-//
-// ⚠️ 存储从 configs 里的「一整块 JSON」搬到了 **rate_limit_bucket 表（一桶一行）**
-// （C1，schema 29）。原来十把锁各自把**所有来源**的计数塞进一条 configs 记录
-// （单份上限 2000 桶 ≈ 220 KB），每次「输错一次密码」都要读 220 KB → 全量 JSON.parse
-// → 改一个桶 → 排序裁剪 → serialize → CAS 写回 220 KB，并发撞上 CAS 还要整套重跑。
-// 现在一次失败 = 一条 upsert（`count = count + 1`）。为什么不双写 / 不惰性回查旧 JSON，
-// 见 src/API/methods/internals.ts 里 RATE_LIMIT_BUCKET_TABLE_SQL 的注释。
-// 旧键（auth.*Guard）**保留不动、不再写入**，那是回滚用的冷冻快照。
-export const LOGIN_GUARD_KEY = "auth.loginGuard";
-// 前 5 次给手滑留余地，之后每次等待时间翻倍
-export const LOGIN_FREE_ATTEMPTS = 5;
-export const LOGIN_BASE_LOCK_MS = 60_000; // 第 6 次起锁 1 分钟
-export const LOGIN_MAX_LOCK_MS = 30 * 60_000; // 最多 30 分钟
-
-/**
- * 共享桶（P1-2，2026-11）：自托管反代同机部署且没开 TRUST_XFF 时，
- * 唯一能拿到的身份是 socket 对端 = 回环地址 —— 所有真实用户都长在这一个地址上。
- * clientBucket 返回这个显式桶名而不是 "127.0.0.1"，登录入口据此改用
- * 「宽限次数 20 + 失败后软节流（不硬锁）」策略：硬锁等于任何一个人都能把全站登录挡门外。
- */
-export const LOGIN_GLOBAL_BUCKET = "login:global";
-/** 共享桶下的宽限次数：全站一个桶，5 次会把正常用户误伤，20 次兼顾爆破成本 */
-export const LOGIN_FREE_ATTEMPTS_SHARED = 20;
-
-// 该端点每天不限 developments —— 但过去这把锁是**全站一把**：
-// 任何人只要连着输错 5 次，站点主人自己也登不进去了（最长 30 分钟）。
-// 多账号上线后这条从「防爆破」变成了「DoS 入口」：陌生人动动手指就能把所有人挡在门外。
-// 现在按来源 IP 分桶：A 乱猜只会锁住 A 自己。
-// 桶数设上限 + 清理长时间不活动的桶，避免有人用一堆代理 IP 把这张表撑爆。
-export const MAX_BUCKETS = 2_000;
-/** 桶多久没动静就丢掉（24 小时）。注意：处于锁定期的桶不在此列，必须留到解锁。 */
-export const BUCKET_IDLE_MS = 24 * 60 * 60 * 1000;
-
-export interface LoginGuard {
-    count: number;
-    /** 解锁时刻（毫秒时间戳）；0 表示当前不在锁定期 */
-    until: number;
-}
-
-/** 存储结构：扁平的 {count, until} 是旧格式（全站一把锁），新格式按桶名索引 */
-export interface GuardState extends LoginGuard {
-    /** 该桶最后一次被写入的时刻（毫秒），用于清理长期不活动的桶 */
-    seen?: number;
-}
-export type GuardStore = Record<string, GuardState>;
-
-/**
- * 取客户端标识（限速分桶用）。
- *
- * Cloudflare 部署下 `CF-Connecting-IP` 由平台注入、客户端伪造不了，直接用。
- * 自托管（没有 CF-Connecting-IP）时，**默认不再信任 `X-Forwarded-For`**：
- * 否则攻击者每次换一个 XFF 首段就能换一个新桶，把爆破限速彻底绕过去。
- * 只有在「明确把 Worker 放在可信反代后面、反代会老实填 XFF」的部署里，
- * 才把 `NAVIHIVE_TRUST_XFF=1` 打开、显式允许读 XFF 首段。
- *
- * ⚠️ 2026-11-01 XFF 绕过加固：即便 TRUST_XFF=1，只要反代用的是**追加模式**
- * （`$proxy_add_x_forwarded_for`），XFF 首段仍是客户端自己填的 —— 随机换一个
- * 就换一个新桶，登录 / 注册 / 分享口令的爆破锁等于没有。所以信任链里插一档
- * `X-Real-IP`（见 X_REAL_IP_HEADER）：部署模板让 Nginx 用覆盖模式写它，
- * 客户端带来的值进不了应用，伪造不了。取值顺序变为：
- *   CF-Connecting-IP → X-Real-IP（两个开关都为真时）→ XFF 首段 → 入口 socket 对端
- * 反代没配 X-Real-IP 的老部署自动回退 XFF 首段（与旧行为一致），
- * 部署侧把 XFF 改成覆盖模式（见 deploy/nginx 模板）后彻底封死。
- *
- * ⚠️ 2026-11-02：`X-Real-IP` **也不过是客户端可填的头**，必须有独立开关
- * `NAVIHIVE_TRUST_X_REAL_IP`。只跟着 TRUST_XFF 放行是不够的：TRUST_XFF=1 只说明
- * 「这层反代老实写 XFF」，不代表它写了 X-Real-IP（Caddy / Traefik 默认就不写），
- * 那种部署里客户端自带的 `X-Real-IP` 会原样透传，每请求换一个就是全新空桶 ——
- * 五类限速同时失效，且每次尝试仍要跑一遍 PBKDF2（CPU 放大）。所以只有
- * trustXForwardedFor 与 trustXRealIp 同时为真才读这一档。
- *
- * 不信任且又拿不到真实 IP 时所有来源共用一个 `unknown` 桶 —— 最多只是限速粒度变粗，
- * 不会失守。
- *
- * ⚠️ 自托管（Node 直连、前面没有 Cloudflare）时前两条**都是客户端自己填的**：
- * 请求头里塞一个 `CF-Connecting-IP: 随机值`，每猜一次换一个就能无限换桶，
- * 登录爆破限速等于没有。所以最后一档读 `REAL_IP_HEADER`：那是 server/entry.ts
- * 从 socket 对端地址写进去的，且一律覆盖客户端带过来的值，伪造不了。
- * Workers 部署下 CF-Connecting-IP 永远命中第一档，这条链路不受影响。
- */
-/**
- * 是不是回环身份（P1-2）：`127.x` / `::1` / `::ffff:127.x` / 字面 `localhost`。
- * 自托管同机反代（Nginx 容器 host 网络 → 127.0.0.1:8787）与本地 curl 都长这样。
- */
-function isLoopbackIdentity(value: string): boolean {
-    const v = value.toLowerCase();
-    if (v === "::1" || v === "localhost") return true;
-    return v.startsWith("127.") || v.startsWith("::ffff:127.");
-}
-
-export function clientBucket(
-    request: Request,
-    trustXForwardedFor = false,
-    trustXRealIp = false
-): string {
-    const cf = request.headers.get("CF-Connecting-IP");
-    if (cf) return cf.slice(0, 64);
-    if (trustXForwardedFor) {
-        // 先问 Nginx 覆盖写入的 X-Real-IP（伪造不了），再回退 XFF 首段（追加模式下可伪造）。
-        // ⚠️ X-Real-IP 必须第二个开关也开着才读：它是客户端可填的头，见函数头注释。
-        if (trustXRealIp) {
-            const real = request.headers.get(X_REAL_IP_HEADER);
-            if (real && real.trim()) return real.trim().slice(0, 64);
-        }
-        const xff = (request.headers.get("X-Forwarded-For") || "").split(",")[0]?.trim();
-        if (xff) return xff.slice(0, 64);
-    }
-    const real = request.headers.get(REAL_IP_HEADER);
-    if (real) {
-        const trimmed = real.trim().slice(0, 64);
-        // P1-2 第三态：回环身份 → 共享桶。硬拿 "127.0.0.1" 当桶名，效果等于
-        // 全站一把锁；换成显式的 LOGIN_GLOBAL_BUCKET，登录入口才有机会区别对待。
-        // 其它消费方（注册 / 导出 / 写闸门）拿到的桶名分组语义不变（本来也全是同一个人）。
-        if (isLoopbackIdentity(trimmed)) return LOGIN_GLOBAL_BUCKET;
-        return trimmed;
-    }
-    return "unknown";
-}
-
-/**
- * 计算「第 count 次失败后还要锁多久」。前 freeAttempts 次给手滑留余地，
- * 之后每次等待时间翻倍、封顶 maxLockMs。登录 / 恢复限速共用，避免算法重复。
- */
-export function computeLockAfterFailure(
-    count: number,
-    freeAttempts: number,
-    baseLockMs: number,
-    maxLockMs: number
-): number {
-    const over = count - freeAttempts;
-    if (over <= 0) return 0;
-    return Math.min(baseLockMs * Math.pow(2, over - 1), maxLockMs);
-}
-
-/**
- * 解析存储内容；读不出来 / 格式不对都当「没有限制」（不能因为存储异常把正常用户挡在门外）。
- *
- * 导出只为两件事：迁移步骤 `rate-limit-bucket-rows` 要把旧 JSON 搬进新表，
- * 以及单测要直接核对解析规则。**新代码不再往这份 JSON 写任何东西**
- * （见文件头那条「不双写 / 不惰性回查」的说明）。
- */
-export function parseGuardStore(raw: string | null): GuardStore {
-    if (!raw) return {};
-    try {
-        const parsed = JSON.parse(raw) as unknown;
-        // 旧格式（扁平的 {count, until}）折算成一个名为 legacy 的桶，升级不至于「越狱」：
-        // 正在锁定期的话让它锁完，否则直接丢弃这个计数
-        if (parsed && typeof parsed === "object" && !("buckets" in (parsed as object))) {
-            const legacy = parsed as Partial<LoginGuard>;
-            const until = typeof legacy.until === "number" ? legacy.until : 0;
-            if (until > Date.now()) {
-                return { legacy: { count: 0, until, seen: Date.now() } };
-            }
-            return {};
-        }
-        const buckets = (parsed as { buckets?: unknown }).buckets;
-        return buckets && typeof buckets === "object" ? (buckets as GuardStore) : {};
-    } catch {
-        return {};
-    }
-}
-
-function serializeGuardStore(buckets: GuardStore): string {
-    const now = Date.now();
-    let entries = Object.entries(buckets).filter(([, v]) => {
-        if (!v || typeof v !== "object") return false;
-        if (typeof v.until === "number" && v.until > now) return true; // 还在锁定期，必须留着
-        return typeof v.seen === "number" && now - v.seen < BUCKET_IDLE_MS;
-    });
-
-    // 桶太多（被一堆 IP 刷过）时先丢最久没动静的，始终给新来的 IP 留位置
-    if (entries.length > MAX_BUCKETS) {
-        entries = entries
-            .sort((a, b) => (b[1].seen ?? 0) - (a[1].seen ?? 0))
-            .slice(0, MAX_BUCKETS);
-    }
-
-    return JSON.stringify({ version: 2, buckets: Object.fromEntries(entries) });
-}
+import {
+    serializeGuardStore,
+    parseGuardStore,
+    computeLockAfterFailure,
+    nextDecayedCount,
+    MAX_BUCKETS,
+    RATE_LIMIT_GUARD_KEYS,
+    type GuardStore,
+    type GuardState,
+    type LoginGuard,
+    type ExportGuard,
+    type GuardDecision,
+    LOGIN_GUARD_KEY,
+    BUCKET_IDLE_MS,
+    INIT_GUARD_KEY,
+    REGISTER_GUARD_KEY,
+    RECOVER_GUARD_KEY,
+    EXPORT_GUARD_KEY,
+    WRITE_GUARD_KEY,
+    WRITE_FREE_ATTEMPTS,
+    WRITE_BASE_LOCK_MS,
+    WRITE_MAX_LOCK_MS,
+    WRITE_COUNT_RESET_MS,
+    CONFIG_GUARD_KEY,
+    CONFIG_FREE_ATTEMPTS,
+    CONFIG_BASE_LOCK_MS,
+    CONFIG_MAX_LOCK_MS,
+    CONFIG_COUNT_RESET_MS,
+    DAV_GUARD_KEY,
+    DAV_FREE_ATTEMPTS,
+    DAV_BASE_LOCK_MS,
+    DAV_MAX_LOCK_MS,
+    DAV_COUNT_RESET_MS,
+    SHARE_GUARD_KEY,
+    SHARE_FREE_ATTEMPTS,
+    SHARE_BASE_LOCK_MS,
+    SHARE_MAX_LOCK_MS,
+    SHARE_COUNT_RESET_MS,
+    VERIFY_PW_GUARD_KEY,
+    VERIFY_PW_FREE_ATTEMPTS,
+    VERIFY_PW_BASE_LOCK_MS,
+    VERIFY_PW_MAX_LOCK_MS,
+    VERIFY_PW_COUNT_RESET_MS,
+} from "./loginGuardCore";
 
 /**
  * CAS 重试次数。真撞上一次并发概率不高，重试 3 次足够；
@@ -761,11 +627,6 @@ export async function writeLoginGuard(
 // ============ 初始化接口限速 ============
 // /api/init 未鉴权，限频挡掉「反复打接口探测行为」的扫描。
 // 已初始化（alreadyInitialized）的请求不计次 —— 正常回源探测不会被锁。
-export const INIT_GUARD_KEY = "auth.initGuard";
-export const INIT_FREE_ATTEMPTS = 20;
-export const INIT_BASE_LOCK_MS = 30_000; // 第 21 次起锁 30 秒
-export const INIT_MAX_LOCK_MS = 10 * 60_000; // 最多 10 分钟
-
 export async function readInitGuard(
     api: NavigationAPI,
     bucket = "legacy"
@@ -790,11 +651,6 @@ export async function writeInitGuard(
 // 计数规则与登录不同：**成功也不清零**。注册成功同样消耗了上面那些资源，
 // 清零会让「注册 → 清零 → 再注册」无限循环，限速就形同虚设。
 // 但阈值放宽到 10 —— 一个出口 IP 下几个人各自注册是正常场景，不该被误伤。
-export const REGISTER_GUARD_KEY = "auth.registerGuard";
-export const REGISTER_FREE_ATTEMPTS = 10;
-export const REGISTER_BASE_LOCK_MS = 60_000; // 第 11 次起锁 1 分钟
-export const REGISTER_MAX_LOCK_MS = 30 * 60_000; // 最多 30 分钟
-
 export async function readRegisterGuard(
     api: NavigationAPI,
     bucket = "legacy"
@@ -814,11 +670,6 @@ export async function writeRegisterGuard(
 // /api/auth/recover 是公网暴露的「找回密码」入口：虽需私钥签名，但私钥一旦泄露，
 // 攻击者就能拿着它反复重置（每次成功都 bump 令牌版本）。这里按来源 IP 分桶设一道短时熔断，
 // 挡住「泄露私钥后的高频重试」。复用上面的桶存储与计数算法。
-export const RECOVER_GUARD_KEY = "auth.recoverGuard";
-export const RECOVER_FREE_ATTEMPTS = 10;
-export const RECOVER_BASE_LOCK_MS = 60_000; // 第 11 次起锁 1 分钟
-export const RECOVER_MAX_LOCK_MS = 30 * 60_000; // 最多 30 分钟
-
 export async function readRecoverGuard(
     api: NavigationAPI,
     bucket = "legacy"
@@ -840,27 +691,6 @@ export async function writeRecoverGuard(
 // 反复把全站拖走。按「账号 + 来源 IP」分桶：同一个人在自己机器上手动备份，
 // 一小时点十次绰绰有余；换台机器、换个出口 IP 各算各的，不会互相牵连。
 // 与注册同理：**成功也计数**（每次导出都是一次全量读取 + 逐条解密，成本实打实）。
-export const EXPORT_GUARD_KEY = "auth.exportGuard";
-export const EXPORT_FREE_ATTEMPTS = 10;
-export const EXPORT_BASE_LOCK_MS = 5 * 60_000; // 第 11 次起锁 5 分钟
-export const EXPORT_MAX_LOCK_MS = 30 * 60_000; // 最多 30 分钟
-
-/** 导出限速的桶：账号 + 来源 IP（未登录 / 取不到 uid 时按匿名算） */
-export function exportBucket(
-    request: Request,
-    uid: number | null,
-    trustXFF = false,
-    trustXRealIp = false
-): string {
-    return `u${uid ?? "anon"}:${clientBucket(request, trustXFF, trustXRealIp)}`;
-}
-
-/** 导出限速的状态：比 LoginGuard 多一个「上次动它的时刻」，用来判断计数该不该重置 */
-export interface ExportGuard extends LoginGuard {
-    /** 该桶最后一次被写入的时刻（毫秒）；读不到就当 0 */
-    seen?: number;
-}
-
 /**
  * 计数多久没动就归零（1 小时）。
  *
@@ -869,29 +699,6 @@ export interface ExportGuard extends LoginGuard {
  * 越往后锁越久，那是把正常用法当成攻击在打。所以按「离上次导出多久」衰减：
  * 隔开一小时以上就从第 1 次重新数，短时间连着拉才会逐级变严。
  */
-export const EXPORT_COUNT_RESET_MS = 60 * 60 * 1000;
-
-/**
- * 按「离上次动作多久」衰减地算出「这次该记第几次」。
- *
- * 不能「成功就清零」（那会让「操作 → 清零 → 再操作」无限循环，限速形同虚设），
- * 也**不能永不衰减**（正常用户天天点，攒够了每次都被锁几分钟，等于把正常用法当攻击打）。
- * 所以：隔开一个窗口以上就从第 1 次重新数，短时间连着打才会逐级变严。
- */
-export function nextDecayedCount(
-    guard: ExportGuard,
-    windowMs: number,
-    now = Date.now()
-): number {
-    const idle = guard.seen ? now - guard.seen : Infinity;
-    return (idle > windowMs ? 0 : guard.count) + 1;
-}
-
-/** 下一次导出该记第几次：离上次导出超过一小时就从头数（见上面那段说明） */
-export function nextExportCount(guard: ExportGuard, now = Date.now()): number {
-    return nextDecayedCount(guard, EXPORT_COUNT_RESET_MS, now);
-}
-
 export async function readExportGuard(
     api: NavigationAPI,
     bucket = "legacy"
@@ -918,22 +725,6 @@ export async function writeExportGuard(
 // 阈值刻意放宽：正常用法里拖拽排序、批量移动会连着发好几个请求，
 // 一次整理二十来张卡片也就二十来次 —— 一分钟 120 次远在这之上，误伤不到人。
 // 成功也计数（每次写都是实打实的 D1 写入），但一分钟没动静就重新数。
-export const WRITE_GUARD_KEY = "auth.writeGuard";
-export const WRITE_FREE_ATTEMPTS = 120;
-export const WRITE_BASE_LOCK_MS = 30_000; // 第 121 次起锁 30 秒
-export const WRITE_MAX_LOCK_MS = 10 * 60_000; // 最多 10 分钟
-export const WRITE_COUNT_RESET_MS = 60 * 1000;
-
-/** 写操作限速的桶：账号 + 来源 IP（未登录 / 取不到 uid 时按匿名算） */
-export function writeBucket(
-    request: Request,
-    uid: number | null,
-    trustXFF = false,
-    trustXRealIp = false
-): string {
-    return `u${uid ?? "anon"}:${clientBucket(request, trustXFF, trustXRealIp)}`;
-}
-
 export async function readWriteGuard(
     api: NavigationAPI,
     bucket = "legacy"
@@ -994,28 +785,6 @@ export async function enforceWriteGuard(
 //
 // 故障策略与写操作一致：**记不上数就放行**。它们同样依赖那个 D1，
 // 库读不出来时真正干活那一步（setConfig / 出网请求）自己就会失败。
-
-export const CONFIG_GUARD_KEY = "auth.configGuard";
-export const CONFIG_FREE_ATTEMPTS = 30;
-export const CONFIG_BASE_LOCK_MS = 30_000;
-export const CONFIG_MAX_LOCK_MS = 10 * 60_000;
-export const CONFIG_COUNT_RESET_MS = 60 * 1000;
-
-export const DAV_GUARD_KEY = "auth.davGuard";
-export const DAV_FREE_ATTEMPTS = 10;
-export const DAV_BASE_LOCK_MS = 60_000;
-export const DAV_MAX_LOCK_MS = 30 * 60_000;
-export const DAV_COUNT_RESET_MS = 60 * 1000;
-
-/** 这两类端点的桶：账号 + 来源 IP，与写操作同构（互不影响） */
-export function endpointBucket(
-    request: Request,
-    uid: number | null,
-    trustXFF = false,
-    trustXRealIp = false
-): string {
-    return `u${uid ?? "anon"}:${clientBucket(request, trustXFF, trustXRealIp)}`;
-}
 
 /**
  * 通用闸门：按给定的 key 与阈值检查并登记一次。
@@ -1111,27 +880,6 @@ export async function enforceDavGuard(
 // 否则一个人打开分享页看两眼就被锁了。
 // 所以这里不给 enforceGuard 那种「检查+登记」一体化接口，
 // 而是拆成「先查锁 → 失败才登记 → 成功清零」三步。
-export const SHARE_GUARD_KEY = "auth.shareGuard";
-export const SHARE_FREE_ATTEMPTS = 5;
-export const SHARE_BASE_LOCK_MS = 5 * 60_000; // 第 6 次起锁 5 分钟
-export const SHARE_MAX_LOCK_MS = 60 * 60_000; // 最多 1 小时
-export const SHARE_COUNT_RESET_MS = 15 * 60_000; // 15 分钟没动静就重新数
-
-/**
- * 分享口令的桶：来源 IP + 分享 token 前 16 位。
- *
- * token 是 64 位 hex，截 16 位（64 bit）做桶名足够区分，也避免把完整 token
- * 写进 configs 表 —— 那份记录虽然带 `auth.` 前缀不外泄，但没必要留可用的凭据。
- */
-export function shareBucket(
-    request: Request,
-    token: string,
-    trustXFF = false,
-    trustXRealIp = false
-): string {
-    return `${clientBucket(request, trustXFF, trustXRealIp)}:s${token.slice(0, 16)}`;
-}
-
 export async function readShareGuard(
     api: NavigationAPI,
     bucket = "legacy"
@@ -1218,24 +966,6 @@ export async function clearShareGuard(api: NavigationAPI, bucket: string): Promi
 // ⚠️ 与分享口令那把锁相反：**连正确的也计数**。猜对同样要跑一次 PBKDF2
 // （十万次迭代，是全站最贵的一档 CPU），只记失败的话「1 次对 + 4 次错」循环
 // 就能一直把算力吃满。代价是 10 分钟内连改 6 次密码会被锁 —— 那本来也不是正常用法。
-export const VERIFY_PW_GUARD_KEY = "auth.verifyPasswordGuard";
-export const VERIFY_PW_FREE_ATTEMPTS = 5;
-export const VERIFY_PW_BASE_LOCK_MS = 10 * 60_000; // 第 6 次起锁 10 分钟
-export const VERIFY_PW_MAX_LOCK_MS = 10 * 60_000; // 封顶也是 10 分钟：不叠指数退避，10 分钟足够
-export const VERIFY_PW_COUNT_RESET_MS = 10 * 60_000; // 10 分钟没动静就重新数
-
-/** 按账号分桶（拿不到账号时归到 anon，与写操作锁的口径一致） */
-export function credentialBucket(uid: number | null): string {
-    return `u${uid ?? "anon"}`;
-}
-
-export interface GuardDecision {
-    /** true = 已被限流，这次不该再往下走 */
-    limited: boolean;
-    /** 还要等多少秒才解锁（未限流时是 0），给调用方写提示语 */
-    retryAfter: number;
-}
-
 /**
  * 检查并登记一次「校验当前密码」。
  *
@@ -1269,26 +999,3 @@ export async function enforceCredentialGuard(
     if (bumped.until <= now) return { limited: false, retryAfter: 0 };
     return { limited: true, retryAfter: Math.max(1, Math.ceil((bumped.until - now) / 1000)) };
 }
-
-// ============ 十把锁的键清单（裁桶 / 迁移要按它遍历） ============
-/**
- * 所有限速桶所属的 configs 键（= 新表里的 bucket_key）。
- *
- * 为什么要有这份清单：旧存储是「一把锁一条 configs 记录」，新表是十把锁共表，
- * 于是「按锁清理过期桶」与「把旧 JSON 搬进新表」都需要知道全集。
- * 新增一把锁时**必须往这里加一条**，否则它的桶永远不会被裁（只会慢慢涨）。
- *
- * ⚠️ 顺序与声明顺序一致，仅为可读；没有任何逻辑依赖顺序。
- */
-export const RATE_LIMIT_GUARD_KEYS: readonly string[] = [
-    LOGIN_GUARD_KEY,
-    INIT_GUARD_KEY,
-    REGISTER_GUARD_KEY,
-    RECOVER_GUARD_KEY,
-    EXPORT_GUARD_KEY,
-    WRITE_GUARD_KEY,
-    CONFIG_GUARD_KEY,
-    DAV_GUARD_KEY,
-    SHARE_GUARD_KEY,
-    VERIFY_PW_GUARD_KEY,
-];

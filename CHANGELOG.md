@@ -12,6 +12,19 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v46.8.0（阶段 1 大文件拆分：loginGuard 1294→1001 行，纯计算函数拆到 loginGuardCore）
+
+**要点**：`worker/loginGuard.ts` 从 1294 行拆到 **1001 行**——把限速系统的**类型**（`LoginGuard` / `GuardState` / `GuardStore` / `ExportGuard` / `GuardDecision`）、**常量**（十把锁的 key / 阈值 / 窗口全部集中到一处）、**纯计算函数**（`clientBucket` / `computeLockAfterFailure` / `parseGuardStore` / `serializeGuardStore` / `exportBucket` / `writeBucket` / `endpointBucket` / `shareBucket` / `credentialBucket` / `nextDecayedCount` / `nextExportCount`）共 **336 行**拆到新 `worker/loginGuardCore.ts`。loginGuard.ts 只剩 D1 读写与闸门逻辑；15 个测试文件的 `import from "./loginGuard"` 无需改动（loginGuard.ts 顶部 `export * from "./loginGuardCore"` re-export）。
+
+- `重构` **纯计算与 D1 操作分离**（`worker/loginGuardCore.ts` 新增 / `worker/loginGuard.ts` 重构）：
+  loginGuardCore.ts 不 import NavigationAPI，纯函数可独立测试；loginGuard.ts 的 `legacyMutateGuard` /
+  `casWrite` 等旧路径继续用 `serializeGuardStore` / `parseGuardStore`（从 loginGuardCore import）。
+  `enforceGuard` / `enforceWriteGuard` / `enforceConfigGuard` / `enforceDavGuard` 等闸门函数
+  仍留在 loginGuard.ts（它们调 `bumpGuard` 做 D1 CAS）。
+- `验证` typecheck 0 / lint 0 error（28 warning，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass、1 skip）/
+  build / check:budget 37/37 / audit:visual 27/27 / smoke 55/55 / audit:a11y 0 不合格 / audit:contrast 0 处 /
+  check:strict-idx 零豁免 / check:api 188 端点 / check:brand 一致。
+
 ## 2027-01-01 · v46.7.1（质量棘轮口径修正：源码文本断言 132→35，精确排除 projectDir 误计）
 
 **要点**：v46.7.0 的 `qualityRatchet` 用 `readFileSync\(` 一刀切数到了 132 个"源码文本断言测试"，
