@@ -4,7 +4,7 @@
 // 让 App.tsx 只剩首屏骨架与状态编排。
 import { lazy, type ComponentProps, type Dispatch, type SetStateAction } from "react";
 import type { NavCenterDialogArgsForBundle, SiteSettingsInputs } from "../navCenterDialogProps";
-import type { AddSiteDialogGateProps } from "../AddSiteDialogGate";
+import type { AddSiteRequest } from "../../hooks/useAddSiteCreator";
 import ChunkBoundary from "../ChunkBoundary";
 
 const AddSiteDialogGate = lazy(() => import("../AddSiteDialogGate"));
@@ -15,19 +15,6 @@ const EditGroupDialog = lazy(() => import("../EditGroupDialog"));
 const DeleteAccountDialog = lazy(() => import("../DeleteAccountDialog"));
 const NotesOverlay = lazy(() => import("../NotesOverlay"));
 const NotesLoadingFallback = lazy(() => import("../NotesLoadingFallback"));
-
-/** 与 App.tsx 的 aiAssistInputs 共用同一份窄接口类型 */
-export type AiAssistInputs = Pick<
-    AddSiteDialogGateProps,
-    | "ai"
-    | "siteAi"
-    | "newSite"
-    | "setNewSite"
-    | "groupNames"
-    | "allTags"
-    | "openAddSite"
-    | "closeAddSite"
->;
 
 // 模块级稳定元素：每次重渲染新建 element 会让 Suspense 的 fallback 每次都换，
 // 重新挂起时 zIndex:2000 的纯白骨架就会在笔记界面上重新闪一次（用户实测白块之一）。
@@ -47,19 +34,21 @@ export interface AppDialogsLayerProps {
     closeAll: () => void;
     navCenterArgs: NavCenterDialogArgsForBundle;
     settingsInputs: SiteSettingsInputs;
-    aiAssistInputs: AiAssistInputs;
 
-    // 新建分组 / 新建卡片
+    // 新建分组 / 新建卡片（表单状态与提交闸门都在 lazy 的 AddSiteDialogGate 内）
     openAddGroup: boolean;
     handleCloseAddGroup: () => void;
     handleCreateGroup: (name: string) => unknown;
     openAddSite: boolean;
-    onSiteInputChange: AddSiteProps["onInputChange"];
-    showNewSitePassword: boolean;
-    setShowNewSitePassword: Dispatch<SetStateAction<boolean>>;
-    creatingSite: boolean;
-    onFetchNewSiteIcon: AddSiteProps["onFetchIcon"];
-    onCreateSite: AddSiteProps["onCreate"];
+    closeAddSite: () => void;
+    addSiteRequest: AddSiteRequest | null;
+    addSiteApi: AddSiteProps["api"];
+    groupsRef: AddSiteProps["groupsRef"];
+    allTags: AddSiteProps["allTags"];
+    upsertSiteLocally: AddSiteProps["upsertSiteLocally"];
+    guardDuplicate: AddSiteProps["guardDuplicate"];
+    iconApi: AddSiteProps["iconApi"];
+    siteAi: AddSiteProps["siteAi"];
 
     // 账号管理 / 注销账号
     openAccount: boolean;
@@ -112,17 +101,19 @@ export default function AppDialogsLayer({
     closeAll,
     navCenterArgs,
     settingsInputs,
-    aiAssistInputs,
     openAddGroup,
     handleCloseAddGroup,
     handleCreateGroup,
     openAddSite,
-    onSiteInputChange,
-    showNewSitePassword,
-    setShowNewSitePassword,
-    creatingSite,
-    onFetchNewSiteIcon,
-    onCreateSite,
+    closeAddSite,
+    addSiteRequest,
+    addSiteApi,
+    groupsRef,
+    allTags,
+    upsertSiteLocally,
+    guardDuplicate,
+    iconApi,
+    siteAi,
     openAccount,
     setOpenAccount,
     allSitesWithCreds,
@@ -184,14 +175,18 @@ export default function AppDialogsLayer({
             <ChunkBoundary when={openAddSite}>
                 <AddSiteDialogGate
                     open={openAddSite}
-                    site={aiAssistInputs.newSite}
-                    onInputChange={onSiteInputChange}
-                    showPassword={showNewSitePassword}
-                    onTogglePassword={setShowNewSitePassword}
-                    creating={creatingSite}
-                    onFetchIcon={onFetchNewSiteIcon}
-                    onCreate={onCreateSite}
-                    {...aiAssistInputs}
+                    onClose={closeAddSite}
+                    request={addSiteRequest}
+                    api={addSiteApi}
+                    groupsRef={groupsRef}
+                    groups={groups}
+                    allTags={allTags}
+                    upsertSiteLocally={upsertSiteLocally}
+                    guardDuplicate={guardDuplicate}
+                    iconApi={iconApi}
+                    siteAi={siteAi}
+                    onError={handleError}
+                    onNotify={notify}
                 />
             </ChunkBoundary>
 

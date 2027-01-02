@@ -27,7 +27,7 @@ import { usePinyinReady } from "./hooks/usePinyinReady";
 // 浮层挂载点：纯渲染的 JSX，从 App 的渲染树里抽出来
 // （背景装饰层已随 AppOverlays 一起搬走，见上面那条 import）
 import OverlayHost from "./components/OverlayHost";
-import AppDialogsLayer, { type AiAssistInputs } from "./components/app/AppDialogsLayer";
+import AppDialogsLayer from "./components/app/AppDialogsLayer";
 import ConfirmDialog from "./components/ConfirmDialogGate";
 import FirstRunGuide from "./components/FirstRunGuide";
 import BuildBadge from "./components/BuildBadge";
@@ -54,7 +54,8 @@ import { useAppDialogs } from "./hooks/useAppDialogs";
 import { useThemeController } from "./hooks/useThemeController";
 import { useOverlayScrollLock } from "./hooks/useOverlayScrollLock";
 import { useSortController } from "./hooks/useSortController";
-import { useSiteCreator } from "./hooks/useSiteCreator";
+import { useAddGroupCreator } from "./hooks/useAddGroupCreator";
+import type { AddSiteRequest } from "./hooks/useAddSiteCreator";
 import { useSiteActions } from "./hooks/useSiteActions";
 import { useGroupActions } from "./hooks/useGroupActions";
 import { useUndoRedo } from "./hooks/useUndoRedo";
@@ -761,25 +762,26 @@ function App() {
         onMenuClose: handleMenuClose,
     });
     // ---- 新建分组 / 新建卡片域 ----
-    // 表单状态 + 九个回调全在 useSiteCreator 里；字段变更与图标跟随的计算在
-    // utils/siteForm.ts（纯函数，有单测）。引用点名字保持原样，JSX 一行没改。
+    // 新建分组留首屏；新建卡片表单与提交闸门随 AddSiteDialogGate 一起懒加载，
+    // App 这里只留一个「打开请求」（groupId + prefill），由懒块挂载时初始化草稿。
     const {
-        openAddGroup, openAddSite, newSite,
-        setNewSite, showNewSitePassword, setShowNewSitePassword,
-        creatingSite, handleOpenAddGroup, handleCloseAddGroup,
-        handleCreateGroup, handleOpenAddSite, handleCloseAddSite,
-        handleSiteInputChange, handleFetchNewSiteIcon, handleCreateSite,
-    } = useSiteCreator({
+        openAddGroup,
+        handleOpenAddGroup, handleCloseAddGroup, handleCreateGroup,
+    } = useAddGroupCreator({
         api,
         groupsRef,
         setGroups,
-        upsertSiteLocally,
-        guardDuplicate,
-        iconApi: configs["site.iconApi"] ?? "",
         onError: handleError,
         onNotify: notify,
         onMenuClose: handleMenuClose,
     });
+    const [openAddSite, setOpenAddSite] = useState(false);
+    const [addSiteRequest, setAddSiteRequest] = useState<AddSiteRequest | null>(null);
+    const handleOpenAddSite = useCallback((groupId: number, prefill?: Partial<Site>) => {
+        setAddSiteRequest({ groupId, prefill });
+        setOpenAddSite(true);
+    }, []);
+    const handleCloseAddSite = useCallback(() => setOpenAddSite(false), []);
 
     // 首运行向导：登录后库里一个分组都没有时弹一次。写一次性标记，
     // 以后把分组删空也不会再弹（否则清理数据会被当新用户）。
@@ -1020,19 +1022,6 @@ function App() {
         authUsername, authCurrentPassword, authNewPassword,
         setAuthUsername, setAuthCurrentPassword, setAuthNewPassword,
         savingAuth, setSavingAuth, setOpenAccount, setSavingConfig,
-    };
-
-    // 历史决策说明见 docs/app-design-notes.md#app-note-5
-    // 新增弹窗的 AI 补全状态机随弹窗一起懒加载（阶段 1 从 App.tsx 下沉）
-    const aiAssistInputs: AiAssistInputs = {
-        ai: siteAi,
-        siteAi,
-        newSite,
-        setNewSite,
-        groupNames: groups.map(g => g.name),
-        allTags,
-        openAddSite,
-        closeAddSite: handleCloseAddSite,
     };
 
     const navCenterArgs: NavCenterDialogArgsForBundle = {
@@ -1481,17 +1470,19 @@ function App() {
                         closeAll={handleMenuClose}
                         navCenterArgs={navCenterArgs}
                         settingsInputs={settingsInputs}
-                        aiAssistInputs={aiAssistInputs}
                         openAddGroup={openAddGroup}
                         handleCloseAddGroup={handleCloseAddGroup}
                         handleCreateGroup={handleCreateGroup}
                         openAddSite={openAddSite}
-                        onSiteInputChange={handleSiteInputChange}
-                        showNewSitePassword={showNewSitePassword}
-                        setShowNewSitePassword={setShowNewSitePassword}
-                        creatingSite={creatingSite}
-                        onFetchNewSiteIcon={handleFetchNewSiteIcon}
-                        onCreateSite={handleCreateSite}
+                        closeAddSite={handleCloseAddSite}
+                        addSiteRequest={addSiteRequest}
+                        addSiteApi={api}
+                        groupsRef={groupsRef}
+                        allTags={allTags}
+                        upsertSiteLocally={upsertSiteLocally}
+                        guardDuplicate={guardDuplicate}
+                        iconApi={configs["site.iconApi"] ?? ""}
+                        siteAi={siteAi}
                         openAccount={openAccount}
                         setOpenAccount={setOpenAccount}
                         allSitesWithCreds={allSitesWithCreds}

@@ -12,6 +12,14 @@
 > [`…10c`](docs/archive/changelog-2026-10c.md)（10-01 ~ 10-10）、
 > [`…09`](docs/archive/changelog-2026-09.md)（09-24 ~ 09-30）；完整索引见 [`docs/README.md`](docs/README.md)。
 
+## 2027-01-02 · v47.7.0（阶段 1 新建卡片表单域随弹窗懒加载）
+
+**要点**：把 `useSiteCreator` 按首屏依赖拆成两个窄 hook —— 新建分组留首屏，新建卡片表单草稿、重复链接闸门、提交与离线提示整体收进 lazy 的 `AddSiteDialogGate`。首屏 `index` 257976 → **255972 B**（省 2 KB，距 5% 警戒线余量回到约 **7.0 KB**）；行为不变，App 只留一个 `{ groupId, prefill }` 打开请求。
+
+- `重构` **域拆分与懒装配**（`src/hooks/useAddGroupCreator.ts`、`useAddSiteCreator.ts`、`useSiteCreator.ts`：保留原签名作组件级用例组合入口；`src/components/AddSiteDialogGate.tsx`、`AppDialogsLayer.tsx`、`App.tsx`）：`useAddSiteCreator` 接受 `initialRequest` 在懒块挂载时初始化草稿，关闭或创建成功经 `onClose` 同步卸载懒块；AI 补全与表单状态同处 `AddSiteDialogGate`。
+- `工程` **守卫跟随实现文件**（`tests/addSiteDialogAi.dom.test.tsx`）：挂载层断言改为把 `siteAi` 交给懒装配层，保留 `useNewSiteAiAssist` 反跑空断言；`tests/siteCreator.dom.test.tsx` 用例零改动。
+- `验证` typecheck / lint（0 error，exhaustive-deps 0/0）/ 全量单测 4674（4673 pass+1 skip）/ build / check:budget 37/37 / smoke 55/55 / a11y 0 / contrast 0 / coverage 两层过 / strict-idx 0 / api / brand / e2e 全系（auth 87/87）/ visual 27/27 全一致，全部本地通过。
+
 ## 2027-01-02 · v47.6.0（阶段 1 App 弹窗挂载层纯提取）
 
 **要点**：把 `App.tsx` 里已全部 lazy 的弹窗 / 全屏页挂载收拢到 `components/app/AppDialogsLayer.tsx`，主文件 1859 → 1736 行；各弹窗的 `ChunkBoundary when`、预取与懒加载边界一字未动，首屏 `index` 255871 → 257976 B（距 5% 警戒线约 5.0 KB，仍满足阶段 1 ≥5 KB 余量）。

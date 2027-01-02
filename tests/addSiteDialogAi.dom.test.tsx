@@ -264,7 +264,8 @@ test("App.tsx → AddSiteDialogGate：AI 补全状态机随弹窗懒加载，且
     const gate = stripComments(
         readFileSync(resolve(projectDir(), "src", "components", "AddSiteDialogGate.tsx"), "utf8")
     );
-    assert.match(src, /<AddSiteDialogGate[\s\S]*?\{\.\.\.aiAssistInputs\}/, "弹窗挂载层要把补全入参交给懒装配层");
+    // 表单与 AI 补全都收进懒装配层后，挂载层只需把 siteAi 交给它
+    assert.match(src, /<AddSiteDialogGate[\s\S]*?siteAi=\{siteAi\}/, "弹窗挂载层要把 AI 能力交给懒装配层");
     // 阶段 1 下沉到懒块后，守卫跟着实现走；下面三条都是反跑空断言。
     assert.match(gate, /=\s*useNewSiteAiAssist\(\{/, "懒装配层必须真的调用（否则两条静态守卫都会绿而产品无效）");
     assert.match(
